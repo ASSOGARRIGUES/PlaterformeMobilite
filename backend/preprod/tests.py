@@ -1,0 +1,94 @@
+from io import StringIO
+
+from django.contrib.auth import get_user_model
+from django.core.management import CommandError, call_command
+from django.test import TestCase, override_settings
+
+from api.models import Beneficiary, Contract, Vehicle
+from preprod.management.commands.preprod_reset import Command as ResetCommand
+from preprod.management.commands.preprod_seed import Command as SeedCommand
+from preprod.management.commands.preprod_users import Command as UsersCommand
+from preprod.seed import TEST_PASSWORD, TEST_USERS
+
+
+def run(command, *args):
+    out = StringIO()
+    call_command(command, *args, stdout=out)
+    return out.getvalue()
+
+
+class GuardsTests(TestCase):
+    @override_settings(PREPROD=False)
+    def test_commands_refuse_outside_preprod(self):
+        for command in (SeedCommand(), ResetCommand(), UsersCommand()):
+            with self.assertRaises(CommandError):
+                call_command(command, '--yes') if isinstance(command, ResetCommand) else call_command(command)
+        self.assertFalse(Vehicle.objects.exists())
+
+    @override_settings(PREPROD=True, DB_TYPE='postgres', DB_NAME='mobilite')
+    def test_postgres_database_must_end_with_preprod(self):
+        with self.assertRaises(CommandError):
+            call_command(SeedCommand())
+        self.assertFalse(Vehicle.objects.exists())
+
+
+@override_settings(PREPROD=True)
+class SeedTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        run_out = StringIO()
+        call_command(SeedCommand(), stdout=run_out)
+        cls.output = run_out.getvalue()
+
+    def test_counts(self):
+        self.assertEqual(Vehicle.objects.count(), 12)
+        self.assertEqual(Beneficiary.objects.count(), 25)
+        self.assertGreaterEqual(Contract.objects.count(), 35)
+
+    def test_roles(self):
+        User = get_user_model()
+        for local, _, _, groups, _ in TEST_USERS:
+            user = User.objects.get(email=f'{local}@example.com')
+            self.assertEqual(set(user.groups.values_list('name', flat=True)), set(groups))
+            self.assertTrue(user.check_password(TEST_PASSWORD))
+            self.assertFalse(user.is_superuser)
+
+    def test_contracts_are_coherent(self):
+        for contract in Contract.objects.select_related('vehicle'):
+            self.assertLess(contract.start_date, contract.end_date)
+            due = contract.price - contract.discount
+            paid = contract.getPaymentsSum()
+            if contract.status == 'payed':
+                self.assertGreaterEqual(paid, due)
+            else:
+                self.assertLess(paid, due) if contract.status == 'over' else None
+            if contract.status == 'over':
+                self.assertGreaterEqual(contract.end_kilometer, contract.start_kilometer)
+            self.assertEqual(contract.action_id, contract.vehicle.action_id)
+            self.assertEqual(contract.action_id, contract.beneficiary.action_id)
+
+    def test_contracts_of_a_vehicle_do_not_overlap(self):
+        for vehicle in Vehicle.objects.all():
+            contracts = list(vehicle.contracts.order_by('start_date'))
+            for earlier, later in zip(contracts, contracts[1:]):
+                self.assertLessEqual(earlier.end_date, later.start_date)
+
+    def test_vehicle_status_matches_contracts(self):
+        for vehicle in Vehicle.objects.all():
+            has_current = vehicle.contracts.filter(status='pending').exists()
+            if vehicle.status == 'rented':
+                self.assertTrue(has_current)
+            else:
+                self.assertFalse(has_current)
+
+    def test_second_seed_is_refused(self):
+        with self.assertRaises(CommandError):
+            call_command(SeedCommand())
+
+    def test_reset_rebuilds_the_dataset(self):
+        run(ResetCommand(), '--yes')
+        self.assertEqual(Vehicle.objects.count(), 12)
+        self.assertEqual(get_user_model().objects.filter(email__endswith='@example.com').count(), len(TEST_USERS))
+
+    def test_users_command_lists_accounts(self):
+        self.assertIn('referent1@example.com', run(UsersCommand()))

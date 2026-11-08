@@ -35,6 +35,7 @@ SECRET_KEY = getenv("SECRET_KEY")
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = getenv("DEBUG", "False") == "True"
 PROD = getenv("PROD", "False") == "True"
+PREPROD = getenv("PREPROD", "False") == "True"
 
 BASE_URL = getenv("BASE_URL", "http://localhost:8000")
 
@@ -100,6 +101,10 @@ INSTALLED_APPS = [
     'notifications',
     'garage',
 ]
+
+# Outils de la préprod (seed, reset) : absents de l'application hors PREPROD=True
+if PREPROD:
+    INSTALLED_APPS.append('preprod')
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
