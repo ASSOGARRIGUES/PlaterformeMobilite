@@ -81,6 +81,18 @@ class SeedTests(TestCase):
             else:
                 self.assertFalse(has_current)
 
+    @override_settings(PREPROD=True)
+    def test_superuser_created_from_environment_only_once(self):
+        from unittest import mock
+        env = {'DEFAULT_SUPER_EMAIL': 'admin-preprod@example.com', 'DEFAULT_SUPER_PASSWORD': 'secret-pw'}
+        User = get_user_model()
+        with mock.patch.dict('os.environ', env):
+            run(ResetCommand(), '--yes')
+            self.assertEqual(User.objects.filter(is_superuser=True).count(), 1)
+            run(ResetCommand(), '--yes')  # le reset conserve le superutilisateur, qui n'est pas recréé
+        admin = User.objects.get(is_superuser=True)
+        self.assertTrue(admin.check_password('secret-pw'))
+
     def test_second_seed_is_refused(self):
         with self.assertRaises(CommandError):
             call_command(SeedCommand())

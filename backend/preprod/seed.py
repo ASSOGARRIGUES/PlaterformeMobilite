@@ -5,7 +5,8 @@ from os import getenv
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
-from django.db import transaction
+from django.core.management.color import no_style
+from django.db import connection, transaction
 from django.utils import timezone
 
 from api.models import Beneficiary, Contract, Parking, Payment, PaymentMode, Vehicle
@@ -88,8 +89,10 @@ def seed_all(stdout=None):
     random.seed(SEED)
     rng = random.Random(SEED)
     with transaction.atomic():
+        _sync_sequences(Action, Parking)
         actions = {name: Action.objects.get_or_create(name=name)[0] for name in (GARRIGUES, EN_CHEMIN)}
         users = seed_users(actions)
+        seed_superuser(actions)
         parkings = seed_parkings(actions)
         vehicles = seed_vehicles(actions, parkings)
         beneficiaries = seed_beneficiaries(actions, rng)
@@ -103,6 +106,13 @@ def seed_all(stdout=None):
         'contracts': len(contracts),
         'users': len(users),
     }
+
+
+def _sync_sequences(*models):
+    """Des migrations insèrent des lignes avec un identifiant explicite (ex. le parking par défaut) sans avancer la séquence Postgres : le premier INSERT du seed entrerait en collision."""
+    with connection.cursor() as cursor:
+        for sql in connection.ops.sequence_reset_sql(no_style(), models):
+            cursor.execute(sql)
 
 
 def seed_users(actions):
@@ -122,6 +132,21 @@ def seed_users(actions):
         user.groups.set(Group.objects.filter(name__in=group_names))
         users[local] = user
     return users
+
+
+def seed_superuser(actions):
+    """insert_base_data.py ne crée plus le superutilisateur : on le crée ici depuis DEFAULT_SUPER_*, s'il n'existe pas."""
+    email, password = getenv('DEFAULT_SUPER_EMAIL'), getenv('DEFAULT_SUPER_PASSWORD')
+    User = get_user_model()
+    if not (email and password) or User.objects.filter(is_superuser=True).exists():
+        return
+    user = User.objects.create_superuser(
+        username=getenv('DEFAULT_SUPER_USER', 'admin'), email=email, password=password,
+        first_name='Admin', last_name='Préprod', phone='0600000000',
+    )
+    user.current_action = actions[GARRIGUES]
+    user.save()
+    user.actions.set(actions.values())
 
 
 def ensure_referent_api_permissions():
@@ -235,7 +260,7 @@ def _plan_contracts(index, rng, today):
     periods.append((start, end))
     horizon = today - timedelta(days=HISTORY_DAYS)
     while True:
-        end = start - timedelta(days=rng.randint(15, 70))
+        end = start - timedelta(days=rng.randint(45, 140))
         start = end - timedelta(days=rng.choice([14, 21, 30, 30, 45, 60, 90]))
         if start < horizon:
             return periods
