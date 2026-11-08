@@ -248,8 +248,8 @@ EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 EMAIL_HOST = getenv("EMAIL_HOST", "")
 EMAIL_HOST_USER = getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = getenv("EMAIL_HOST_PASSWORD", "")
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
+EMAIL_PORT = int(getenv("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = getenv("EMAIL_USE_TLS", "True") == "True"
 EMAIL_TIMEOUT = 5  # secondes : un serveur SMTP en panne ne doit pas retenir une requête (gunicorn la coupe à 30 s)
 DEFAULT_FROM_EMAIL = getenv("DEFAULT_FROM_EMAIL", "")
 SERVER_EMAIL = getenv("SERVER_EMAIL", "")
