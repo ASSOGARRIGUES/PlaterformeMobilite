@@ -15,15 +15,28 @@ export const INSPECTION_STEP_LABELS = ['Kilométrage', 'Niveaux', 'Usure', 'Écl
 export const INSPECTION_STEP_COUNT = INSPECTION_STEP_LABELS.length
 export const WEAR_STEP = 2
 
-/** Tâches d'usure par page (replié à 1 si la place manque, cf. README passation §2). */
-export const WEAR_PER_PAGE = 2
-
-/** Sous cette hauteur utile (px), deux cartes d'usure ne tiennent plus sans défilement : on passe à une carte par page. */
-export const WEAR_TWO_CARDS_MIN_HEIGHT = 600
-
-/** Nombre de cartes d'usure par page selon la hauteur visible (clavier ouvert, petit écran, police agrandie). */
-export function wearPerPageFor(viewportHeight: number): number {
-  return viewportHeight < WEAR_TWO_CARDS_MIN_HEIGHT ? 1 : WEAR_PER_PAGE
+/**
+ * Pagination de l'étape Usure : autant de cartes que possible par page sans défilement (spec UX, AC 14 de la 3.2).
+ * `heights` = hauteur réelle de chaque carte (mesurée dans son état courant), `available` = hauteur utile de la zone,
+ * `gap` = espace entre deux cartes. Rend le nombre de cartes de chaque page ; au moins une carte par page.
+ * Aucune hauteur n'est supposée ici : si la carte change demain, la mesure change et la pagination suit.
+ */
+export function packWearPages(heights: number[], available: number, gap: number): number[] {
+  const sizes: number[] = []
+  let count = 0
+  let used = 0
+  for (const height of heights) {
+    const needed = count === 0 ? height : used + gap + height
+    if (count > 0 && needed > available) {
+      sizes.push(count)
+      count = 0
+      used = 0
+    }
+    used = count === 0 ? height : used + gap + height
+    count += 1
+  }
+  if (count > 0) sizes.push(count)
+  return sizes
 }
 
 /** Saisies du garagiste sur les champs de la fiche elle-même (dégâts et « à prévoir » passent par des sous-ressources). */
@@ -129,10 +142,19 @@ export function markStepSaved(step: number, draft: InspectionDraft, saved: Inspe
   return next
 }
 
-/** Découpe les tâches mesurables en pages (2 + 1 pour 3 tâches, 2 + 2 + 1 pour 5, aucune page pour 0). */
-export function chunkWearTasks<T>(tasks: T[], perPage: number): T[][] {
+/**
+ * Découpe les tâches mesurables selon `pageSizes` (issu de `packWearPages`) ; aucune page pour 0 tâche.
+ * Tant que la pagination n'est pas mesurée (ou ne couvre pas toutes les tâches), une tâche par page : jamais de défilement.
+ */
+export function chunkWearTasks<T>(tasks: T[], pageSizes: number[]): T[][] {
   const pages: T[][] = []
-  for (let i = 0; i < tasks.length; i += perPage) pages.push(tasks.slice(i, i + perPage))
+  let index = 0
+  for (const size of pageSizes) {
+    if (index >= tasks.length) break
+    pages.push(tasks.slice(index, index + size))
+    index += size
+  }
+  for (; index < tasks.length; index += 1) pages.push([tasks[index]])
   return pages
 }
 

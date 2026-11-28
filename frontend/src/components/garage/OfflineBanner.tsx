@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react'
 import { Alert } from '@mantine/core'
 import { IconWifiOff } from '@tabler/icons-react'
 
-export function OfflineBanner() {
+/**
+ * Bandeau « Hors ligne ».
+ * - par défaut : fixé en haut de l'écran (pages ordinaires) ;
+ * - `inline` : dans le flux, pour les flows plein écran (steppers), où un bandeau fixe recouvrirait le titre.
+ */
+export function OfflineBanner({ inline = false }: { inline?: boolean }) {
   const [isOffline, setIsOffline] = useState(!navigator.onLine)
 
   useEffect(() => {
@@ -22,8 +27,10 @@ export function OfflineBanner() {
     <Alert
       icon={<IconWifiOff size={16} />}
       color="orange"
-      radius={0}
-      style={{ position: 'fixed', top: 'env(safe-area-inset-top)', left: 0, right: 0, zIndex: 9999 }}
+      radius={inline ? 'md' : 0}
+      mx={inline ? 'md' : undefined}
+      mb={inline ? 'xs' : undefined}
+      style={inline ? { flexShrink: 0 } : { position: 'fixed', top: 'env(safe-area-inset-top)', left: 0, right: 0, zIndex: 9999 }}
     >
       Hors ligne — les saisies ne sont pas enregistrées tant que la connexion n'est pas revenue
     </Alert>

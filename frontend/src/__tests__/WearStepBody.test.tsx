@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/no-empty-function */
-import { describe, it, expect, afterEach, beforeAll } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest'
+import { render, screen, cleanup, within } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import { WearStepBody } from '../components/garage/inspection/WearStepBody'
 import { MeasurableTask } from '../types/garage'
@@ -17,10 +17,13 @@ beforeAll(() => {
 })
 afterEach(cleanup)
 
-function renderPage(count: number, page: number, perPage = 2, values: Record<number, number> = {}) {
+/** Cartes affichées (hors calque de mesure). */
+const visible = () => within(screen.getByTestId('wear-cards'))
+
+function renderPage(count: number, page: number, pageSizes = [2, 2, 2], values: Record<number, number> = {}) {
   render(
     <MantineProvider>
-      <WearStepBody tasks={makeTasks(count)} values={values} onSet={() => {}} page={page} perPage={perPage} input="segments" config={config} />
+      <WearStepBody tasks={makeTasks(count)} values={values} onSet={() => {}} page={page} pageSizes={pageSizes} onPageSizes={() => {}} input="segments" config={config} />
     </MantineProvider>,
   )
   return screen.queryAllByRole('radiogroup').map((group) => group.getAttribute('aria-label'))
@@ -39,8 +42,10 @@ describe('WearStepBody pagination', () => {
     expect(renderPage(count, page)).toEqual(expected)
   })
 
-  it('shows one card per page when the height is short (perPage 1)', () => {
-    expect(renderPage(3, 1, 1)).toEqual(['Tâche 2'])
+  it('follows the measured page sizes, and shows one card per page until they are measured', () => {
+    expect(renderPage(5, 0, [3, 2])).toEqual(['Tâche 1', 'Tâche 2', 'Tâche 3'])
+    cleanup()
+    expect(renderPage(3, 1, [])).toEqual(['Tâche 2'])
   })
 
   it('shows the page dots only when there are several pages', () => {
@@ -60,10 +65,10 @@ describe('WearStepBody pagination', () => {
   it('shows the last measurement line only on the single-task card', () => {
     render(
       <MantineProvider>
-        <WearStepBody tasks={makeTasks(1)} values={{}} onSet={() => {}} page={0} perPage={2} input="segments" config={config} last={{ 1: { level: 9, date: '2026-01-01' } }} />
+        <WearStepBody tasks={makeTasks(1)} values={{}} onSet={() => {}} page={0} pageSizes={[2]} onPageSizes={() => {}} input="segments" config={config} last={{ 1: { level: 9, date: '2026-01-01' } }} />
       </MantineProvider>,
     )
-    expect(screen.getByText(/Dernier relevé : Bon état \(9\/10\)/)).toBeTruthy()
+    expect(visible().getByText(/Dernier relevé : Bon état \(9\/10\)/)).toBeTruthy()
   })
 
   const renderWithLast = (count: number, values: Record<number, number>, input: 'slider' | 'segments' = 'slider') =>
@@ -74,7 +79,8 @@ describe('WearStepBody pagination', () => {
           values={values}
           onSet={() => {}}
           page={0}
-          perPage={2}
+          pageSizes={[2]}
+          onPageSizes={() => {}}
           input={input}
           config={config}
           last={{ 1: { level: 2, date: '2026-01-05' }, 2: { level: 8, date: '2026-01-05' } }}
@@ -84,27 +90,79 @@ describe('WearStepBody pagination', () => {
 
   it('keeps the detailed last measurement line to the single-task card, but marks every slider', () => {
     renderWithLast(2, {})
-    expect(screen.queryByText(/Dernier relevé :/)).toBeNull()
-    expect(screen.getAllByTestId('wear-last-marker')).toHaveLength(2)
-    expect(screen.getAllByText(/5 janv/)).toHaveLength(2)
+    expect(visible().queryByText(/Dernier relevé :/)).toBeNull()
+    expect(visible().getAllByTestId('wear-last-marker')).toHaveLength(2)
+    expect(visible().getAllByText(/5 janv/)).toHaveLength(2)
   })
 
   it('warns when the value is in a better zone than the last measurement', () => {
     renderWithLast(2, { 1: 7, 2: 9 }) // tâche 1 : critique -> bon ; tâche 2 : bon -> bon
-    expect(screen.getAllByTestId('wear-improved-warning')).toHaveLength(1)
-    expect(screen.getByText("Attention : meilleur état qu'au dernier relevé")).toBeTruthy()
+    expect(visible().getAllByTestId('wear-improved-warning')).toHaveLength(1)
+    expect(visible().getByText("Attention : meilleur état qu'au dernier relevé")).toBeTruthy()
   })
 
   it('stays quiet when worse, within the same zone or unmeasured', () => {
     renderWithLast(2, { 1: 1, 2: 3 }) // tâche 1 : critique -> critique ; tâche 2 : bon -> à surveiller
-    expect(screen.queryByTestId('wear-improved-warning')).toBeNull()
+    expect(visible().queryByTestId('wear-improved-warning')).toBeNull()
     cleanup()
     renderWithLast(2, {})
-    expect(screen.queryByTestId('wear-improved-warning')).toBeNull()
+    expect(visible().queryByTestId('wear-improved-warning')).toBeNull()
   })
 
   it('also warns with the segment input', () => {
     renderWithLast(1, { 1: 8 }, 'segments')
-    expect(screen.getAllByTestId('wear-improved-warning')).toHaveLength(1)
+    expect(visible().getAllByTestId('wear-improved-warning')).toHaveLength(1)
+  })
+})
+
+describe('WearStepBody measured pagination', () => {
+  // jsdom ne calcule aucune mise en page : on simule la zone visible du stepper et la hauteur des cartes.
+  let available = 450
+  let observerCallback: (() => void) | null = null
+
+  function renderMeasured(values: Record<number, number>, onPageSizes: (sizes: number[]) => void) {
+    return render(
+      <MantineProvider>
+        <div className="mantine-ScrollArea-viewport">
+          <WearStepBody tasks={makeTasks(5)} values={values} onSet={() => {}} page={0} pageSizes={[]} onPageSizes={onPageSizes} input="segments" config={config} />
+        </div>
+      </MantineProvider>,
+    )
+  }
+
+  beforeAll(() => {
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { observerCallback = cb } observe() {} disconnect() {} })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(140)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const bottom = this.classList.contains('mantine-ScrollArea-viewport') ? available : 0
+      return { top: 0, bottom, left: 0, right: 360, width: 360, height: bottom, x: 0, y: 0, toJSON: () => ({}) } as DOMRect
+    })
+  })
+
+  it('fits as many cards as the visible area allows, from the measured card height', () => {
+    available = 450
+    const onPageSizes = vi.fn()
+    renderMeasured({}, onPageSizes)
+    expect(onPageSizes).toHaveBeenLastCalledWith([3, 2]) // 3 × 140 + 2 × 12 = 444 <= 450
+  })
+
+  it('recomputes when the visible area changes (keyboard, rotation, alert), not when a value changes', () => {
+    available = 450
+    const onPageSizes = vi.fn()
+    const { rerender } = renderMeasured({}, onPageSizes)
+    onPageSizes.mockClear()
+    // Une saisie (la carte pourrait grandir) : pas de nouveau découpage
+    rerender(
+      <MantineProvider>
+        <div className="mantine-ScrollArea-viewport">
+          <WearStepBody tasks={makeTasks(5)} values={{ 1: 8 }} onSet={() => {}} page={0} pageSizes={[]} onPageSizes={onPageSizes} input="segments" config={config} />
+        </div>
+      </MantineProvider>,
+    )
+    expect(onPageSizes).not.toHaveBeenCalled()
+    // La zone rétrécit (clavier ouvert) : nouveau découpage
+    available = 300
+    observerCallback?.()
+    expect(onPageSizes).toHaveBeenLastCalledWith([2, 2, 1])
   })
 })

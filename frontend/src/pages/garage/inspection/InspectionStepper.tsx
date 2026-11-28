@@ -19,7 +19,6 @@ import { SaveErrorAlert } from '../../../components/garage/inspection/SaveErrorA
 import { WearStepBody } from '../../../components/garage/inspection/WearStepBody'
 import { useInspectionStepper } from '../../../hooks/garage/useInspectionStepper'
 import { useWearInput } from '../../../hooks/garage/useWearInput'
-import { useWearPerPage } from '../../../hooks/garage/useWearPerPage'
 import { INSPECTION_STEP_COUNT, INSPECTION_STEP_LABELS, WEAR_STEP } from '../../../hooks/garage/inspectionStepperUtils'
 
 dayjs.extend(relativeTime)
@@ -53,8 +52,9 @@ const InspectionStepper = () => {
   const sheetId = Number(id)
   const go = useGo()
   const { value: wearInput } = useWearInput()
-  const perPage = useWearPerPage()
-  const s = useInspectionStepper(sheetId, perPage)
+  // Pagination de l'étape Usure, mesurée par WearStepBody (vide tant qu'elle n'est pas mesurée : une carte par page)
+  const [wearPageSizes, setWearPageSizes] = useState<number[]>([])
+  const s = useInspectionStepper(sheetId, wearPageSizes)
   const [toastVisible, setToastVisible] = useState(false)
 
   useEffect(() => {
@@ -231,7 +231,8 @@ const InspectionStepper = () => {
               })
             }
             page={s.wearPage}
-            perPage={perPage}
+            pageSizes={wearPageSizes}
+            onPageSizes={setWearPageSizes}
             input={wearInput}
             config={config}
             last={s.lastWear}
