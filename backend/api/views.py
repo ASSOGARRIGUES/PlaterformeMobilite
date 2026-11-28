@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -27,6 +27,8 @@ MUTATION_ACTION = ['create', 'update', 'partial_update']
 RETRIEVE_ACTION = ['retrieve', 'list']
 
 class ArchivableModelViewSet(viewsets.ModelViewSet):
+    archive_related_exclusions = []
+
     def get_queryset(self):
         #if archived is not equal to 1 in the query params, return only non archived instances
         if self.action == 'list':
@@ -56,9 +58,11 @@ class ArchivableModelViewSet(viewsets.ModelViewSet):
 
         instance.archived = True
         # Retrieve all instance relying on the current instance
-        for related_instance in instance._meta.related_objects:
-            related_instance = getattr(instance, related_instance.get_accessor_name())
-            for related in related_instance.all():
+        for related_meta in instance._meta.related_objects:
+            accessor = related_meta.get_accessor_name()
+            if accessor in self.archive_related_exclusions:
+                continue
+            for related in getattr(instance, accessor).all():
                 related.archived = True
                 related.save()
         instance.save()
@@ -80,7 +84,7 @@ class ArchivableModelViewSet(viewsets.ModelViewSet):
     # action for archive get
     @action(detail=False, methods=['get'])
     def get_archived(self, request):
-        queryset = self.queryset.filter(archived=True)
+        queryset = self.get_queryset().filter(archived=True)
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
 
@@ -90,9 +94,11 @@ class ArchivableModelViewSet(viewsets.ModelViewSet):
         instance = self.get_object()
         instance.archived = False
         #Retrieve all instance relying on the current instance
-        for related_instance in instance._meta.related_objects:
-            related_instance = getattr(instance, related_instance.get_accessor_name())
-            for related in related_instance.all():
+        for related_meta in instance._meta.related_objects:
+            accessor = related_meta.get_accessor_name()
+            if accessor in self.archive_related_exclusions:
+                continue
+            for related in getattr(instance, accessor).all():
                 related.archived = False
                 related.save()
         instance.save()
@@ -108,7 +114,7 @@ class VehicleViewSet(ArchivableModelViewSet):
     filterset_class = VehicleFilter
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        queryset = super().get_queryset().select_related('action', 'parking').prefetch_related('parking__actions')
         user_currect_action = self.request.user.current_action
         if user_currect_action:
             return queryset.filter(action=user_currect_action)
@@ -197,7 +203,7 @@ class BeneficiaryViewSet(ArchivableModelViewSet):
     }
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        queryset = super().get_queryset().select_related('action')
         user_currect_action = self.request.user.current_action
         if user_currect_action:
             return queryset.filter(action=user_currect_action)
@@ -223,6 +229,8 @@ class BeneficiaryViewSet(ArchivableModelViewSet):
 
 
 class ContractViewSet(ArchivableModelViewSet):
+    archive_related_exclusions = ['renewals']
+
     queryset = Contract.objects.all()
     serializer_class = ContractSerializer
     permission_classes = (permissions.DjangoModelPermissions,)
@@ -351,7 +359,7 @@ class ContractViewSet(ArchivableModelViewSet):
                 with transaction.atomic():
                     serializer.save()
                     contract.status = 'over'
-                    contract.ended_at = datetime.now()
+                    contract.ended_at = timezone.now()
                     contract.vehicle.status = 'available'
                     contract.save()
                     contract.vehicle.save()
@@ -481,6 +489,7 @@ class ParkingViewSet(viewsets.ModelViewSet):
 ###################
 
 class VehicleStatsViewSet(viewsets.ViewSet):
+    permission_classes = (permissions.IsAuthenticated,)
     @extend_schema(
     responses={200: serializers.DictField()}
     )
@@ -499,6 +508,7 @@ class VehicleStatsViewSet(viewsets.ViewSet):
 
 
 class ContractStatsViewSet(viewsets.ViewSet):
+    permission_classes = (permissions.IsAuthenticated,)
     @extend_schema(
     responses={200: serializers.DictField()}
     )
