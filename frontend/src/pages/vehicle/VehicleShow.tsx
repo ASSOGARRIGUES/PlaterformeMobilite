@@ -212,9 +212,11 @@ const VehicleShowContent = () => {
                                     {isMobile ? <MobileTabLabel icon={<IconClipboardCheck size={20}/>} label="Contrôles"/> : "Contrôles"}
                                 </Tabs.Tab>
                             </CanAccess>
-                            <Tabs.Tab leftSection={isMobile ? undefined : <IconFileText size={18}/>} style={isMobile ? MOBILE_TAB_STYLE : undefined} value="contracts">
-                                {isMobile ? <MobileTabLabel icon={<IconFileText size={20}/>} label="Contrats"/> : "Contrats"}
-                            </Tabs.Tab>
+                            <CanAccess permKey="api.view_contract">
+                                <Tabs.Tab leftSection={isMobile ? undefined : <IconFileText size={18}/>} style={isMobile ? MOBILE_TAB_STYLE : undefined} value="contracts">
+                                    {isMobile ? <MobileTabLabel icon={<IconFileText size={20}/>} label="Contrats"/> : "Contrats"}
+                                </Tabs.Tab>
+                            </CanAccess>
                             <CanAccess permKey="garage.view_vehicle">
                                 <Tabs.Tab leftSection={isMobile ? undefined : <IconHistory size={18}/>} style={isMobile ? MOBILE_TAB_STYLE : undefined} value="mileage">
                                     {isMobile ? <MobileTabLabel icon={<IconHistory size={20}/>} label="Km"/> : "Historique kilométrique"}
@@ -240,6 +242,7 @@ const VehicleShowContent = () => {
                             </Tabs.Panel>
                         </CanAccess>
 
+                        <CanAccess permKey="api.view_contract">
                         <Tabs.Panel value="contracts" style={{flex: "1 1 auto", display: "flex", flexDirection: "column", alignItems:"center", gap:"10px", paddingRight:20, paddingLeft:20, paddingTop:10}}>
                             <ContractTable
                                 searchPlaceHolder={"Rechercher un contrat"}
@@ -257,6 +260,7 @@ const VehicleShowContent = () => {
                                 withArchivedSwitch={!vehicle?.archived}
                             />
                         </Tabs.Panel>
+                        </CanAccess>
 
                         <CanAccess permKey="garage.view_vehicle">
                             <Tabs.Panel value="mileage" p="md">

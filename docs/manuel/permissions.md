@@ -5,31 +5,39 @@
 
 ## 1. Les groupes
 
-Les permissions s'attribuent par **groupe**. Quatre groupes existent pour le Garage. Ils sont recréés à chaque déploiement par `garage/apps.py` : **ne pas les modifier à la main**, les changements seraient écrasés.
+Les permissions s'attribuent par **groupe**. Quatre groupes existent. Ils sont recréés à chaque déploiement par `garage/apps.py` : **ne pas modifier à la main leurs permissions garage**, elles seraient écrasées (les permissions des autres applications sont ajoutées, jamais retirées).
 
 | Groupe | Qui |
 |---|---|
 | **Garagiste** | Le mécanicien : saisit les interventions et les contrôles. |
-| **Responsable garagiste** | Le garagiste responsable : tout ce que fait le garagiste, plus les corrections et les décisions sensibles. |
-| **Référents** | L'accompagnant social : consulte l'état des véhicules, ne modifie rien. |
-| **Responsable référents** | Le responsable des référents : consulte, et corrige un kilométrage. |
+| **Responsable garagiste** | Le garagiste responsable : les corrections et les décisions sensibles. **S'ajoute** au groupe Garagiste. |
+| **Référents** | L'accompagnant social : gère bénéficiaires, contrats et paiements ; dans le Garage, consulte l'état des véhicules sans rien modifier. |
+| **Responsable référents** | Le responsable des référents : corrige un kilométrage. **S'ajoute** au groupe Référents. |
 
-> Ne pas confondre : « Référents » (avec un s, majuscule) est le référent du **module Garage**. Le groupe `referent` (minuscule) est l'ancien groupe d'administration, avec presque tous les droits.
+> L'ancien groupe `referent` (minuscule) a été **fusionné** dans « Référents » : ses membres y sont passés et ses permissions métier aussi (migration `garage 0024`). Il n'existe plus. La même migration a donné le groupe de base à chaque responsable.
+
+**Les groupes s'additionnent.** Un responsable a **deux** groupes : le groupe de base (Garagiste ou Référents) et le groupe responsable. Le groupe responsable ne contient que les droits en plus : rien n'est maintenu en double.
 
 ## 2. Qui a quelle permission
 
+*Les colonnes « Responsable » ne montrent que ce que ce groupe ajoute au groupe de base.*
+
 | Permission | Garagiste | Responsable garagiste | Référents | Responsable référents |
 |---|:-:|:-:|:-:|:-:|
-| `view_dashboard` | ✅ | ✅ | ✅ | ✅ |
-| `view_vehicle` | ✅ | ✅ | ✅ | ✅ |
-| `manage_intervention` | ✅ | ✅ | — | — |
-| `manage_inspection` | ✅ | ✅ | — | — |
+| `view_dashboard` | ✅ | — | ✅ | — |
+| `view_vehicle` | ✅ | — | ✅ | — |
+| `manage_intervention` | ✅ | — | — | — |
+| `manage_inspection` | ✅ | — | — | — |
 | `correct_mileage` | — | ✅ | — | ✅ |
 | `override_maintenance_block` | — | ✅ | — | ✅ |
 | `edit_validated_inspection` | — | ✅ | — | — |
 | `dismiss_signalement` | — | ✅ | — | — |
+| `api.*` : bénéficiaires, contrats, parkings, paiements, véhicules (ajout, modification, suppression, lecture) | — | — | ✅ | — |
+| `bugtracker.*` (bugs) et `inappcom.view/change_inappbroadcast` (annonces) | — | — | ✅ | — |
 
 Un **superutilisateur** a toutes les permissions, y compris celles-ci.
+
+Les garagistes n'ont **aucune** permission `api.*` : ils n'ouvrent ni les pages contrat ni les pages bénéficiaire, et l'onglet **Contrats** de la fiche véhicule ainsi que les tableaux de contrats du tableau de bord leur sont masqués. Le module Garage leur donne ce dont ils ont besoin (par exemple le nom du bénéficiaire dans l'historique kilométrique).
 
 ## 3. Ce que chaque permission change
 
@@ -42,6 +50,7 @@ Un **superutilisateur** a toutes les permissions, y compris celles-ci.
 | `garage.edit_validated_inspection` | Modifier une fiche de contrôle **validée depuis plus de 3 jours**. Avant 3 jours, tout garagiste peut la corriger. |
 | `garage.correct_mileage` | **Corriger un kilométrage** erroné dans l'historique (lien « Corriger le kilométrage »). |
 | `garage.override_maintenance_block` | Forcer le passage d'un véhicule en **disponible** malgré un blocage maintenance. *(Déclarée et attribuée ; aucun contrôle dans le code à ce jour.)* |
+| `api.view_contract`, `api.view_beneficiary`, `api.view_payment` | **Lire** les contrats, bénéficiaires et paiements (pages, tableaux, API). Sans elles, l'API répond 403 et les pages affichent « Vous n'avez pas accès à cette page ». |
 | `garage.dismiss_signalement` | **Écarter un signalement** d'entretien (bouton **Écarter** de l'onglet Entretien), pour une erreur de saisie uniquement. Voir [J'écarte un signalement](garage-ecarter-un-signalement.md). |
 
 ## 4. Exemple : le bouton « Écarter »
@@ -66,7 +75,16 @@ La même fiche de contrôle, validée **il y a plus de 3 jours**, selon la permi
 
 Dans les 3 jours qui suivent la validation, les deux voient **Modifier**. L'API applique la même règle (403 au-delà du délai sans la permission).
 
-## 6. Ajouter une permission
+## 6. Exemple : contrats et bénéficiaires
+
+La même fiche véhicule, selon les permissions `api.view_contract` / `api.view_beneficiary` :
+
+| Référent (permissions accordées) | Garagiste (permissions absentes) |
+|---|---|
+| ![Fiche véhicule d'un référent : menu avec Bénéficiaires, Véhicules et Contrats ; onglets Entretien, Contrôles, Contrats et Historique kilométrique.](img/vehicule-referent-avec-contrats.png) | ![La même fiche pour un garagiste : menu réduit à Tableau de bord et Garage ; onglets Entretien, Contrôles et Historique kilométrique, sans Contrats.](img/vehicule-garagiste-sans-contrats.png) |
+| Menu complet, onglet **Contrats**. | Ni pages Contrats et Bénéficiaires dans le menu, ni onglet **Contrats**. Une adresse `/contract/…` ou `/beneficiary/…` affiche « Vous n'avez pas accès à cette page ». |
+
+## 7. Ajouter une permission
 
 1. Déclarer la permission dans le `Meta.permissions` d'un modèle `garage/models.py`, puis générer la migration.
 2. L'attribuer aux groupes voulus dans `GROUPS_PERMISSIONS` (`garage/apps.py`).

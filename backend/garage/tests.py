@@ -235,6 +235,41 @@ class GaragePermissionsTestCase(TestCase):
         perms = self._perm_qs('Référents')
         self.assertNotIn('manage_intervention', perms)
 
+    def _app_perms(self, group_name):
+        from django.contrib.auth.models import Group
+        group = Group.objects.get(name=group_name)
+        return {f'{p.content_type.app_label}.{p.codename}' for p in group.permissions.exclude(content_type__app_label='garage')}
+
+    def test_referents_get_former_referent_group_permissions(self):
+        perms = self._app_perms('Référents')
+        for perm in ('api.view_contract', 'api.add_contract', 'api.view_beneficiary', 'api.change_beneficiary',
+                     'api.view_payment', 'api.delete_payment', 'api.view_vehicle', 'api.view_parking',
+                     'bugtracker.add_bug', 'inappcom.view_inappbroadcast'):
+            self.assertIn(perm, perms, perm)
+        self.assertEqual(len(perms), 26)
+        # Pas de droits d'administration
+        self.assertNotIn('core.add_user', perms)
+
+    def test_groups_are_additive_responsables_hold_only_extra_permissions(self):
+        # Un responsable a aussi le groupe de base : son groupe ne répète pas les droits de base.
+        self.assertEqual(self._perm_qs('Responsable garagiste'),
+                         {'correct_mileage', 'override_maintenance_block', 'edit_validated_inspection', 'dismiss_signalement'})
+        self.assertEqual(self._perm_qs('Responsable référents'), {'correct_mileage', 'override_maintenance_block'})
+        self.assertEqual(self._app_perms('Responsable référents'), set())
+
+    def test_garagistes_get_no_contract_or_beneficiary_permission(self):
+        for group_name in ('Garagiste', 'Responsable garagiste'):
+            self.assertEqual(self._app_perms(group_name), set(), group_name)
+
+    def test_setup_keeps_permissions_added_by_hand(self):
+        from django.contrib.auth.models import Group, Permission
+        from garage.apps import _setup_garage_groups
+        group = Group.objects.get(name='Garagiste')
+        extra = Permission.objects.get(content_type__app_label='api', codename='review_vehicle')
+        group.permissions.add(extra)
+        _setup_garage_groups(sender=None)
+        self.assertIn('api.review_vehicle', self._app_perms('Garagiste'))
+
     def test_responsable_referents_has_sensitive_permissions(self):
         perms = self._perm_qs('Responsable référents')
         self.assertIn('correct_mileage', perms)
@@ -495,7 +530,7 @@ class MileageHistoryAPITestCase(APITestCase):
         self.responsable.actions.set([self.action_a])
         self.responsable.current_action = self.action_a
         self.responsable.save()
-        self.responsable.groups.add(Group.objects.get(name='Responsable garagiste'))
+        self.responsable.groups.add(Group.objects.get(name='Garagiste'), Group.objects.get(name='Responsable garagiste'))
 
         self.beneficiary = Beneficiary.objects.create(
             first_name='Alice', last_name='Dupont', phone='0600000004',
@@ -2915,7 +2950,7 @@ class InspectionSheetAPITestCase(APITestCase):
         responsible.actions.set([self.action_a])
         responsible.current_action = self.action_a
         responsible.save()
-        responsible.groups.add(Group.objects.get(name='Responsable garagiste'))
+        responsible.groups.add(Group.objects.get(name='Garagiste'), Group.objects.get(name='Responsable garagiste'))
         self.client.force_authenticate(user=responsible)
         response = self.client.post(
             f'/api/garage/mileage/{self.vehicle.id}/correct/',
@@ -2970,9 +3005,8 @@ class InspectionSheetAPITestCase(APITestCase):
         permission = Permission.objects.get(codename='manage_inspection')
         self.assertEqual(permission.content_type.model, 'inspectionsheet')
         self.assertEqual(Permission.objects.filter(codename='manage_inspection').count(), 1)
-        for group_name in ('Garagiste', 'Responsable garagiste'):
-            self.assertIn(permission, Group.objects.get(name=group_name).permissions.all())
-        for group_name in ('Référents', 'Responsable référents'):
+        self.assertIn(permission, Group.objects.get(name='Garagiste').permissions.all())
+        for group_name in ('Responsable garagiste', 'Référents', 'Responsable référents'):
             self.assertNotIn(permission, Group.objects.get(name=group_name).permissions.all())
 
     def test_obsolete_permission_cleanup(self):
@@ -3041,7 +3075,7 @@ class InspectionSheetAPITestCase(APITestCase):
         user.actions.set([self.action_a])
         user.current_action = self.action_a
         user.save()
-        user.groups.add(Group.objects.get(name='Responsable garagiste'))
+        user.groups.add(Group.objects.get(name='Garagiste'), Group.objects.get(name='Responsable garagiste'))
         return user
 
     def _validated_at(self, delta, **kwargs):
@@ -3508,3 +3542,42 @@ class ValidatedAtBackfillTestCase(TestCase):
         opened.refresh_from_db()
         self.assertEqual(validated.validated_at, validated.updated_at)
         self.assertIsNone(opened.validated_at)
+
+
+class MergeReferentGroupMigrationTest(TestCase):
+    """Migration 0024 : les membres de l'ancien groupe « referent » passent dans « Référents », puis il est supprimé."""
+
+    def _run(self):
+        import importlib
+        from django.apps import apps as django_apps
+        migration = importlib.import_module('garage.migrations.0024_merge_referent_group')
+        migration.merge_referent_group(django_apps, None)
+
+    def test_members_move_and_old_group_is_deleted(self):
+        from django.contrib.auth.models import Group
+        old = Group.objects.create(name='referent')
+        a = User.objects.create_user(username='a@t.fr', email='a@t.fr', password='x', phone='0600000000')
+        b = User.objects.create_user(username='b@t.fr', email='b@t.fr', password='x', phone='0600000000')
+        old.user_set.add(a, b)
+        self._run()
+        self.assertFalse(Group.objects.filter(name='referent').exists())
+        new = Group.objects.get(name='Référents')
+        self.assertEqual(set(new.user_set.all()), {a, b})
+
+    def test_responsables_also_get_their_base_group(self):
+        from django.contrib.auth.models import Group
+        resp_g, _ = Group.objects.get_or_create(name='Responsable garagiste')
+        resp_r, _ = Group.objects.get_or_create(name='Responsable référents')
+        g = User.objects.create_user(username='g@t.fr', email='g@t.fr', password='x', phone='0600000000')
+        r = User.objects.create_user(username='r@t.fr', email='r@t.fr', password='x', phone='0600000000')
+        resp_g.user_set.add(g)
+        resp_r.user_set.add(r)
+        self._run()
+        self.assertEqual({grp.name for grp in g.groups.all()}, {'Responsable garagiste', 'Garagiste'})
+        self.assertEqual({grp.name for grp in r.groups.all()}, {'Responsable référents', 'Référents'})
+
+    def test_no_old_group_is_a_no_op(self):
+        from django.contrib.auth.models import Group
+        before = Group.objects.count()
+        self._run()
+        self.assertEqual(Group.objects.count(), before)
