@@ -56,6 +56,7 @@ import InspectionStepper from "./pages/garage/inspection/InspectionStepper";
 import InspectionShow from "./pages/garage/inspection/InspectionShow";
 import InterventionList from "./pages/garage/intervention/InterventionList";
 import InterventionEditStepperRoute from "./pages/garage/intervention/InterventionEditStepper";
+import RequirePermission from "./components/RequirePermission";
 
 const SentryRoutes = Sentry.withSentryRouting(Routes);
 
@@ -226,7 +227,7 @@ function App() {
                                         index
                                         element={<Dashboard/>}
                                     />
-                                    <Route path="/beneficiary">
+                                    <Route path="/beneficiary" element={<RequirePermission permKey="api.view_beneficiary"><Outlet /></RequirePermission>}>
                                         <Route index element={<BeneficiaryList />} />
                                         <Route path=":id" element={<BeneficiaryShow />} />
                                     </Route>
@@ -236,7 +237,7 @@ function App() {
                                         <Route path=":id/transfer" element={<VehicleTransfer />} />
                                         <Route path=":id/inspection/:inspectionId" element={<InspectionShow origin="vehicle" />} />
                                     </Route>
-                                    <Route path="/contract">
+                                    <Route path="/contract" element={<RequirePermission permKey="api.view_contract"><Outlet /></RequirePermission>}>
                                         <Route index element={<ContractList />} />
                                         <Route path=":id" element={<ContractShow />} />
                                         <Route path="create" element={<ContractForm />} />

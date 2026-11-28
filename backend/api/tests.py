@@ -872,6 +872,10 @@ class PaymentViewSetTest(BaseAPITest):
         b = make_beneficiary(garrigues_action, email='garrigues-b@test.com')
         contract = make_contract(v, b, user, garrigues_action, price=500, contract_status='over')
         payment = make_payment(contract, amount=100)
+        # Les paiements ne se lisent que dans l'Action courante : on se place sur Garrigues.
+        self.user.actions.add(garrigues_action)
+        self.user.current_action = garrigues_action
+        self.user.save()
         r = self.client.get(f'/api/contract/{contract.pk}/payment/{payment.pk}/get_participation_pdf/')
         self.assertEqual(r.status_code, status.HTTP_200_OK)
         self.assertEqual(r['Content-Type'], 'application/pdf')
@@ -1038,3 +1042,51 @@ class ReferentViewSetTest(BaseAPITest):
         self.assertGreaterEqual(r.data['count'], 1)
         emails = [u['email'] for u in r.data['results']]
         self.assertIn(self.user.email, emails)
+
+
+# ── Lecture protégée : contrats, bénéficiaires, paiements, statistiques ───────
+
+class ReadPermissionTest(BaseAPITest):
+    """La lecture exige view_* (avant : tout utilisateur connecté lisait contrats, bénéficiaires et paiements)."""
+
+    def setUp(self):
+        super().setUp()
+        self.contract = self.new_contract()
+        self.payment = make_payment(self.contract, amount=50, user=self.user)
+        self.base = f'/api/contract/{self.contract.pk}/payment/'
+
+    def _as(self, *perms):
+        codenames = [perm.split('.')[1] for perm in perms]  # make_user attend le codename seul
+        user = make_user(f'u{len(perms)}-{"-".join(codenames) or "none"}@test.com', action=self.action, perms=codenames)
+        self.client.force_authenticate(user=user)
+
+    def test_without_view_permissions_reads_are_refused(self):
+        self._as()
+        for url in ('/api/contract/', f'/api/contract/{self.contract.pk}/', '/api/beneficiary/',
+                    f'/api/beneficiary/{self.contract.beneficiary.pk}/', self.base, f'{self.base}summary/',
+                    '/api/contract-stats/'):
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+
+    def test_with_view_permissions_reads_are_allowed(self):
+        self._as('api.view_contract', 'api.view_beneficiary', 'api.view_payment')
+        for url in ('/api/contract/', f'/api/contract/{self.contract.pk}/', '/api/beneficiary/', self.base,
+                    f'{self.base}summary/', '/api/contract-stats/'):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_vehicle_stats_requires_authentication_only(self):
+        self._as()
+        self.assertEqual(self.client.get('/api/vehicle-stats/').status_code, 200)
+        self.client.force_authenticate(user=None)
+        self.assertEqual(self.client.get('/api/vehicle-stats/').status_code, 401)
+        self.assertEqual(self.client.get('/api/contract-stats/').status_code, 401)
+
+    def test_payments_of_another_action_are_not_readable(self):
+        other_action = make_action('Autre')
+        other_parking = make_parking('P2', action=other_action)
+        other_vehicle = make_vehicle(other_action, other_parking, fleet_id=99)
+        other_contract = make_contract(other_vehicle, make_beneficiary(other_action, email='autre@test.com'),
+                                       self.user, other_action)
+        make_payment(other_contract, amount=10, user=self.user)
+        self._as('api.view_contract', 'api.view_payment')
+        self.assertEqual(self.client.get(f'/api/contract/{other_contract.pk}/payment/').status_code, 404)
+        self.assertEqual(self.client.get(f'/api/contract/{other_contract.pk}/payment/summary/').status_code, 404)

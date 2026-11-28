@@ -15,6 +15,7 @@ from rest_framework.filters import SearchFilter, OrderingFilter
 from rest_framework.response import Response
 
 from .filters import VehicleFilter
+from .permissions import CanViewContract, ModelPermissionsWithView
 from .models import Vehicle, Beneficiary, Contract, Parking, Payment
 from .serializers import VehicleSerializer, BeneficiarySerializer, ContractSerializer, UserSerializer, \
     EndContractSerializer, ParkingSerializer, MutationContractSerializer, MutationVehicleSerializer, PaymentSerializer, \
@@ -187,7 +188,7 @@ class VehicleViewSet(ArchivableModelViewSet):
 class BeneficiaryViewSet(ArchivableModelViewSet):
     queryset = Beneficiary.objects.all()
     serializer_class = BeneficiarySerializer
-    permission_classes = (permissions.DjangoModelPermissions,)
+    permission_classes = (ModelPermissionsWithView,)
 
     filter_backends = [SearchFilter, OrderingFilter, DjangoFilterBackend]
     search_fields = ['first_name', 'last_name', 'email', 'phone', 'address', 'city', 'postal_code']
@@ -233,7 +234,7 @@ class ContractViewSet(ArchivableModelViewSet):
 
     queryset = Contract.objects.all()
     serializer_class = ContractSerializer
-    permission_classes = (permissions.DjangoModelPermissions,)
+    permission_classes = (ModelPermissionsWithView,)
 
     filter_backends = [SearchFilter, OrderingFilter,DjangoFilterBackend]
     search_fields = ['id', 'vehicle__brand', 'vehicle__modele', 'vehicle__fleet_id', 'beneficiary__first_name',
@@ -378,21 +379,27 @@ class ContractViewSet(ArchivableModelViewSet):
 
 class PaymentViewSet(viewsets.ModelViewSet):
     serializer_class = PaymentSerializer
-    permission_classes = (permissions.DjangoModelPermissions,)
+    permission_classes = (ModelPermissionsWithView,)
+    queryset = Payment.objects.none()  # modèle lu par les permissions ; la vraie liste vient de get_queryset
+
+    def _contract(self):
+        """Contrat de l'URL, limité à l'Action courante (404 sinon : pas de lecture d'une Action à l'autre)."""
+        return get_object_or_404(Contract, pk=self.kwargs['contract_pk'], action=self.request.user.current_action)
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return Payment.objects.none()
-        return Payment.objects.filter(contract__id=self.kwargs['contract_pk'])
+        return Payment.objects.filter(contract=self._contract())
 
     def get_serializer_context(self):
-        return {"contract": get_object_or_404(Contract, pk=self.kwargs['contract_pk']), "request": self.request}
+        return {"contract": self._contract(), "request": self.request}
 
     def dispatch(self, request, *args, **kwargs):
         # call the initial method of the parent class and check if the contract is payed
         response = super().dispatch(request, *args, **kwargs)
-        contract = get_object_or_404(Contract, pk=self.kwargs['contract_pk'])
-        contract.updateIfPaid()
+        if response.status_code < 400:
+            contract = get_object_or_404(Contract, pk=self.kwargs['contract_pk'])
+            contract.updateIfPaid()
         return response
 
     def destroy(self, request, *args, **kwargs):
@@ -407,7 +414,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'], serializer_class=ContractPaymentSummarySerializer)
     def summary(self, request, *args, **kwargs):
-        contract = get_object_or_404(Contract, pk=self.kwargs['contract_pk'])
+        contract = self._contract()
         serializer = ContractPaymentSummarySerializer(contract)
         return Response(serializer.data)
 
@@ -490,6 +497,7 @@ class ParkingViewSet(viewsets.ModelViewSet):
 
 class VehicleStatsViewSet(viewsets.ViewSet):
     permission_classes = (permissions.IsAuthenticated,)
+
     @extend_schema(
     responses={200: serializers.DictField()}
     )
@@ -508,7 +516,8 @@ class VehicleStatsViewSet(viewsets.ViewSet):
 
 
 class ContractStatsViewSet(viewsets.ViewSet):
-    permission_classes = (permissions.IsAuthenticated,)
+    permission_classes = (CanViewContract,)
+
     @extend_schema(
     responses={200: serializers.DictField()}
     )

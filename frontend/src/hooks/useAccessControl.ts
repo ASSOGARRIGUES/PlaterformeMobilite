@@ -6,7 +6,7 @@ const useAccessControl = () => {
 
     const apiUrl = useApiUrl();
 
-    const {data} = useCustom<WhoAmI>({
+    const {data, isLoading} = useCustom<WhoAmI>({
         url: `${apiUrl}/whoami/`,
         method: "get",
         queryOptions: {
@@ -25,7 +25,7 @@ const useAccessControl = () => {
         return data?.data?.permissions?.includes(perm_key);
     }
 
-    return {isAuthorized};
+    return {isAuthorized, isLoading};
 }
 
 export default useAccessControl;

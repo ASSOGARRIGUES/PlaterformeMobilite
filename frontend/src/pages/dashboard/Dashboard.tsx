@@ -7,6 +7,7 @@ import WaitingForPaymentTable from "../../components/dashboard/WaitingForPayment
 import {IconInfoCircle} from "@tabler/icons-react";
 import React from "react";
 import {closeAllModals, closeModal, openModal} from "@mantine/modals";
+import CanAccess from "../../components/CanAccess";
 
 
 const Dashboard = () => {
@@ -38,6 +39,8 @@ const Dashboard = () => {
                 </Center>
             </Paper>
 
+            {/* Tableaux de contrats : seulement avec api.view_contract (le tableau de bord garage viendra avec l'epic 5). */}
+            <CanAccess permKey="api.view_contract">
             <Group justify="space-between" grow style={{alignItems: "stretch"}}>
                 <Paper style={{display:"flex", flexDirection: "column"}}>
                     <Center><Title order={2}>Retour du jour</Title></Center>
@@ -65,6 +68,7 @@ const Dashboard = () => {
                     <OnGoingContractTable onlyForUser={myIdentity}/>
                 </div>
             </Paper>
+            </CanAccess>
 
         </Stack>
     )

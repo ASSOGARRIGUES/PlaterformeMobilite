@@ -7,6 +7,7 @@ import {BaseRecord, HttpError} from "@refinedev/core/dist";
 import {DEBOUNCE_TIME} from "../../constants";
 import {useEffect, useState} from "react";
 import {SelectProps} from "@mantine/core";
+import useAccessControl from "../useAccessControl";
 
 //Building a GetSelectProps function to get the selectProps of a specific field just as the getInputProps function does
 export type ContractGetSelectPropsFields<Values> = <Field extends LooseKeys<Values>>(path: Field) => Prettify<Omit<SelectProps, "data"> & {data: BaseOption[];}> & {isLoading: boolean};
@@ -20,6 +21,7 @@ export type ContractSelectableFields = Pick<ContractWritableFields, "vehicle" | 
 export type ContractModalReturnType = UseModalFormReturnType<BaseRecord, HttpError, ContractWritableFields> & {getSelectProps: ContractGetSelectPropsFields<ContractSelectableFields>};
 
 const useContractModalForm = ({action, redirect=false}: {action: FormAction | undefined, redirect?:RedirectAction | undefined}) => {
+    const {isAuthorized} = useAccessControl();
 
 
     const initialValues: ContractWritableFields = {
@@ -167,8 +169,10 @@ const useContractModalForm = ({action, redirect=false}: {action: FormAction | un
         #  BENEFICIARY   #
         ##################
      */
+    // Sans api.view_beneficiary (garagiste sur la fiche véhicule), pas de requête : l'API la refuserait (403).
     const {selectProps: beneficiarySelectProps, queryResult: {isFetching: isBeneficiaryLoading}} = useSelect({
         resource: "beneficiary",
+        queryOptions: {enabled: !!isAuthorized("api.view_beneficiary")},
         optionLabel: (beneficiary) => `${beneficiary.first_name} ${beneficiary.last_name}`,
 
         onSearch: (value) => {return  [
