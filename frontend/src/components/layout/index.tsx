@@ -18,6 +18,10 @@ import {useLocation} from "react-router-dom";
 const isFocusedFlowPath = (pathname: string) =>
     /^\/garage\/(intervention|inspection)\/(create|\d+)(\/edit)?\/?$/.test(pathname);
 
+/** Pages de stepper (InterventionStepperShell) : elles affichent le bandeau « Hors ligne » dans leur flux. */
+const hasInlineOfflineBanner = (pathname: string) =>
+    /^\/garage\/(intervention|inspection)\/\d+(\/edit)?\/?$/.test(pathname);
+
 export const Layout: React.FC<RefineThemedLayoutV2Props> = ({
                                                                 Title,
                                                                 initialSiderCollapsed,
@@ -58,7 +62,7 @@ export const Layout: React.FC<RefineThemedLayoutV2Props> = ({
 
     return (
         <>
-            <OfflineBanner />
+            {!hasInlineOfflineBanner(location.pathname) && <OfflineBanner />}
             {isPWAMobile && (
                 <div style={{
                     position: 'fixed',

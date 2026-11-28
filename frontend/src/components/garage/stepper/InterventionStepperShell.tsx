@@ -3,6 +3,7 @@ import { useMediaQuery } from '@mantine/hooks'
 import { ActionIcon, Alert, Group, Loader, Paper, ScrollArea, Stepper, Text, Title, useMantineTheme } from '@mantine/core'
 import { IconAlertCircle, IconArrowLeft, IconCalendar, IconCheck, IconClipboardCheck, IconGauge, IconTool } from '@tabler/icons-react'
 import { WORKSHOP_LAYOUT_QUERY } from '../../../hooks/garage/breakpoints'
+import { OfflineBanner } from '../OfflineBanner'
 
 export const INTERVENTION_STEP_ICONS = [IconGauge, IconTool, IconCalendar, IconClipboardCheck]
 
@@ -73,6 +74,8 @@ export function InterventionStepperShell({
         </ActionIcon>
         <Title order={3} className={maskTitle ? 'sentry-mask' : undefined}>{title}</Title>
       </Group>
+
+      <OfflineBanner inline />
 
       {stepError && (
         <Alert color="red" icon={<IconAlertCircle size={18} />} mx="md" mb="md" style={{ flexShrink: 0 }}>

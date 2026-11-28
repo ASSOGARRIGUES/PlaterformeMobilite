@@ -87,4 +87,14 @@ describe('OfflineBanner', () => {
     fireEvent(window, new Event('online'))
     expect(screen.queryByText(/Hors ligne/)).toBeNull()
   })
+
+  it('reste dans le flux en variante inline (steppers) au lieu de se fixer en haut de l\'écran', () => {
+    Object.defineProperty(window.navigator, 'onLine', { value: false, writable: true, configurable: true })
+    renderWithMantine(<OfflineBanner inline />)
+    const alert = screen.getByRole('alert')
+    expect(alert.style.position).not.toBe('fixed')
+    cleanup()
+    renderWithMantine(<OfflineBanner />)
+    expect(screen.getByRole('alert').style.position).toBe('fixed')
+  })
 })

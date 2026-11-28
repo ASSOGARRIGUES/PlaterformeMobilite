@@ -53,7 +53,7 @@ class LocalValidationError extends Error {
  * sans garde, la relecture écraserait la saisie en cours) ; elles sont écrites à chaque passage d'étape avec les seuls
  * champs modifiés. En ligne uniquement : un échec garde l'utilisateur sur l'étape, saisies intactes (story 3.2, D4).
  */
-export function useInspectionStepper(sheetId: number, perPage: number) {
+export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
   const apiUrl = useApiUrl()
   const go = useGo()
   const invalidate = useInvalidate()
@@ -121,8 +121,8 @@ export function useInspectionStepper(sheetId: number, perPage: number) {
   const lastMoveRef = useRef<'next' | 'back'>('next')
 
   const { viewStep, recapView, setRecapView } = useStepperView(activeStep, PLANNED_STEP)
-  const pageCount = chunkWearTasks(measurableTasks, perPage).length
-  // `perPage` varie avec le clavier et la rotation : la page courante est bornée à chaque rendu.
+  const pageCount = chunkWearTasks(measurableTasks, wearPageSizes).length
+  // La pagination varie avec la place disponible (clavier, rotation, alerte) : la page courante est bornée à chaque rendu.
   const currentWearPage = Math.min(wearPage, Math.max(pageCount - 1, 0))
 
   // Initialisation unique une fois la fiche ET le catalogue chargés.
@@ -346,7 +346,7 @@ export function useInspectionStepper(sheetId: number, perPage: number) {
     if (activeStep === WEAR_STEP) {
       const missing = measurableTasks.filter((task) => draft.wear[task.id] == null)
       if (missing.length) {
-        const first = chunkWearTasks(measurableTasks, perPage).findIndex((page) => page.some((task) => task.id === missing[0].id))
+        const first = chunkWearTasks(measurableTasks, wearPageSizes).findIndex((page) => page.some((task) => task.id === missing[0].id))
         setWearPage(Math.max(first, 0))
         setStepError({
           message: `Mesurez toutes les usures avant de continuer. Manquantes : ${missing.map((task) => task.name).join(', ')}.`,

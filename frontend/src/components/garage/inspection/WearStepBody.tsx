@@ -1,28 +1,74 @@
+import { useLayoutEffect, useRef } from 'react'
 import { Box, Group, Stack, Text, Title } from '@mantine/core'
 import { IconClipboardOff } from '@tabler/icons-react'
 import { MeasurableTask } from '../../../types/garage'
 import { PagerDots } from '../PagerDots'
 import { WearInput, WearTaskCard } from '../WearTaskCard'
 import { WearConfig } from '../wearUtils'
-import { chunkWearTasks } from '../../../hooks/garage/inspectionStepperUtils'
+import { chunkWearTasks, packWearPages } from '../../../hooks/garage/inspectionStepperUtils'
+
+/** Espace entre deux cartes (px) : sert au rendu et au calcul de la pagination. */
+const CARD_GAP = 12
+
+/** Les cartes du calque de mesure ne sont jamais manipulées. */
+const ignoreChange = () => undefined
 
 type WearStepBodyProps = {
   tasks: MeasurableTask[]
   values: Record<number, number>
   onSet: (taskId: number, value: number | null) => void
   page: number
-  perPage: number
+  /** Nombre de cartes par page, calculé ici et remonté par `onPageSizes`. */
+  pageSizes: number[]
+  onPageSizes: (sizes: number[]) => void
   input: WearInput
   config: WearConfig
   /** Dernière mesure connue par tâche : repère et avertissement sur chaque carte, détail en clair quand il n'y a qu'une tâche. */
   last?: Record<number, { level: number; date: string | null }>
 }
 
-/** Étape Usure : titre + points de page sur une ligne, puis `perPage` cartes ; aucune page si aucune tâche mesurable. */
-export function WearStepBody({ tasks, values, onSet, page, perPage, input, config, last }: WearStepBodyProps) {
-  const pages = chunkWearTasks(tasks, perPage)
+/**
+ * Étape Usure : titre + points de page sur une ligne, puis autant de cartes que la hauteur visible le permet.
+ *
+ * Pagination mesurée, sans hauteur supposée : un calque invisible rend toutes les cartes dans leur état courant,
+ * `packWearPages` les range selon la place réellement disponible. Elle est recalculée à l'entrée dans l'étape,
+ * quand la zone change de taille (clavier, rotation, alerte d'erreur) ou de mode de saisie, mais pas pendant
+ * la saisie : une carte qui grandit (avertissement) ne change pas de page sous le doigt du garagiste.
+ */
+export function WearStepBody({ tasks, values, onSet, page, pageSizes, onPageSizes, input, config, last }: WearStepBodyProps) {
+  const pages = chunkWearTasks(tasks, pageSizes)
   const current = pages[Math.min(page, Math.max(0, pages.length - 1))] ?? []
   const single = tasks.length === 1
+
+  const cardsRef = useRef<HTMLDivElement>(null)
+  const measureRef = useRef<HTMLDivElement>(null)
+  // Dernière version des valeurs pour la mesure, sans en faire une dépendance du recalcul.
+  const sizesRef = useRef(pageSizes)
+  sizesRef.current = pageSizes
+  const onPageSizesRef = useRef(onPageSizes)
+  onPageSizesRef.current = onPageSizes
+  const taskKey = tasks.map((task) => task.id).join(',')
+
+  useLayoutEffect(() => {
+    const cards = cardsRef.current
+    const measure = measureRef.current
+    // La zone visible est le viewport du ScrollArea du stepper : c'est lui qui rétrécit avec le clavier ou une alerte.
+    const viewport = cards?.closest<HTMLElement>('.mantine-ScrollArea-viewport')
+    if (!cards || !measure || !viewport) return
+
+    const recompute = () => {
+      const bottom = viewport.getBoundingClientRect().bottom - parseFloat(getComputedStyle(viewport).paddingBottom || '0')
+      const available = bottom - cards.getBoundingClientRect().top
+      const heights = [...measure.children].map((child) => (child as HTMLElement).offsetHeight)
+      const sizes = packWearPages(heights, available, CARD_GAP)
+      if (sizes.join(',') !== sizesRef.current.join(',')) onPageSizesRef.current(sizes)
+    }
+
+    recompute()
+    const observer = new ResizeObserver(recompute)
+    observer.observe(viewport)
+    return () => observer.disconnect()
+  }, [taskKey, input])
 
   return (
     <Stack gap={12} h="100%">
@@ -39,20 +85,39 @@ export function WearStepBody({ tasks, values, onSet, page, perPage, input, confi
           <Text c="dimmed">Passez à l&apos;étape suivante.</Text>
         </Stack>
       ) : (
-        <Stack gap={12}>
-          {current.map((task) => (
-            <WearTaskCard
-              key={task.id}
-              task={task}
-              value={values[task.id]}
-              onChange={(value) => onSet(task.id, value)}
-              input={input}
-              config={config}
-              roomy={single}
-              last={last?.[task.id]}
-            />
-          ))}
-        </Stack>
+        <div ref={cardsRef} style={{ position: 'relative' }}>
+          <Stack gap={CARD_GAP} data-testid="wear-cards">
+            {current.map((task) => (
+              <WearTaskCard
+                key={task.id}
+                task={task}
+                value={values[task.id]}
+                onChange={(value) => onSet(task.id, value)}
+                input={input}
+                config={config}
+                roomy={single}
+                last={last?.[task.id]}
+              />
+            ))}
+          </Stack>
+          {/* Calque de mesure : mêmes cartes, même largeur, invisible, hors du flux et du défilement. */}
+          <div aria-hidden style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 0, overflow: 'hidden', visibility: 'hidden', pointerEvents: 'none' }}>
+            <div ref={measureRef}>
+              {tasks.map((task) => (
+                <WearTaskCard
+                  key={task.id}
+                  task={task}
+                  value={values[task.id]}
+                  onChange={ignoreChange}
+                  input={input}
+                  config={config}
+                  roomy={single}
+                  last={last?.[task.id]}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
       )}
     </Stack>
   )

@@ -7,7 +7,6 @@ import {
   chunkWearTasks,
   fieldErrorStep,
   groupFieldErrors,
-  WEAR_PER_PAGE,
   INSPECTION_STEP_LABELS,
   emptyDraft,
   damageToCreatePayload,
@@ -15,7 +14,7 @@ import {
   localDamageFromApi,
   localPlannedTaskFromApi,
   lastWearByTask,
-  wearPerPageFor,
+  packWearPages,
 } from '../hooks/garage/inspectionStepperUtils';
 
 const saved: InspectionDraft = { ...emptyDraft(), startMileage: 100000, oil: true };
@@ -83,22 +82,39 @@ describe('buildStepPatch', () => {
 describe('chunkWearTasks', () => {
   const tasks = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i + 1 }));
 
-  it('uses 2 tasks per page', () => {
-    expect(WEAR_PER_PAGE).toBe(2);
-  });
-
   it.each([
-    [0, []],
-    [1, [1]],
-    [2, [2]],
-    [3, [2, 1]],
-    [5, [2, 2, 1]],
-  ])('%i tasks -> pages of %j', (count, sizes) => {
-    expect(chunkWearTasks(tasks(count), 2).map((page) => page.length)).toEqual(sizes);
+    [0, [3], []],
+    [3, [2, 1], [2, 1]],
+    [5, [3, 2], [3, 2]],
+    [3, [3], [3]],
+  ])('%i tasks with page sizes %j -> pages of %j', (count, pageSizes, sizes) => {
+    expect(chunkWearTasks(tasks(count), pageSizes).map((page) => page.length)).toEqual(sizes);
   });
 
-  it('falls back to one card per page when asked', () => {
-    expect(chunkWearTasks(tasks(3), 1).map((page) => page.length)).toEqual([1, 1, 1]);
+  it('puts one task per page when the pagination is not measured yet or does not cover every task', () => {
+    expect(chunkWearTasks(tasks(3), []).map((page) => page.length)).toEqual([1, 1, 1]);
+    expect(chunkWearTasks(tasks(4), [2]).map((page) => page.length)).toEqual([2, 1, 1]);
+  });
+});
+
+describe('packWearPages', () => {
+  it('fits as many cards as the available height allows, gaps included', () => {
+    // 3 × 140 + 2 × 12 = 444 <= 450 ; une 4e carte (596) ne tient plus
+    expect(packWearPages([140, 140, 140, 140, 140], 450, 12)).toEqual([3, 2]);
+  });
+
+  it('uses the real height of each card, so a taller card takes more room', () => {
+    expect(packWearPages([140, 200, 140], 360, 12)).toEqual([2, 1]);
+    expect(packWearPages([140, 140, 200], 360, 12)).toEqual([2, 1]);
+  });
+
+  it('keeps at least one card per page, even when a card is taller than the space', () => {
+    expect(packWearPages([500, 140], 300, 12)).toEqual([1, 1]);
+  });
+
+  it('returns no page for no card and one card per page when the space is unknown', () => {
+    expect(packWearPages([], 450, 12)).toEqual([]);
+    expect(packWearPages([140, 140], 0, 12)).toEqual([1, 1]);
   });
 });
 
@@ -247,11 +263,3 @@ describe('lastWearByTask', () => {
   });
 });
 
-describe('wearPerPageFor', () => {
-  it('keeps two cards per page on a 640 px screen and falls back to one when the visible height shrinks', () => {
-    expect(wearPerPageFor(667)).toBe(2);
-    expect(wearPerPageFor(640)).toBe(2);
-    expect(wearPerPageFor(599)).toBe(1);
-    expect(wearPerPageFor(320)).toBe(1);
-  });
-});

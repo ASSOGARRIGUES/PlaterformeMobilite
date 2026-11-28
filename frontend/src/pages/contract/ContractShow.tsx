@@ -170,11 +170,11 @@ const ContractShow = () => {
                 <Show title={<Title><ContractBadge contract={contractResponse} /> </Title>} contentProps={{style:{padding:0}}}/>
 
                 <Group grow style={{alignItems:"stretch"}}>
-                    <BeneficiaryCard style={{flex:"1 1 8%", minWidth:"290px", maxWidth:"100%"}} beneficiary={beneficiary} title={benefTitle}/>
+                    <BeneficiaryCard style={{flex:"1 1 8%", minWidth:"min(290px, 100%)", maxWidth:"100%"}} beneficiary={beneficiary} title={benefTitle}/>
 
-                    <VehicleCard style={{flex:"1 1 30%", minWidth:"432px", maxWidth:"100%"}} vehicle={vehicle} title={vehicleTitle} withEdit={false}/>
+                    <VehicleCard style={{flex:"1 1 30%", minWidth:"min(432px, 100%)", maxWidth:"100%"}} vehicle={vehicle} title={vehicleTitle} withEdit={false}/>
 
-                    <ContractCard style={{flex:"1 1 30%", minWidth:"420px", maxWidth:"100%"}} contract={contractResponse} withEdit/>
+                    <ContractCard style={{flex:"1 1 30%", minWidth:"min(420px, 100%)", maxWidth:"100%"}} contract={contractResponse} withEdit/>
                 </Group>
 
                 <Group grow style={{flex:"auto", alignItems:"stretch"}} >
