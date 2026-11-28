@@ -62,6 +62,17 @@ describe('useDismissSignalement', () => {
     expect(invalidate).toHaveBeenCalledWith({ resource: 'garage/maintenance', id: 3, invalidates: ['detail'] })
   })
 
+  it('reloads the check sheets (list and detail) after dismissing a check sheet signalement', async () => {
+    await confirm('inspection')
+    expect(invalidate).toHaveBeenCalledWith({ resource: 'garage/maintenance', id: 3, invalidates: ['detail'] })
+    expect(invalidate).toHaveBeenCalledWith({ resource: 'garage/inspection', id: 7, invalidates: ['list', 'detail'] })
+  })
+
+  it('does not reload the check sheets for an intervention signalement', async () => {
+    await confirm('intervention')
+    expect(invalidate).not.toHaveBeenCalledWith(expect.objectContaining({ resource: 'garage/inspection' }))
+  })
+
   it('tells the user when it fails, and still reloads the summary', async () => {
     mutateAsync.mockRejectedValue(new Error('boom'))
     await confirm('intervention')

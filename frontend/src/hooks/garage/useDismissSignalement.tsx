@@ -4,7 +4,7 @@ import { Text } from '@mantine/core'
 import { showNotification } from '@mantine/notifications'
 import { MaintenanceSignalement } from '../../types/garage'
 
-/** « Écarter » un signalement (story 2.13, intervention ou contrôle selon sheet_kind) : confirmation, POST …/dismiss/, puis rechargement de la synthèse d'entretien. */
+/** « Écarter » un signalement (story 2.13, intervention ou contrôle selon sheet_kind) : confirmation, POST …/dismiss/, puis rechargement de la synthèse d'entretien (et des fiches de contrôle pour un signalement de contrôle). */
 export function useDismissSignalement(vehicleId: number) {
   const apiUrl = useApiUrl()
   const invalidate = useInvalidate()
@@ -23,6 +23,10 @@ export function useDismissSignalement(vehicleId: number) {
       showNotification({ color: 'red', message: "Impossible d'écarter ce signalement" })
     } finally {
       invalidate({ resource: 'garage/maintenance', id: vehicleId, invalidates: ['detail'] })
+      if (signalement.sheet_kind === 'inspection') {
+        // Statuts des fiches de contrôle (« RAS », « n à prévoir ») : les signalements écartés n'y comptent plus
+        invalidate({ resource: 'garage/inspection', id: signalement.sheet_id, invalidates: ['list', 'detail'] })
+      }
     }
   }
 
@@ -31,7 +35,9 @@ export function useDismissSignalement(vehicleId: number) {
       title: 'Écarter ce signalement ?',
       children: (
         <Text size="sm">
-          Le signalement disparaîtra de « À prévoir ». L&apos;action est tracée (auteur et date).
+          À utiliser uniquement si ce signalement est une erreur (saisi par erreur, doublon). S&apos;il est réel,
+          planifiez une intervention plutôt que de l&apos;écarter. Le signalement disparaîtra de « À prévoir ».
+          L&apos;action est tracée (auteur et date).
         </Text>
       ),
       labels: { confirm: 'Écarter', cancel: 'Annuler' },

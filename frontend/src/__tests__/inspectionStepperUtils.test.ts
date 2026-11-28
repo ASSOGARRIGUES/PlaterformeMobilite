@@ -181,13 +181,22 @@ describe('localPlannedTaskFromApi', () => {
     const api = { id: 10, sheet: 1, catalog_task: null, name: 'Bruit essieu', description: '', photos: [] } as unknown as InspectionTask;
     expect(localPlannedTaskFromApi(api, catalog)).toMatchObject({ serverId: 10, catalogTaskId: undefined, name: 'Bruit essieu' });
   });
+
+  it('falls back to the catalog name from the API, then the API name, then « Tâche », for a catalog task missing from the loaded catalog', () => {
+    const named = { id: 11, sheet: 1, catalog_task: 99, name: 'Courroie', description: '', photos: [] } as unknown as InspectionTask;
+    expect(localPlannedTaskFromApi(named, catalog)).toMatchObject({ catalogTaskId: 99, name: 'Courroie' });
+    const archived = { ...named, name: '', catalog_task_name: 'Pare-brise' } as InspectionTask;
+    expect(localPlannedTaskFromApi(archived, catalog)).toMatchObject({ catalogTaskId: 99, name: 'Pare-brise' });
+    const unnamed = { ...named, name: '', catalog_task_name: null } as InspectionTask;
+    expect(localPlannedTaskFromApi(unnamed, catalog)).toMatchObject({ catalogTaskId: 99, name: 'Tâche' });
+  });
 });
 
 describe('lastWearByTask', () => {
   const summary = {
     tasks: [
-      { catalog_task_id: 1, last_measurement: { level: 9, date: '2026-07-01', sheet_id: 1, km: null }, last_realization: { wear_level: 3, date: '2026-01-01' } },
-      { catalog_task_id: 2, last_measurement: null, last_realization: { wear_level: 8, date: '2026-03-01' } },
+      { catalog_task_id: 1, measure_prevails: true, last_measurement: { level: 9, date: '2026-07-01', sheet_id: 1, km: null }, last_realization: { wear_level: 3, date: '2026-01-01' } },
+      { catalog_task_id: 2, measure_prevails: false, last_measurement: null, last_realization: { wear_level: 8, date: '2026-03-01' } },
       { catalog_task_id: 3, last_measurement: null, last_realization: { wear_level: null, date: '2026-03-01' } },
       { catalog_task_id: 4, last_measurement: null, last_realization: null },
     ],
@@ -199,6 +208,37 @@ describe('lastWearByTask', () => {
 
   it('falls back to the wear level of the last realization', () => {
     expect(lastWearByTask(summary)[2]).toEqual({ level: 8, date: '2026-03-01' });
+  });
+
+  it('uses the realization wear level when the API says the measurement does not prevail (part replaced since)', () => {
+    const replaced = {
+      tasks: [
+        { catalog_task_id: 1, measure_prevails: false, last_measurement: { level: 2, date: '2026-03-01', sheet_id: 1, km: null }, last_realization: { wear_level: 10, date: '2026-04-01' } },
+        { catalog_task_id: 2, measure_prevails: false, last_measurement: { level: 2, date: '2026-04-01', sheet_id: 1, km: null }, last_realization: { wear_level: 10, date: '2026-04-01' } },
+        { catalog_task_id: 3, measure_prevails: false, last_measurement: { level: 2, date: '2026-03-01', sheet_id: 1, km: null }, last_realization: { wear_level: null, date: '2026-04-01' } },
+      ],
+    } as unknown as MaintenanceSummary;
+    const result = lastWearByTask(replaced);
+    expect(result[1]).toEqual({ level: 10, date: '2026-04-01' });
+    expect(result[2]).toEqual({ level: 10, date: '2026-04-01' });
+    expect(result[3]).toBeUndefined();
+  });
+
+  it('follows measure_prevails from the API without comparing dates', () => {
+    const fromApi = {
+      tasks: [
+        // Mesure plus ancienne que la réalisation, mais l'API dit qu'elle prévaut
+        { catalog_task_id: 1, measure_prevails: true, last_measurement: { level: 4, date: '2026-01-01', sheet_id: 1, km: null }, last_realization: { wear_level: 10, date: '2026-04-01' } },
+        // Mesure plus récente, mais l'API dit qu'elle ne prévaut pas
+        { catalog_task_id: 2, measure_prevails: false, last_measurement: { level: 4, date: '2026-06-01', sheet_id: 1, km: null }, last_realization: { wear_level: 7, date: '2026-04-01' } },
+        // measure_prevails sans mesure : repli sur la réalisation
+        { catalog_task_id: 3, measure_prevails: true, last_measurement: null, last_realization: { wear_level: 6, date: '2026-04-01' } },
+      ],
+    } as unknown as MaintenanceSummary;
+    const result = lastWearByTask(fromApi);
+    expect(result[1]).toEqual({ level: 4, date: '2026-01-01' });
+    expect(result[2]).toEqual({ level: 7, date: '2026-04-01' });
+    expect(result[3]).toEqual({ level: 6, date: '2026-04-01' });
   });
 
   it('omits tasks without any known level, and an absent summary', () => {
