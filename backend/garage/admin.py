@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib import admin
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.db.models import Q
 from django.urls import reverse
 from django.utils.html import format_html
@@ -109,6 +110,16 @@ class AuditLogAdmin(admin.ModelAdmin):
     ordering = ('-created_at', '-id')
     list_select_related = ('author', 'content_type')
 
+    def get_queryset(self, request):
+        # Une requête par type d'objet audité (fiche et véhicule inclus) au lieu de 3 par ligne.
+        return super().get_queryset(request).prefetch_related(GenericPrefetch('content_object', [
+            InspectionSheet.objects.select_related('vehicle'),
+            InspectionTask.objects.select_related('sheet__vehicle'),
+            InspectionDamage.objects.select_related('sheet__vehicle'),
+            InterventionSheet.objects.select_related('vehicle'),
+            InterventionTask.objects.select_related('sheet__vehicle'),
+        ]))
+
     def has_add_permission(self, request):
         return False
 
@@ -137,25 +148,32 @@ class AuditLogAdmin(admin.ModelAdmin):
             found = queryset.filter(Q(pk__in=found.values('pk')) | plate_q)
         return found, may_have_duplicates
 
+    @staticmethod
+    def _info(entry):
+        """describe_audit_entry mémoïsé sur l'entrée : calculé une fois pour les 6 colonnes."""
+        if not hasattr(entry, '_audit_info'):
+            entry._audit_info = describe_audit_entry(entry)
+        return entry._audit_info
+
     @admin.display(description='Date', ordering='created_at')
     def date(self, entry):
-        return describe_audit_entry(entry)['date'].strftime('%d/%m/%Y %H:%M')
+        return self._info(entry)['date'].strftime('%d/%m/%Y %H:%M')
 
     @admin.display(description='Auteur')
     def author_name(self, entry):
-        return describe_audit_entry(entry)['author']
+        return self._info(entry)['author']
 
     @admin.display(description='Action')
     def action_label(self, entry):
-        return describe_audit_entry(entry)['action']
+        return self._info(entry)['action']
 
     @admin.display(description='Champ')
     def field_label(self, entry):
-        return describe_audit_entry(entry)['field']
+        return self._info(entry)['field']
 
     @admin.display(description='Fiche concernée')
     def sheet_link(self, entry):
-        info = describe_audit_entry(entry)
+        info = self._info(entry)
         sheet = info['sheet']
         if sheet is None:
             return info['sheet_label']
@@ -164,4 +182,4 @@ class AuditLogAdmin(admin.ModelAdmin):
 
     @admin.display(description='Avant → Après')
     def change(self, entry):
-        return describe_audit_entry(entry)['change']
+        return self._info(entry)['change']

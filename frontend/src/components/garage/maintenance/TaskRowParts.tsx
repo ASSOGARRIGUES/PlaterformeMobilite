@@ -100,7 +100,7 @@ export function MeasuredLine({ taskName, measurement, onOpen }: {
   return (
     <UnstyledButton
       onClick={onOpen}
-      mih={44}
+      mih={48}
       aria-label={`${taskName}, ouvrir le contrôle du ${humanizeDate(measurement.date)} : ${label}`}
       style={{ display: 'flex', alignItems: 'center' }}
     >

@@ -4673,6 +4673,10 @@ components:
         catalog_task:
           type: integer
           nullable: true
+        catalog_task_name:
+          type: string
+          readOnly: true
+          nullable: true
         name:
           type: string
           description: Nom de la tâche libre (hors catalogue) — laisser vide si catalog_task
@@ -4691,6 +4695,7 @@ components:
             $ref: '#/components/schemas/GaragePhoto'
           readOnly: true
       required:
+      - catalog_task_name
       - dismissed_at
       - id
       - photos

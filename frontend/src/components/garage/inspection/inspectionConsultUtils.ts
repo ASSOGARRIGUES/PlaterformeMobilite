@@ -80,7 +80,8 @@ export function inspectionFindings(sheet: SheetForFindings, config: WearConfig):
       short: `${damageCount} ${plural(damageCount, 'dégât', 'dégâts')}`,
     })
   }
-  const opsCount = sheet.tasks.length
+  // Un signalement écarté depuis l'onglet Entretien reste listé dans le détail de la fiche, mais ne compte plus dans les statuts
+  const opsCount = sheet.tasks.filter((task) => !task.dismissed_at).length
 
   return {
     red,

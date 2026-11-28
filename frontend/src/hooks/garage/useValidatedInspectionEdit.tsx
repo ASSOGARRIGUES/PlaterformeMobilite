@@ -190,9 +190,13 @@ export function useValidatedInspectionEdit(sheet: InspectionSheet, { wearConfig,
   const patchDamage = (localId: string, patch: Partial<LocalDamage>) =>
     update((current) => ({ ...current, damages: current.damages.map((damage) => (damage.localId === localId ? { ...damage, ...patch } : damage)) }))
   const damageLabel = (localId: string, suffix: string) => `Dégât ${damageIndex(localId) + 1} · ${suffix}`
+  /** Dégâts dont la création est en file ou en vol : photos et suppression suivent dans la même file au lieu de rester en local. */
+  const creating = useRef(new Set<string>())
+  const isPersisted = (localId: string) => !!savedDamage(localId) || creating.current.has(localId)
 
   /** Écrit un dégât (création si jamais envoyé, sinon diff minimal) ; `fields` : ce que restaure un échec. */
-  const persistDamage = (localId: string, group: string, suffix: string, fields: ('description' | 'photos')[], attempted: string, restoredText: () => string) =>
+  const persistDamage = (localId: string, group: string, suffix: string, fields: ('description' | 'photos')[], attempted: string, restoredText: () => string) => {
+    if (!savedDamage(localId)) creating.current.add(localId)
     engine.run({
       group,
       channel: `damage.${localId}`,
@@ -201,12 +205,36 @@ export function useValidatedInspectionEdit(sheet: InspectionSheet, { wearConfig,
       restored: restoredText,
       apply: () => undefined,
       execute: async () => {
-        const current = valuesRef.current.damages.find((damage) => damage.localId === localId)
-        if (!current) return
+        try {
+          await writeDamage(localId)
+        } finally {
+          if (savedDamage(localId) || !valuesRef.current.damages.some((damage) => damage.localId === localId)) creating.current.delete(localId)
+        }
+      },
+      restore: () => {
+        creating.current.delete(localId)
         const previous = savedDamage(localId)
-        const response = previous && current.serverId
-          ? await request(`damages/${current.serverId}/`, 'patch', damageToUpdatePayload(current, previous))
-          : await request('damages/', 'post', damageToCreatePayload(current))
+        if (!previous) return // jamais enregistré : la carte reste en brouillon local
+        patchDamage(localId, {
+          ...(fields.includes('description') ? { description: previous.description } : {}),
+          ...(fields.includes('photos') ? { photos: previous.photos, photoIds: previous.photoIds } : {}),
+        })
+      },
+    })
+  }
+
+  const writeDamage = async (localId: string) => {
+        const current = valuesRef.current.damages.find((damage) => damage.localId === localId)
+        if (!current) return // supprimé avant l'envoi : rien à créer
+        const previous = savedDamage(localId)
+        let response
+        if (previous && previous.serverId) {
+          const payload = damageToUpdatePayload(current, previous)
+          if (!Object.keys(payload).length) return // déjà parti avec la création
+          response = await request(`damages/${previous.serverId}/`, 'patch', payload)
+        } else {
+          response = await request('damages/', 'post', damageToCreatePayload(current))
+        }
         const rebuilt = { ...localDamageFromApi(response.data as never), localId }
         savedRef.current = {
           ...savedRef.current,
@@ -217,16 +245,7 @@ export function useValidatedInspectionEdit(sheet: InspectionSheet, { wearConfig,
         const latest = valuesRef.current.damages.find((damage) => damage.localId === localId)
         const extra = (latest?.photos ?? []).filter((photo) => photo.startsWith('data:') && !sent.has(photo))
         patchDamage(localId, { serverId: rebuilt.serverId, photos: [...rebuilt.photos, ...extra], photoIds: [...rebuilt.photoIds ?? [], ...extra.map(() => null)] })
-      },
-      restore: () => {
-        const previous = savedDamage(localId)
-        if (!previous) return // jamais enregistré : la carte reste en brouillon local
-        patchDamage(localId, {
-          ...(fields.includes('description') ? { description: previous.description } : {}),
-          ...(fields.includes('photos') ? { photos: previous.photos, photoIds: previous.photoIds } : {}),
-        })
-      },
-    })
+  }
 
   const addDamage = () =>
     update((current) => ({ ...current, damages: [...current.damages, { localId: newLocalId(), description: '', photos: [], photoIds: [] }] }))
@@ -247,8 +266,8 @@ export function useValidatedInspectionEdit(sheet: InspectionSheet, { wearConfig,
     const current = valuesRef.current.damages.find((damage) => damage.localId === localId)
     if (!current) return
     patchDamage(localId, { photos: [...current.photos, dataUrl], photoIds: [...(current.photoIds ?? current.photos.map(() => null)), null] })
-    // Un dégât jamais envoyé garde ses photos en local ; elles partent avec sa description.
-    if (!savedDamage(localId)) return
+    // Un dégât jamais envoyé garde ses photos en local ; elles partent avec sa description (ou juste après sa création en cours).
+    if (!isPersisted(localId)) return
     const count = current.photos.length + 1
     persistDamage(localId, `damage.${localId}.photos`, 'Photos', ['photos'], countText(count, 'photo', 'photos'), () => countText(savedDamage(localId)?.photos.length ?? 0, 'photo', 'photos'))
   }
@@ -261,7 +280,7 @@ export function useValidatedInspectionEdit(sheet: InspectionSheet, { wearConfig,
         photos: current.photos.filter((_, i) => i !== index),
         photoIds: (current.photoIds ?? current.photos.map(() => null)).filter((_, i) => i !== index),
       })
-      if (!savedDamage(localId)) return
+      if (!isPersisted(localId)) return
       const count = current.photos.length - 1
       persistDamage(localId, `damage.${localId}.photos`, 'Photos', ['photos'], countText(count, 'photo', 'photos'), () => countText(savedDamage(localId)?.photos.length ?? 0, 'photo', 'photos'))
     })
@@ -274,18 +293,26 @@ export function useValidatedInspectionEdit(sheet: InspectionSheet, { wearConfig,
         update((cur) => ({ ...cur, damages: cur.damages.filter((damage) => damage.localId !== localId) }))
         savedRef.current = { ...savedRef.current, damages: savedRef.current.damages.filter((damage) => damage.localId !== localId) }
       }
-      if (!current.serverId) return drop()
+      if (!current.serverId && !creating.current.has(localId)) return drop()
+      // Même file que la création : si le dégât est en cours de création, la suppression part une fois son identifiant connu.
+      let serverId = current.serverId
       engine.run({
-        group: 'damages',
+        group: `damage.${localId}.remove`,
         channel: `damage.${localId}`,
-        label: 'Dégâts',
+        label: damageLabel(localId, 'Suppression'),
         attempted: 'dégât supprimé',
         restored: () => 'dégât conservé',
         apply: drop,
-        execute: async () => { await request(`damages/${current.serverId}/`, 'delete') },
+        execute: async () => {
+          serverId = serverId ?? savedDamage(localId)?.serverId
+          if (!serverId) return // création échouée : rien à supprimer sur le serveur
+          await request(`damages/${serverId}/`, 'delete')
+          savedRef.current = { ...savedRef.current, damages: savedRef.current.damages.filter((damage) => damage.localId !== localId) }
+        },
         restore: () => {
-          update((cur) => ({ ...cur, damages: [...cur.damages, current] }))
-          savedRef.current = { ...savedRef.current, damages: [...savedRef.current.damages, current] }
+          const kept = { ...current, serverId }
+          update((cur) => ({ ...cur, damages: [...cur.damages, kept] }))
+          savedRef.current = { ...savedRef.current, damages: [...savedRef.current.damages.filter((damage) => damage.localId !== localId), kept] }
         },
       })
     })
@@ -382,7 +409,20 @@ export function useValidatedInspectionEdit(sheet: InspectionSheet, { wearConfig,
       })
     })
 
-  /** Sortie du mode édition : liste, détail et synthèse d'entretien sont rafraîchis (les saisies ne sont plus en vol). */
+  /** Envoie les saisies différées et attend la fin de tous les envois (à appeler avant `finish`). */
+  const flush = engine.flush
+
+  /**
+   * Nouveaux dégâts avec photos mais sans description : jamais envoyés, perdus si l'on quitte l'édition. (Un dégât décrit
+   * dont la création a échoué est déjà compté dans les modifications non enregistrées.)
+   */
+  const unsavedDraftDamages = () =>
+    valuesRef.current.damages
+      .map((damage, index) => ({ damage, index }))
+      .filter(({ damage }) => !damage.serverId && !isPersisted(damage.localId) && damage.photos.length > 0 && damage.description.trim() === '')
+      .map(({ index }) => index + 1)
+
+  /** Sortie du mode édition : liste, détail et synthèse d'entretien sont rafraîchis (après `flush`, plus rien n'est en vol). */
   const finish = () => {
     invalidate({ resource: 'garage/inspection', id: sheet.id, invalidates: ['list', 'detail'] })
     invalidate({ resource: 'garage/maintenance', id: sheet.vehicle.id, invalidates: ['detail'] })
@@ -409,6 +449,8 @@ export function useValidatedInspectionEdit(sheet: InspectionSheet, { wearConfig,
     changePlannedLocal,
     persistPlanned,
     removePlanned,
+    flush,
+    unsavedDraftDamages,
     finish,
   }
 }

@@ -1,4 +1,4 @@
-import { ReactNode, useState } from 'react'
+import { ReactNode, useEffect, useState } from 'react'
 import { Box, Button, Group, Skeleton, Stack, Text, ThemeIcon, useMantineTheme } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useGo } from '@refinedev/core'
@@ -69,6 +69,12 @@ export function InspectionsPanel({ origin, originId, context }: InspectionsPanel
     page: isMobile ? 1 : page,
     pageSize: isMobile ? shown : INSPECTION_PAGE_SIZE,
   })
+
+  // Le total a baissé (fiche supprimée entre deux chargements) : la page courante n'existe plus, on revient à la dernière page valide
+  const lastPage = Math.max(1, Math.ceil(total / INSPECTION_PAGE_SIZE))
+  useEffect(() => {
+    if (page > lastPage) setPage(lastPage)
+  }, [page, lastPage])
 
   const open = (sheet: InspectionSheet) => go({ to: inspectionRoute(origin, originId, sheet.id) })
   const canCreate = origin === 'vehicle' && !!isAuthorized('garage.manage_inspection')

@@ -139,3 +139,73 @@ describe('useValidatedInspectionEdit', () => {
     expect(result.current.values.damages[0].photos).toEqual(['http://x/1.jpg', 'http://x/2.jpg'])
   })
 })
+
+describe('useValidatedInspectionEdit — dégâts en cours de création (revue 3.3)', () => {
+  beforeEach(() => {
+    mutate.mockReset()
+    mutate.mockResolvedValue({ data: {} })
+  })
+
+  /** Création d'un dégât en vol : la réponse du POST est libérée à la main. */
+  const creatingDamage = async () => {
+    let releasePost!: () => void
+    mutate.mockImplementation(({ method, values }) => {
+      if (method === 'post') {
+        return new Promise((resolve) => {
+          releasePost = () => resolve({ data: { id: 5, sheet: 9, description: values.description, photos: [] } })
+        })
+      }
+      if (method === 'patch') return Promise.resolve({ data: { id: 5, sheet: 9, description: 'Rayure', photos: [{ id: 1, url: 'http://x/1.jpg' }] } })
+      return Promise.resolve({ data: {} })
+    })
+    const rendered = setup()
+    act(() => rendered.result.current.addDamage())
+    const { localId } = rendered.result.current.values.damages[0]
+    act(() => rendered.result.current.typeDamageDescription(localId, 'Rayure'))
+    await act(async () => rendered.result.current.commitDamageDescription(localId))
+    return { ...rendered, localId, releasePost: () => releasePost() }
+  }
+
+  it('une photo ajoutée pendant la création part juste après, sur le dégât créé', async () => {
+    const { result, localId, releasePost } = await creatingDamage()
+    act(() => result.current.addDamagePhoto(localId, 'data:image/png;base64,AAA'))
+    await act(async () => releasePost())
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2))
+    expect(mutate.mock.calls[1][0]).toMatchObject({ url: 'http://api/garage/inspection/9/damages/5/', method: 'patch', values: { add_photos: ['data:image/png;base64,AAA'] } })
+    await waitFor(() => expect(result.current.engine.saving).toBe(false))
+    expect(result.current.values.damages[0].photos).toEqual(['http://x/1.jpg'])
+  })
+
+  it('un dégât supprimé pendant sa création est supprimé sur le serveur une fois créé', async () => {
+    const { result, localId, releasePost } = await creatingDamage()
+    await act(async () => result.current.removeDamage(localId))
+    expect(result.current.values.damages).toEqual([])
+    await act(async () => releasePost())
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2))
+    expect(mutate.mock.calls[1][0]).toMatchObject({ url: 'http://api/garage/inspection/9/damages/5/', method: 'delete' })
+    await waitFor(() => expect(result.current.engine.saving).toBe(false))
+    expect(result.current.values.damages).toEqual([])
+  })
+
+  it('l’échec d’une suppression a son propre groupe : la carte revient avec « Réessayer »', async () => {
+    const withDamage = { ...sheet, damages: [{ id: 5, sheet: 9, description: 'Rayure', photos: [] }] } as unknown as InspectionSheet
+    mutate.mockRejectedValue(network)
+    const { result } = renderHook(() => useValidatedInspectionEdit(withDamage, { wearConfig: CONFIG, vehicleType: 'voiture' }))
+    const { localId } = result.current.values.damages[0]
+    await act(async () => result.current.removeDamage(localId))
+    const group = `damage.${localId}.remove`
+    await waitFor(() => expect(result.current.engine.status[group]?.state).toBe('error'))
+    expect(result.current.values.damages.map((damage) => damage.serverId)).toEqual([5])
+    expect(result.current.engine.errors[0]).toMatchObject({ group, retryable: true })
+  })
+
+  it('un nouveau dégât avec photos mais sans description est signalé avant de quitter', async () => {
+    const { result } = setup()
+    act(() => result.current.addDamage())
+    act(() => result.current.addDamage())
+    const { localId } = result.current.values.damages[1]
+    act(() => result.current.addDamagePhoto(localId, 'data:image/png;base64,AAA'))
+    expect(mutate).not.toHaveBeenCalled()
+    expect(result.current.unsavedDraftDamages()).toEqual([2])
+  })
+})

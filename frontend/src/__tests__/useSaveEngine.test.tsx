@@ -139,3 +139,86 @@ describe('useSaveEngine', () => {
     expect(result.current.errors[0].retryable).toBe(false)
   })
 })
+
+/** Promesse résolue ou rejetée à la main, pour simuler une requête en vol. */
+function deferred() {
+  let resolve!: () => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
+
+describe('useSaveEngine — revue 3.3', () => {
+  it('un échec ancien ne restaure pas par-dessus un envoi plus récent du même groupe', async () => {
+    const { result } = renderHook(() => useSaveEngine())
+    const first = deferred()
+    const older = spec({ execute: vi.fn(() => first.promise) })
+    const newer = spec()
+    await act(async () => {
+      result.current.run(older)
+      result.current.run(newer)
+      first.reject({ message: 'Network Error' })
+    })
+    await waitFor(() => expect(result.current.status.g).toEqual({ state: 'saved' }))
+    expect(older.restore).not.toHaveBeenCalled()
+    expect(newer.execute).toHaveBeenCalled()
+    expect(result.current.errors).toEqual([])
+  })
+
+  it('une réussite ancienne ne marque pas « Enregistré » tant que l’envoi récent est en vol', async () => {
+    const { result } = renderHook(() => useSaveEngine())
+    const second = deferred()
+    await act(async () => {
+      result.current.run(spec())
+      result.current.run(spec({ execute: vi.fn(() => second.promise) }))
+    })
+    expect(result.current.status.g).toEqual({ state: 'saving' })
+    await act(async () => second.resolve())
+    await waitFor(() => expect(result.current.status.g).toEqual({ state: 'saved' }))
+  })
+
+  it('flush envoie tout de suite une saisie différée et attend la fin des envois', async () => {
+    vi.useFakeTimers()
+    try {
+      const { result } = renderHook(() => useSaveEngine())
+      const s = spec({ delay: 700 })
+      act(() => result.current.run(s))
+      expect(s.execute).not.toHaveBeenCalled()
+      await act(async () => { await result.current.flush() })
+      expect(s.execute).toHaveBeenCalledTimes(1)
+      await act(async () => { vi.advanceTimersByTime(1000) })
+      expect(s.execute).toHaveBeenCalledTimes(1) // pas d'envoi en double après le délai
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('le démontage envoie la saisie différée au lieu de l’abandonner', async () => {
+    vi.useFakeTimers()
+    try {
+      const { result, unmount } = renderHook(() => useSaveEngine())
+      const s = spec({ delay: 700 })
+      act(() => result.current.run(s))
+      unmount()
+      await act(async () => { await Promise.resolve() })
+      expect(s.execute).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('après une 403, les envois en attente ne partent pas et reprennent la valeur enregistrée', async () => {
+    const { result } = renderHook(() => useSaveEngine())
+    const forbidden = spec({ group: 'a', execute: vi.fn().mockRejectedValue(httpError(403, { detail: 'Délai dépassé.' })) })
+    const queued = spec({ group: 'b' })
+    await act(async () => {
+      result.current.run(forbidden)
+      result.current.run(queued)
+    })
+    await waitFor(() => expect(result.current.frozen).toBeTruthy())
+    expect(queued.execute).not.toHaveBeenCalled()
+    expect(queued.restore).toHaveBeenCalledTimes(1)
+    expect(result.current.status.b).toBeUndefined()
+    expect(result.current.failedCount()).toBe(1)
+  })
+})

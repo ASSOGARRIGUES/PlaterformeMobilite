@@ -55,7 +55,18 @@ Le même écran de l'onglet **Entretien**, selon la permission `dismiss_signalem
 
 Le contrôle est **double** : le bouton disparaît à l'écran, et l'API refuse la demande (erreur 403) si on la forme à la main. Ce principe vaut pour toutes les permissions de ce document.
 
-## 5. Ajouter une permission
+## 5. Exemple : modifier un contrôle validé
+
+La même fiche de contrôle, validée **il y a plus de 3 jours**, selon la permission `edit_validated_inspection` :
+
+| Responsable garagiste (permission accordée) | Garagiste (permission absente) |
+|---|---|
+| ![Détail d'un contrôle avec le bouton « Modifier » en haut à droite.](img/controle-responsable-modifier.png) | ![Détail du même contrôle : à la place du bouton, un cadenas et « Modification réservée aux responsables après 3 jours ».](img/controle-garagiste-verrouille.png) |
+| Le bouton **Modifier** est affiché. | Un cadenas et « Modification réservée aux responsables après 3 jours ». |
+
+Dans les 3 jours qui suivent la validation, les deux voient **Modifier**. L'API applique la même règle (403 au-delà du délai sans la permission).
+
+## 6. Ajouter une permission
 
 1. Déclarer la permission dans le `Meta.permissions` d'un modèle `garage/models.py`, puis générer la migration.
 2. L'attribuer aux groupes voulus dans `GROUPS_PERMISSIONS` (`garage/apps.py`).

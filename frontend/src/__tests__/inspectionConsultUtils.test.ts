@@ -36,7 +36,7 @@ const measure = (name: string, level: number, id = 1) => ({
   level,
 })
 const damage = (id: number) => ({ id, sheet: 1, description: 'Rayure', photos: [] })
-const task = (id: number) => ({ id, sheet: 1, catalog_task: null, name: 'Phares', description: '', dismissed_at: null, photos: [] })
+const task = (id: number) => ({ id, sheet: 1, catalog_task: null, catalog_task_name: null, name: 'Phares', description: '', dismissed_at: null, photos: [] })
 
 describe('inspectionFindings', () => {
   it('classe une usure selon la config : critique et à surveiller', () => {
@@ -81,6 +81,25 @@ describe('inspectionFindings', () => {
     expect(f.ras).toBe(false)
     expect(findingsLine(f)).toBe('Aucun défaut relevé')
     expect(findingsMeta(f)).toEqual(['3 à prévoir'])
+  })
+
+  it('signalements écartés : ignorés par tous les statuts (RAS si plus rien d’autre)', () => {
+    const dismissed = (id: number) => ({ ...task(id), dismissed_at: '2026-11-20T10:00:00Z' })
+    const allDismissed = inspectionFindings(sheet({ tasks: [dismissed(1), dismissed(2)] }), CONFIG_2_5)
+    expect(allDismissed.opsCount).toBe(0)
+    expect(allDismissed.ras).toBe(true)
+    expect(findingsLine(allDismissed)).toBe('RAS')
+    expect(findingsMeta(allDismissed)).toEqual([])
+
+    const mixed = inspectionFindings(sheet({ tasks: [dismissed(1), task(2), task(3)] }), CONFIG_2_5)
+    expect(mixed.opsCount).toBe(2)
+    expect(mixed.ras).toBe(false)
+    expect(findingsMeta(mixed)).toEqual(['2 à prévoir'])
+
+    const withDamage = inspectionFindings(sheet({ damages: [damage(1)], tasks: [dismissed(1)] }), CONFIG_2_5)
+    expect(withDamage.ras).toBe(false)
+    expect(findingsLine(withDamage)).toBe('1 dégât')
+    expect(findingsMeta(withDamage)).toEqual([])
   })
 
   it('RAS : rien du tout', () => {

@@ -209,7 +209,8 @@ export function localPlannedTaskFromApi(task: InspectionTask, catalogById: Map<n
     serverId: task.id,
     sheetId: task.sheet,
     catalogTaskId: task.catalog_task ?? undefined,
-    name: task.catalog_task != null ? (catalogItem?.name ?? 'Tâche') : (task.name ?? ''),
+    // Tâche absente du catalogue chargé (archivée, autre type de véhicule) : nom renvoyé par l'API s'il existe
+    name: task.catalog_task != null ? (catalogItem?.name || task.catalog_task_name || task.name || 'Tâche') : (task.name ?? ''),
     type: 'planned',
     periodicityLabel: catalogItem ? catalogPeriodicityLabel(catalogItem) : undefined,
     icon: catalogItem?.icon,
@@ -224,14 +225,14 @@ export function localPlannedTaskFromApi(task: InspectionTask, catalogById: Map<n
 // ── Dernier relevé d'usure (carte « aérée » d'une tâche unique) ──────────────
 
 /**
- * Dernière mesure par tâche : la mesure d'un contrôle si elle est plus récente que la dernière réalisation
- * (même règle que `alerts.py`), sinon l'état de la pièce posée à la dernière réalisation.
+ * Dernière mesure par tâche : la mesure d'un contrôle quand elle prévaut (booléen `measure_prevails` de l'API,
+ * la règle n'est pas recalculée), sinon l'état de la pièce posée à la dernière réalisation.
  */
 export function lastWearByTask(summary: MaintenanceSummary | undefined): Record<number, { level: number; date: string | null }> {
   const result: Record<number, { level: number; date: string | null }> = {}
   summary?.tasks.forEach((task) => {
     const { last_measurement: measurement, last_realization: realization } = task
-    if (measurement && (!realization || measurement.date > realization.date)) {
+    if (task.measure_prevails && measurement) {
       result[task.catalog_task_id] = { level: measurement.level, date: measurement.date }
     } else if (realization?.wear_level != null) {
       result[task.catalog_task_id] = { level: realization.wear_level, date: realization.date }

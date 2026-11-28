@@ -2602,6 +2602,69 @@ class InspectionSheetAPITestCase(APITestCase):
         self.client.force_authenticate(user=user)
         self.assertEqual(self._list_for_contract(contract), [])  # contrat hors Action courante
 
+    def test_validated_lists_sorted_by_control_date(self):
+        """Onglets Contrôles (véhicule et contrat) : date du contrôle la plus récente d'abord, puis création."""
+        self.garagiste.user_permissions.add(Permission.objects.get(codename='view_contract'))
+        self.client.force_authenticate(user=User.objects.get(pk=self.garagiste.pk))
+        contract = self._contract(status='pending')
+        march = self._validated_sheet(start_date=datetime.date(2026, 3, 1))
+        june_first = self._validated_sheet(start_date=datetime.date(2026, 6, 1))
+        april = self._validated_sheet(start_date=datetime.date(2026, 4, 1))
+        june_last = self._validated_sheet(start_date=datetime.date(2026, 6, 1))
+        expected = [june_last.id, june_first.id, april.id, march.id]
+        for params in ({'vehicle': self.vehicle.id, 'status': 'validated'}, {'contract': contract.id}):
+            data = self.client.get(self._url(), params).data
+            self.assertEqual([row['id'] for row in data['results']], expected, params)
+
+    def test_open_sheets_keep_creation_order(self):
+        older = self._open_sheet(start_date=datetime.date(2026, 6, 1), hours_old=2)
+        newer = self._open_sheet(start_date=datetime.date(2026, 1, 1))
+        data = self.client.get(self._url(), {'status': 'open', 'created_by': self.garagiste.id}).data
+        self.assertEqual([row['id'] for row in data['results']], [newer.id, older.id])
+
+    def test_catalog_task_name_survives_archiving_without_extra_query_per_task(self):
+        sheet = self._validated_sheet()
+        InspectionTask.objects.create(sheet=sheet, name='Phares')
+        InspectionTask.objects.create(sheet=sheet, catalog_task=self.oil)
+        self.oil.archived = True
+        self.oil.save()
+        rows = self.client.get(self._url(sheet)).data['tasks']
+        self.assertEqual(sorted((row['name'], row['catalog_task_name']) for row in rows),
+                         [('', 'Vidange test'), ('Phares', None)])
+
+        def detail_queries():  # requêtes sur le catalogue (les photos restent lues tâche par tâche)
+            with CaptureQueriesContext(connection) as ctx:
+                self.client.get(self._url(sheet))
+            return sum('garage_taskcatalog' in q['sql'] for q in ctx.captured_queries)
+
+        before = detail_queries()
+        InspectionTask.objects.create(sheet=sheet, catalog_task=self.brakes)
+        InspectionTask.objects.create(sheet=sheet, catalog_task=self.tires)
+        self.assertEqual(detail_queries(), before)
+
+    def test_list_query_count_does_not_grow_with_sheets_and_skips_mileage_entry(self):
+        def list_queries():
+            with CaptureQueriesContext(connection) as ctx:
+                response = self.client.get(self._url(), {'vehicle': self.vehicle.id, 'status': 'validated'})
+            self.assertEqual(response.status_code, 200)
+            return len(ctx.captured_queries), response.data['results']
+
+        def add_sheet():
+            sheet = self._validated_sheet()
+            MileageEntry.objects.create(vehicle=self.vehicle, value=10500, date=sheet.start_date,
+                                        source='inspection', source_id=sheet.id, author=self.garagiste)
+            return sheet
+
+        sheet = add_sheet()
+        list_queries()  # met en cache les permissions de l'utilisateur
+        one, rows = list_queries()
+        for _ in range(3):
+            add_sheet()
+        four, rows = list_queries()
+        self.assertEqual(four, one)
+        self.assertTrue(all(row['mileage_entry'] is None for row in rows))
+        self.assertIsNotNone(self.client.get(self._url(sheet)).data['mileage_entry'])  # le détail le calcule
+
     # ── 5.4 mesures ──
 
     def _patch_measurements(self, sheet, measurements):
@@ -3358,6 +3421,33 @@ class AuditReadabilityTestCase(TestCase):
         self.assertIn('objet supprimé', content)
         self.assertIn(f'/admin/garage/inspectionsheet/{self.sheet.pk}/change/', content)
         self.assertEqual(self.client.get('/admin/garage/auditlog/?sheet_kind=inspection').status_code, 200)
+
+    def test_admin_changelist_query_count_is_constant(self):
+        def changelist_queries():
+            self.client.force_login(self.superuser)
+            with CaptureQueriesContext(connection) as ctx:
+                response = self.client.get('/admin/garage/auditlog/')
+            self.assertEqual(response.status_code, 200)
+            return len(ctx.captured_queries)
+
+        def add_entries():
+            damage = InspectionDamage.objects.create(sheet=self.sheet, description='Rayure')
+            self.audit.damage_added(damage, self.user)
+            gone = InspectionDamage.objects.create(sheet=self.sheet, description='Bosse')
+            self.audit.damage_deleted(gone, self.user)
+            gone.delete()  # entrée orpheline
+            task = InspectionTask.objects.create(sheet=self.sheet, name='Phares')
+            self.audit.task_added(task, self.user)
+            self.audit.field(self.sheet, 'oil_ok', True, False, self.user)
+            intervention_task = InterventionTask.objects.create(sheet=self.intervention, type='done', description='x')
+            self.audit.field(intervention_task, 'description', 'a', 'b', self.user)
+            self.audit.field(self.intervention, 'start_date', datetime.date(2026, 9, 1), datetime.date(2026, 9, 2), self.user)
+
+        add_entries()
+        once = changelist_queries()
+        for _ in range(3):
+            add_entries()
+        self.assertEqual(changelist_queries(), once)
 
     def test_admin_filters_by_sheet_kind_and_action(self):
         self.audit.field(self.sheet, 'oil_ok', True, False, self.user)

@@ -1496,6 +1496,7 @@ export interface components {
             readonly id: number;
             readonly sheet: number;
             catalog_task?: number | null;
+            readonly catalog_task_name: string | null;
             /** @description Nom de la tâche libre (hors catalogue) — laisser vide si catalog_task est renseigné */
             name?: string;
             description?: string;

@@ -100,7 +100,8 @@ const ContractShow = () => {
 
     const tabLabel = (icon: React.ReactNode, label: string, mobileLabel = label) => isMobile ? <MobileTabLabel icon={icon} label={mobileLabel}/> : label;
     const tabStyle = isMobile ? MOBILE_TAB_STYLE : undefined;
-    const ongoing = contractResponse?.status !== ContractStatusEnum.over && contractResponse?.status !== ContractStatusEnum.payed;
+    // Même règle que le filtre `contract` des contrôles (backend/garage/filters.py) : en cours = en attente ou en cours, sans date de fin effective
+    const ongoing = (contractResponse?.status === ContractStatusEnum.waiting || contractResponse?.status === ContractStatusEnum.pending) && !contractResponse?.ended_at;
 
     const tabsBlock = contractResponse ? (
         <Tabs

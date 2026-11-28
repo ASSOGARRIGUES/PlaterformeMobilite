@@ -290,8 +290,10 @@ def _vehicle_in_scope(user, vehicle):
 
 
 class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
-    queryset = InspectionSheet.objects.select_related('vehicle', 'created_by').prefetch_related(
-        'wear_measurements__catalog_task', 'damages', 'tasks',
+    queryset = InspectionSheet.objects.select_related(
+        'vehicle__parking', 'vehicle__action', 'created_by',
+    ).prefetch_related(
+        'vehicle__parking__actions', 'wear_measurements__catalog_task', 'damages', 'tasks__catalog_task',
     ).all()
     permission_classes = [IsAuthenticated]
     filter_backends = [SearchFilter, DjangoFilterBackend]
@@ -311,6 +313,11 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         if self.action == 'list':
             cutoff = timezone.now() - timedelta(hours=get_config().inspection_open_max_hours)
             queryset = queryset.filter(Q(status='validated') | Q(created_at__gt=cutoff))
+            params = self.request.query_params
+            if params.get('status') == 'validated' or 'contract' in params:
+                # Onglets « Contrôles » : date du contrôle la plus récente d'abord (les fiches ouvertes,
+                # ex. bannière « fiche en cours », gardent l'ordre de création de Meta.ordering).
+                queryset = queryset.order_by('-start_date', '-created_at')
         return queryset
 
     def initial(self, request, *args, **kwargs):

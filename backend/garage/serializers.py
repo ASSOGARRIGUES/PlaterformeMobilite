@@ -355,6 +355,8 @@ class InspectionDamageSerializer(serializers.ModelSerializer):
 
 class InspectionTaskSerializer(serializers.ModelSerializer):
     photos = serializers.SerializerMethodField()
+    # `name` est vide pour une tâche du catalogue : libellé lisible même si elle a quitté le catalogue chargé
+    catalog_task_name = serializers.CharField(source='catalog_task.name', read_only=True, allow_null=True)
 
     @extend_schema_field(GaragePhotoSerializer(many=True))
     def get_photos(self, obj):
@@ -362,7 +364,7 @@ class InspectionTaskSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = InspectionTask
-        fields = ['id', 'sheet', 'catalog_task', 'name', 'description', 'dismissed_at', 'photos']
+        fields = ['id', 'sheet', 'catalog_task', 'catalog_task_name', 'name', 'description', 'dismissed_at', 'photos']
         read_only_fields = ['sheet', 'dismissed_at']
 
 
@@ -463,13 +465,16 @@ class InspectionSheetSerializer(serializers.ModelSerializer):
 
     def _config(self):
         # self.context est partagé avec le sérialiseur racine : une seule lecture de la config par requête
-        return self.context.setdefault('maintenance_config', get_config())
+        if 'maintenance_config' not in self.context:  # setdefault évaluerait get_config() à chaque appel
+            self.context['maintenance_config'] = get_config()
+        return self.context['maintenance_config']
 
     @extend_schema_field(InspectionMileageEntrySerializer(allow_null=True))
     def get_mileage_entry(self, obj):
         """Relevé km courant (non corrigé) de la fiche validée : celui que la correction kilométrique vise."""
-        if obj.status != 'validated':
-            return None
+        view = self.context.get('view')
+        if obj.status != 'validated' or (view is not None and view.action == 'list'):
+            return None  # liste : non calculé (≥ 2 requêtes par fiche), seul le détail s'en sert
         chain = sheet_mileage_chain('inspection', obj.id)
         return {'id': chain[-1].id, 'value': chain[-1].value} if chain else None
 

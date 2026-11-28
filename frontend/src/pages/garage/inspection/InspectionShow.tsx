@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useGo, useList, useShow } from '@refinedev/core'
-import { ActionIcon, Alert, Box, Button, Center, Group, Loader, Paper, SimpleGrid, Stack, Text, Textarea, Title, useMantineTheme } from '@mantine/core'
+import { ActionIcon, Alert, Anchor, Box, Breadcrumbs, Button, Center, Fieldset, Group, Loader, Paper, SimpleGrid, Stack, Text, Textarea, Title, useMantineTheme } from '@mantine/core'
+import { openConfirmModal } from '@mantine/modals'
 import { useMediaQuery } from '@mantine/hooks'
 import { IconArrowLeft, IconArrowUpRight, IconCheck, IconInfoCircle, IconLock, IconPencil, IconPlus } from '@tabler/icons-react'
 import { ErrorComponent } from '../../../components/ErrorComponent'
-import { humanizeNumber } from '../../../constants'
+import { humanizeDate, humanizeNumber, plural } from '../../../constants'
 import { BinaryToggle } from '../../../components/garage/inspection/BinaryToggle'
 import { LevelCheckGroup, LevelKey } from '../../../components/garage/inspection/LevelCheckGroup'
 import { PhotoLightbox } from '../../../components/garage/PhotoLightbox'
@@ -53,21 +54,26 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
   const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
   const go = useGo()
   const { isAuthorized } = useAccessControl()
-  const { config, editDays, isLoading: configLoading, isError: configError } = useGarageConfig()
+  const { config, editDays, isLoading: configLoading, isError: configError, refetch: refetchConfig } = useGarageConfig()
 
   const { queryResult } = useShow<InspectionSheet>({ resource: 'garage/inspection', id: inspectionId })
   const sheet = queryResult.data?.data
   const [editing, setEditing] = useState(false)
   const [photo, setPhoto] = useState<{ photos: string[]; index: number } | null>(null)
 
-  if (queryResult.error?.statusCode === 404) {
+  // Fiche d'un autre véhicule que celui de l'URL : traitée comme introuvable (retour et droits seraient faux).
+  const wrongVehicle = origin === 'vehicle' && !!sheet && String(sheet.vehicle.id) !== originId
+  if (queryResult.error?.statusCode === 404 || wrongVehicle) {
     return <ErrorComponent errorMessage="La fiche de contrôle n'existe pas ou n'est pas accessible" />
   }
   if (!sheet || !config) {
     return configError || queryResult.isError ? (
       <Stack align="center" gap="md" p="lg" ta="center">
         <Text>Impossible de charger la fiche de contrôle.</Text>
-        <Button mih={48} onClick={() => { void queryResult.refetch() }}>Réessayer</Button>
+        <Button mih={48} onClick={() => {
+          if (queryResult.isError) void queryResult.refetch()
+          if (configError) void refetchConfig()
+        }}>Réessayer</Button>
       </Stack>
     ) : (
       <Center h="60vh"><Loader /></Center>
@@ -87,23 +93,37 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
 
   const vehicle = sheet.vehicle
   const title = editing ? 'Modifier le contrôle' : `Contrôle du ${inspectionDate(sheet)}`
-  const byline = `${authorName(sheet)}${sheet.validated_at ? ` · ${dayjs(sheet.validated_at).format('HH:mm')}` : ''}`
+  const validation = validationText(sheet)
+  const byline = `${authorName(sheet)}${validation ? ` · ${validation.text}` : ''}`
+  const crumbs: Crumb[] = [
+    origin === 'vehicle'
+      ? { label: 'Véhicules', to: '/vehicle' }
+      : { label: 'Contrats', to: '/contract' },
+    origin === 'vehicle'
+      ? { label: vehicle.imat, to: `/vehicle/${originId}`, mask: true }
+      : { label: `Contrat n° ${originId}`, to: `/contract/${originId}` },
+    { label: 'Contrôles', to: `/${origin}/${originId}`, query: { tab: 'inspections' } },
+    { label: `Contrôle du ${inspectionDate(sheet)}` },
+  ]
 
+  const lockedText = editDays != null
+    ? `Modification réservée aux responsables après ${editDays} ${editDays === 1 ? 'jour' : 'jours'}`
+    : 'Modification réservée aux responsables'
   const actions = editing ? null : access === 'allowed' ? (
     <Button variant="outline" color="cyan" mih={isMobile ? 48 : undefined} leftSection={<IconPencil size={18} />} disabled={queryResult.isFetching} onClick={() => setEditing(true)}>Modifier</Button>
   ) : access === 'locked' ? (
     <Group gap={6} c="dimmed" wrap="nowrap" maw={isMobile ? 150 : 260}>
       <IconLock size={16} aria-hidden style={{ flexShrink: 0 }} />
-      <Text fz={12.5} lh={1.3}>Modification réservée aux responsables après {editDays} jours</Text>
+      <Text fz={12.5} lh={1.3}>{lockedText}</Text>
     </Group>
   ) : null
 
   const body = editing && sheet ? (
     <EditMode sheet={sheet} config={config} isMobile={isMobile} onDone={() => setEditing(false)} onOpenPhoto={openPhoto}
-      header={{ title, vehicle, byline, back, origin }} />
+      header={{ title, vehicle, byline, back, origin, crumbs }} />
   ) : (
     <ReadMode sheet={sheet} config={config} isMobile={isMobile} onOpenPhoto={openPhoto}
-      header={{ title, vehicle, byline, back, origin, actions }} />
+      header={{ title, vehicle, byline, back, origin, actions, crumbs }} />
   )
 
   return (
@@ -114,25 +134,67 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
   )
 }
 
+/**
+ * Moment de la validation : l'heure seule si la fiche a été validée le jour du contrôle, sinon la date complète
+ * (« 01/10/2026 à 18:12 » mélangerait la date du contrôle et l'heure d'une validation faite un autre jour).
+ */
+function validationText(sheet: InspectionSheet): { sameDay: boolean; text: string } | null {
+  if (!sheet.validated_at) return null
+  const validated = dayjs(sheet.validated_at)
+  if (sheet.start_date && validated.isSame(dayjs(sheet.start_date), 'day')) return { sameDay: true, text: validated.format('HH:mm') }
+  return { sameDay: false, text: `validé le ${humanizeDate(sheet.validated_at)} à ${validated.format('HH:mm')}` }
+}
+
+type Crumb = { label: string; to?: string; query?: Record<string, string>; mask?: boolean }
+
 type HeaderProps = {
   title: string
   vehicle: InspectionSheet['vehicle']
   byline: string
   back: () => void
   origin: Origin
+  /** Fil d'Ariane (desktop seulement) : liste, véhicule ou contrat, onglet Contrôles, fiche. */
+  crumbs: Crumb[]
   actions?: React.ReactNode
   /** Mode édition : « Terminer » à la place de « Modifier ». */
   done?: React.ReactNode
+  /** Mode édition : toute sortie (flèche, fil d'Ariane) passe par la même séquence que « Terminer ». */
+  leave?: (navigate: () => void) => void
 }
 
-function Header({ title, vehicle, byline, back, origin, actions, done, isMobile }: HeaderProps & { isMobile: boolean }) {
+const direct = (navigate: () => void) => navigate()
+
+function Trail({ crumbs, leave }: { crumbs: Crumb[]; leave: (navigate: () => void) => void }) {
+  const go = useGo()
+  return (
+    <Breadcrumbs separator="›" separatorMargin={6} fz={13}>
+      {crumbs.map((crumb) => crumb.to ? (
+        <Anchor
+          key={crumb.label}
+          href={crumb.to}
+          fz={13}
+          c="cyan.8"
+          className={crumb.mask ? 'sentry-mask' : undefined}
+          onClick={(event) => { event.preventDefault(); leave(() => go({ to: crumb.to!, query: crumb.query })) }}
+        >
+          {crumb.label}
+        </Anchor>
+      ) : (
+        <Text key={crumb.label} fz={13} c="dimmed">{crumb.label}</Text>
+      ))}
+    </Breadcrumbs>
+  )
+}
+
+function Header({ title, vehicle, byline, back, origin, crumbs, actions, done, leave = direct, isMobile }: HeaderProps & { isMobile: boolean }) {
+  const goBack = () => leave(back)
   const backLabel = origin === 'contract' ? 'Retour au contrat' : 'Retour aux contrôles'
   const right = done ?? actions
   if (isMobile) {
     return (
       <Stack gap={4} bg="white" p="xs" pb="sm" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
         <Group gap={2} wrap="nowrap">
-          <ActionIcon variant="subtle" size={48} ml={-8} aria-label={backLabel} onClick={back}><IconArrowLeft size={22} /></ActionIcon>
+          <ActionIcon variant="subtle" size={48} ml={-8} aria-label={backLabel} onClick={goBack}><IconArrowLeft size={22} /></ActionIcon>
           <Title order={2} fz={19}>{title}</Title>
         </Group>
         <Group gap={10} wrap="nowrap" align="center">
@@ -147,8 +209,9 @@ function Header({ title, vehicle, byline, back, origin, actions, done, isMobile 
   }
   return (
     <Paper shadow="sm" p="md">
+      <Box mb={6}><Trail crumbs={crumbs} leave={leave} /></Box>
       <Group gap="sm" wrap="nowrap">
-        <ActionIcon variant="subtle" size={44} aria-label={backLabel} onClick={back}><IconArrowLeft size={22} /></ActionIcon>
+        <ActionIcon variant="subtle" size={44} aria-label={backLabel} onClick={goBack}><IconArrowLeft size={22} /></ActionIcon>
         <Box style={{ flex: 1 }}>
           <Title order={1} fz={22}>{title}</Title>
           <Text fz={13} c="dimmed">{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" fz={12.5} className="sentry-mask">{vehicle.imat}</Text></Text>
@@ -161,9 +224,10 @@ function Header({ title, vehicle, byline, back, origin, actions, done, isMobile 
 
 function InfoCard({ sheet }: { sheet: InspectionSheet }) {
   const v = sheet.vehicle
+  const validation = validationText(sheet)
   const rows: [string, React.ReactNode][] = [
     ['Véhicule', <>{v.brand} {v.modele} · <Text component="span" ff="monospace" fz={12.5} className="sentry-mask">{v.imat}</Text></>],
-    ['Date', `${inspectionDate(sheet)}${sheet.validated_at ? ` à ${dayjs(sheet.validated_at).format('HH:mm')}` : ''}`],
+    ['Date', inspectionDate(sheet) + (validation ? (validation.sameDay ? ` à ${validation.text}` : ` (${validation.text})`) : '')],
     ['Auteur', authorName(sheet)],
     ['Kilométrage', sheet.start_mileage != null ? `${humanizeNumber(sheet.start_mileage)} km` : '—'],
   ]
@@ -272,12 +336,34 @@ function EditMode({ sheet, config, isMobile, onDone, onOpenPhoto, header }: {
   const edit = useValidatedInspectionEdit(sheet, { wearConfig: config, vehicleType: sheet.vehicle.type ?? 'voiture', onForbidden: setForbidden })
   const { values, engine } = edit
 
-  const finish = () => {
+  const [closing, setClosing] = useState(false)
+  const close = (navigate?: () => void) => {
     edit.finish()
     onDone()
+    navigate?.()
+  }
+  /** « Terminer » : envoie les saisies différées, attend la fin des envois, prévient si des modifications seront perdues. */
+  const finish = async (navigate?: () => void) => {
+    setClosing(true)
+    await edit.flush()
+    setClosing(false)
+    const failed = engine.failedCount()
+    const drafts = edit.unsavedDraftDamages()
+    if (!failed && !drafts.length) return close(navigate)
+    const lines = [
+      ...(failed ? [`${failed} ${plural(failed, 'modification non enregistrée sera perdue', 'modifications non enregistrées seront perdues')}.`] : []),
+      ...drafts.map((n) => `Le dégât ${n} n'a pas de description : ni lui ni ses photos ne seront enregistrés.`),
+    ]
+    openConfirmModal({
+      title: 'Quitter sans tout enregistrer ?',
+      children: <Stack gap={6}>{lines.map((line) => <Text key={line} size="sm">{line}</Text>)}</Stack>,
+      labels: { confirm: 'Quitter', cancel: 'Continuer la modification' },
+      confirmProps: { color: 'red' },
+      onConfirm: () => close(navigate),
+    })
   }
   const done = (
-    <Button color="cyan" mih={isMobile ? 48 : undefined} leftSection={<IconCheck size={18} />} onClick={finish}>Terminer</Button>
+    <Button color="cyan" mih={isMobile ? 48 : undefined} leftSection={<IconCheck size={18} />} loading={closing} onClick={() => { void finish() }}>Terminer</Button>
   )
 
   const levelErrors = engine.errors.map((error) => error.group).filter((group) => group.startsWith('levels.')).map((group) => group.split('.')[1] as LevelKey)
@@ -292,6 +378,9 @@ function EditMode({ sheet, config, isMobile, onDone, onOpenPhoto, header }: {
         <Text fz={13.5}>Modifier cette fiche peut changer le statut d&apos;entretien du véhicule (usures, signalements).</Text>
       </Alert>
       {forbidden && <Alert color="red" icon={<IconLock size={18} />} role="alert">{forbidden}</Alert>}
+      {/* Après un refus (403), plus aucune saisie : un fieldset désactivé fige tous les champs et boutons d'un coup. */}
+      <Fieldset variant="unstyled" disabled={!!engine.frozen} p={0} m={0} style={{ minWidth: 0 }}>
+      <Stack gap="sm">
       <InspectionSection id="km" title="Kilométrage">
         <Group gap="sm" wrap="wrap">
           <Text ff="monospace" fz={22} fw={800}>{sheet.start_mileage != null ? `${humanizeNumber(sheet.start_mileage)} km` : '—'}</Text>
@@ -395,13 +484,15 @@ function EditMode({ sheet, config, isMobile, onDone, onOpenPhoto, header }: {
           onPick={(task) => edit.addPlanned({ ...task, type: 'planned' })}
         />
       </InspectionSection>
+      </Stack>
+      </Fieldset>
       {isMobile && <ErrorDock engine={engine} />}
     </>
   )
   return (
     <Layout
       isMobile={isMobile}
-      top={<Header {...header} isMobile={isMobile} done={done} />}
+      top={<Header {...header} isMobile={isMobile} done={done} leave={(navigate) => { void finish(navigate) }} />}
       main={main}
       aside={<Paper withBorder radius="md" p="xs"><Stack gap="xs"><EditBar engine={engine} desk /><ErrorList engine={engine} /></Stack></Paper>}
     />
