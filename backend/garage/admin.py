@@ -9,7 +9,7 @@ from api.models import Vehicle
 from .audit import AUDIT_ACTION_LABELS, describe_audit_entry
 from .models import (
     MileageEntry, TaskCatalog, MaintenanceConfig, InterventionSheet, InterventionTask, InspectionSheet,
-    InspectionTask, InspectionDamage, AuditLog,
+    InspectionTask, InspectionDamage, AuditLog, TechnicalControlRule, TechnicalControl, TechnicalControlDefect,
 )
 
 
@@ -183,3 +183,23 @@ class AuditLogAdmin(admin.ModelAdmin):
     @admin.display(description='Avant → Après')
     def change(self, entry):
         return self._info(entry)['change']
+
+
+@admin.register(TechnicalControlRule)
+class TechnicalControlRuleAdmin(admin.ModelAdmin):
+    list_display = ('vehicle_type', 'required', 'periodicity_months')
+    list_editable = ('required', 'periodicity_months')
+
+
+class TechnicalControlDefectInline(admin.TabularInline):
+    model = TechnicalControlDefect
+    extra = 0
+
+
+@admin.register(TechnicalControl)
+class TechnicalControlAdmin(admin.ModelAdmin):
+    list_display = ('vehicle', 'date', 'kind', 'result', 'expiry_date', 'mileage', 'created_by')
+    list_filter = ('kind', 'result')
+    search_fields = ('vehicle__imat',)
+    raw_id_fields = ('vehicle', 'original', 'mileage_entry')
+    inlines = [TechnicalControlDefectInline]

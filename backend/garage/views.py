@@ -4,7 +4,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import viewsets, serializers
+from rest_framework import viewsets, serializers, mixins, status
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied, NotFound
@@ -17,7 +17,7 @@ from api.views import MUTATION_ACTION
 from api.models import Vehicle, Contract
 from .models import (
     TaskCatalog, MileageEntry, InterventionSheet, InterventionTask, GaragePhoto,
-    InspectionSheet, InspectionTask, InspectionDamage,
+    InspectionSheet, InspectionTask, InspectionDamage, TechnicalControl,
 )
 from .serializers import (
     TaskCatalogSerializer, MileageEntrySerializer, MileageCorrectionSerializer,
@@ -28,6 +28,7 @@ from .serializers import (
     MutationInspectionTaskSerializer, UpdateInspectionTaskSerializer, InspectionDamageSerializer,
     MutationInspectionDamageSerializer, UpdateInspectionDamageSerializer, MeasurableTaskSerializer,
     MaintenanceConfigSerializer, get_measurable_tasks, check_measurements,
+    TechnicalControlSerializer, MutationTechnicalControlSerializer, can_edit_technical_control,
 )
 from .filters import TaskCatalogFilter, InterventionSheetFilter, InspectionSheetFilter
 from .mixins import GarageMultiActionMixin
@@ -40,7 +41,12 @@ from .audit import (
 )
 
 
-SHEET_MODEL_BY_MILEAGE_SOURCE = {'intervention': InterventionSheet, 'inspection': InspectionSheet}
+# Source d'un relevé km → (modèle, champ du kilométrage) : l'objet suit la correction de son relevé.
+SHEET_MODEL_BY_MILEAGE_SOURCE = {
+    'intervention': (InterventionSheet, 'start_mileage'),
+    'inspection': (InspectionSheet, 'start_mileage'),
+    'technical_control': (TechnicalControl, 'mileage'),
+}
 
 
 class TaskCatalogViewSet(viewsets.ReadOnlyModelViewSet):
@@ -125,9 +131,10 @@ class MileageHistoryViewSet(GarageMultiActionMixin, viewsets.ReadOnlyModelViewSe
             # Le km d'une fiche validée ne se corrige que par ici : la fiche suit la correction,
             # sinon l'échéance km de ses tâches reste calculée sur la valeur erronée.
             root = chain_root(original)
-            sheet_model = SHEET_MODEL_BY_MILEAGE_SOURCE.get(root.source)
-            if sheet_model is not None and root.source_id:
-                sheet_model.objects.filter(pk=root.source_id).update(start_mileage=correction.value)
+            target = SHEET_MODEL_BY_MILEAGE_SOURCE.get(root.source)
+            if target is not None and root.source_id:
+                sheet_model, mileage_field = target
+                sheet_model.objects.filter(pk=root.source_id).update(**{mileage_field: correction.value})
 
             latest = MileageEntry.objects.filter(
                 vehicle_id=vehicle_pk, is_corrected=False
@@ -531,6 +538,61 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         data = InspectionSheetSerializer(sheet, context=self.get_serializer_context()).data
         data['warnings'] = warnings
         return Response(data)
+
+
+class TechnicalControlViewSet(GarageMultiActionMixin, mixins.CreateModelMixin, mixins.ListModelMixin,
+                              mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
+    """Contrôles techniques et contre-visites (story 4.1). Pas de suppression : le scan conservé fait preuve."""
+    queryset = TechnicalControl.objects.select_related('created_by', 'original', 'vehicle').prefetch_related(
+        'defects', 'counter_visits',
+    )
+    permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ['vehicle']
+
+    def get_serializer_class(self):
+        if self.action in MUTATION_ACTION:
+            return MutationTechnicalControlSerializer
+        return TechnicalControlSerializer
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        user = request.user
+        if self.action == 'create':
+            allowed = user.has_perm('garage.add_technicalcontrol')
+        elif self.action in ('update', 'partial_update'):
+            allowed = user.has_perm('garage.add_technicalcontrol') or user.has_perm('garage.change_technicalcontrol')
+        else:
+            allowed = user.has_perm('garage.view_technicalcontrol')
+        if not allowed:
+            raise PermissionDenied()
+
+    def _read_response(self, serializer, status_code):
+        data = TechnicalControlSerializer(serializer.instance, context=self.get_serializer_context()).data
+        data['warnings'] = getattr(serializer, 'warnings', [])
+        return Response(data, status=status_code)
+
+    @extend_schema(responses={201: TechnicalControlSerializer})
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return self._read_response(serializer, status.HTTP_201_CREATED)
+
+    @extend_schema(responses=TechnicalControlSerializer)
+    def partial_update(self, request, *args, **kwargs):
+        return super().partial_update(request, *args, **kwargs)
+
+    @extend_schema(responses=TechnicalControlSerializer)
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        if not can_edit_technical_control(request.user, instance):
+            raise PermissionDenied("Seul l'auteur du contrôle ou une personne autorisée peut le modifier.")
+        serializer = self.get_serializer(instance, data=request.data, partial=kwargs.pop('partial', False))
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        instance._prefetched_objects_cache = {}  # défaillances remplacées : comme UpdateModelMixin de DRF
+        return self._read_response(serializer, status.HTTP_200_OK)
 
 
 class GarageConfigView(APIView):

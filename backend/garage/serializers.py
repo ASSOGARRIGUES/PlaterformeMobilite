@@ -9,9 +9,17 @@ from api.serializers import VehicleSerializer, UserSerializer
 from .models import (
     TaskCatalog, MileageEntry, InterventionSheet, InterventionTask, InterventionTaskPart, GaragePhoto, AuditLog,
     InspectionSheet, InspectionTask, InspectionDamage, InspectionWearMeasurement, MaintenanceConfig,
+    TechnicalControl, TechnicalControlDefect, TechnicalControlRule,
 )
-from .sheet_rules import check_start_mileage, check_start_date_not_future, sheet_mileage_chain
-from .alerts import get_config, TASK_STATUS_CHOICES, PLANNING_SOURCE_CHOICES, AXIS_CHOICES, SHEET_KIND_CHOICES
+from .fields import Base64ScanField
+from .sheet_rules import (
+    check_start_mileage, check_start_date_not_future, sheet_mileage_chain, create_mileage_entry,
+    sync_sheet_mileage_date,
+)
+from .alerts import (
+    get_config, TASK_STATUS_CHOICES, PLANNING_SOURCE_CHOICES, AXIS_CHOICES, SHEET_KIND_CHOICES, compute_ct_expiry,
+    counter_visit_deadline_from, effective_ct_expiry, get_ct_rule,
+)
 
 
 class TaskCatalogSerializer(serializers.ModelSerializer):
@@ -645,10 +653,22 @@ class MutationInspectionSheetSerializer(serializers.ModelSerializer):
         )
 
 
+class TechnicalControlRuleSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TechnicalControlRule
+        fields = ['vehicle_type', 'required', 'periodicity_months']
+
+
 class MaintenanceConfigSerializer(serializers.ModelSerializer):
+    ct_rules = serializers.SerializerMethodField()
+
+    @extend_schema_field(TechnicalControlRuleSerializer(many=True))
+    def get_ct_rules(self, obj):
+        return TechnicalControlRuleSerializer(TechnicalControlRule.objects.all(), many=True).data
+
     class Meta:
         model = MaintenanceConfig
-        fields = ['wear_alert_threshold', 'wear_critical_threshold', 'inspection_edit_days']
+        fields = ['wear_alert_threshold', 'wear_critical_threshold', 'inspection_edit_days', 'ct_alert_days', 'ct_rules']
 
 
 # ── Synthèse d'entretien (story 2.10) — sérialiseurs de réponse uniquement ────
@@ -766,3 +786,313 @@ class MaintenanceSummarySerializer(serializers.Serializer):
     other_work = MaintenanceOtherWorkSerializer(many=True)
     sheets = MaintenanceSheetSerializer(many=True)
     counts = MaintenanceCountsSerializer()
+
+
+# ── Contrôles techniques (story 4.1) ─────────────────────────────────────────
+
+def can_edit_technical_control(user, control):
+    """Auteur qui peut ajouter des CT, ou détenteur de change_technicalcontrol (D9). Aucune condition de groupe."""
+    if user.has_perm('garage.change_technicalcontrol'):
+        return True
+    return control.created_by_id == user.id and user.has_perm('garage.add_technicalcontrol')
+
+
+class TechnicalControlDefectSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TechnicalControlDefect
+        fields = ['id', 'severity', 'label', 'code']
+        read_only_fields = ['id']
+
+
+class TechnicalControlDefectCountsSerializer(serializers.Serializer):
+    critical = serializers.IntegerField()
+    major = serializers.IntegerField()
+    minor = serializers.IntegerField()
+
+
+class TechnicalControlLinkSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    date = serializers.DateField()
+    result = serializers.ChoiceField(choices=TechnicalControl.RESULT_CHOICES)
+
+
+class TechnicalControlScanSerializer(serializers.Serializer):
+    url = serializers.CharField()
+    kind = serializers.ChoiceField(choices=[('pdf', 'PDF'), ('image', 'Photo')])
+    size = serializers.IntegerField(allow_null=True)
+
+
+class TechnicalControlSerializer(serializers.ModelSerializer):
+    created_by = UserSerializer(read_only=True)
+    defects = TechnicalControlDefectSerializer(many=True, read_only=True)
+    defect_counts = serializers.SerializerMethodField()
+    original = serializers.SerializerMethodField()
+    counter_visit = serializers.SerializerMethodField()
+    scan = serializers.SerializerMethodField()
+    can_edit = serializers.SerializerMethodField()
+    mileage_entry = serializers.SerializerMethodField()
+    expiry_date = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.DateField(allow_null=True))
+    def get_expiry_date(self, obj):
+        """Date en vigueur (recalculée avec la règle actuelle si elle était calculée) ; règles lues une fois par requête."""
+        if 'ct_rules' not in self.context:
+            self.context['ct_rules'] = list(TechnicalControlRule.objects.all())
+        expiry = effective_ct_expiry(obj, get_ct_rule(obj.vehicle.type, self.context['ct_rules']))
+        return expiry.isoformat() if expiry else None
+
+    @extend_schema_field(TechnicalControlDefectCountsSerializer)
+    def get_defect_counts(self, obj):
+        counts = {'critical': 0, 'major': 0, 'minor': 0}
+        for defect in obj.defects.all():
+            counts[defect.severity] += 1
+        return counts
+
+    @extend_schema_field(TechnicalControlLinkSerializer(allow_null=True))
+    def get_original(self, obj):
+        original = obj.original
+        return TechnicalControlLinkSerializer(original).data if original else None
+
+    @extend_schema_field(TechnicalControlLinkSerializer(allow_null=True))
+    def get_counter_visit(self, obj):
+        """Dernière contre-visite rattachée à ce CT (null s'il n'en a pas)."""
+        follow = max(obj.counter_visits.all(), key=lambda cv: (cv.date, cv.id), default=None)
+        return TechnicalControlLinkSerializer(follow).data if follow else None
+
+    @extend_schema_field(TechnicalControlScanSerializer)
+    def get_scan(self, obj):
+        """Lien signé et temporaire (stockage protégé, v1.10.6) : jamais exposé hors de ce serializer."""
+        request = self.context.get('request')
+        url = obj.scan.url
+        try:
+            size = obj.scan.size
+        except OSError:
+            size = None
+        return {
+            'url': request.build_absolute_uri(url) if request is not None else url,
+            'kind': 'pdf' if obj.scan.name.lower().endswith('.pdf') else 'image',
+            'size': size,
+        }
+
+    def get_can_edit(self, obj) -> bool:
+        request = self.context.get('request')
+        return request is not None and can_edit_technical_control(request.user, obj)
+
+    @extend_schema_field(InspectionMileageEntrySerializer(allow_null=True))
+    def get_mileage_entry(self, obj):
+        """Relevé km courant (non corrigé) du contrôle, visé par la correction kilométrique (détail seulement)."""
+        view = self.context.get('view')
+        if view is not None and view.action == 'list':
+            return None
+        chain = sheet_mileage_chain('technical_control', obj.id)
+        return {'id': chain[-1].id, 'value': chain[-1].value} if chain else None
+
+    class Meta:
+        model = TechnicalControl
+        fields = ['id', 'vehicle', 'created_by', 'kind', 'original', 'counter_visit', 'date', 'result',
+                  'expiry_date', 'expiry_date_source', 'mileage', 'mileage_entry', 'plate_read', 'center',
+                  'report_number', 'scan', 'defects', 'defect_counts', 'can_edit', 'created_at', 'updated_at']
+
+
+class MutationTechnicalControlSerializer(serializers.ModelSerializer):
+    vehicle = serializers.PrimaryKeyRelatedField(queryset=Vehicle.objects.none())
+    original = serializers.PrimaryKeyRelatedField(
+        queryset=TechnicalControl.objects.none(), required=False, allow_null=True,
+    )
+    scan = Base64ScanField(required=False, allow_null=True)
+    defects = TechnicalControlDefectSerializer(many=True, required=False)
+
+    class Meta:
+        model = TechnicalControl
+        fields = ['id', 'vehicle', 'kind', 'original', 'date', 'result', 'expiry_date', 'mileage', 'plate_read',
+                  'center', 'report_number', 'scan', 'defects']
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        request = self.context.get('request')
+        if request is not None and request.user.is_authenticated:  # anonyme : génération du schéma OpenAPI
+            user = request.user
+            if user.has_perm('garage.view_vehicle'):
+                vehicles = Vehicle.objects.filter(action__in=user.get_actions())
+            else:
+                vehicles = Vehicle.objects.filter(action=user.current_action)
+            self.fields['vehicle'].queryset = vehicles
+            self.fields['original'].queryset = TechnicalControl.objects.select_related('vehicle').filter(
+                vehicle__in=vehicles,
+            )
+
+    def validate(self, attrs):
+        instance = self.instance
+        if instance is not None:
+            if 'vehicle' in attrs and attrs['vehicle'] != instance.vehicle:
+                raise serializers.ValidationError({
+                    'vehicle': "Le véhicule d'un contrôle technique ne peut pas être modifié."
+                })
+            if 'mileage' in attrs and attrs['mileage'] != instance.mileage:
+                raise serializers.ValidationError({
+                    'mileage': "Le kilométrage d'un contrôle technique ne peut être modifié que via la "
+                               "correction kilométrique (voir l'historique du véhicule)."
+                })
+            if 'scan' in attrs and attrs['scan'] is None:
+                raise serializers.ValidationError({'scan': "Le scan du PV ne peut pas être retiré, seulement remplacé."})
+        else:
+            if attrs.get('scan') is None:
+                raise serializers.ValidationError({'scan': "Le scan du procès-verbal est obligatoire."})
+            for field in ('date', 'result', 'mileage'):
+                if attrs.get(field) is None:
+                    raise serializers.ValidationError({field: "Ce champ est obligatoire."})
+
+        def current(field, default=None):
+            return attrs[field] if field in attrs else getattr(instance, field, default)
+
+        vehicle = current('vehicle')
+        kind = current('kind', 'periodic')
+        control_date = current('date')
+        if kind == 'counter_visit':
+            original = current('original')
+            if original is None:
+                raise serializers.ValidationError({'original': "Une contre-visite doit désigner son CT d'origine."})
+            if (original.vehicle_id != vehicle.id or original.kind != 'periodic' or original.result == 'favorable'
+                    or (instance is not None and original.pk == instance.pk)):
+                raise serializers.ValidationError({
+                    'original': "Le CT d'origine doit être un CT périodique défavorable du même véhicule."
+                })
+            if control_date < original.date:
+                raise serializers.ValidationError({
+                    'date': "La date de la contre-visite ne peut pas précéder celle du CT d'origine."
+                })
+            if control_date > counter_visit_deadline_from(original.date):
+                raise serializers.ValidationError({
+                    'date': "Le délai de 2 mois pour la contre-visite est dépassé : un nouveau contrôle technique "
+                            "complet est nécessaire. Enregistrez-le comme un CT périodique."
+                })
+            if current('result') == 'favorable' and original.counter_visits.filter(result='favorable').exclude(
+                    pk=getattr(instance, 'pk', None)).exists():
+                raise serializers.ValidationError({'original': "Ce CT a déjà une contre-visite favorable."})
+        else:
+            attrs['original'] = None
+        if instance is not None and instance.kind == 'periodic':
+            self._check_counter_visits_kept(instance, kind, current('result'), control_date)
+        self._check_expiry_date(attrs, instance, current('result'), control_date)
+
+        check_start_date_not_future(attrs.get('date'), field='date', label="La date du contrôle technique")
+        if instance is None:
+            check_start_mileage(vehicle, attrs['mileage'], control_date, field='mileage')
+        elif 'date' in attrs and attrs['date'] != instance.date:
+            check_start_mileage(vehicle, instance.mileage, control_date, field='date')
+        return attrs
+
+    @staticmethod
+    def _check_counter_visits_kept(instance, kind, result, control_date):
+        """Un CT qui a des contre-visites reste un CT périodique défavorable, daté dans leur délai de 2 mois."""
+        counter_visits = list(instance.counter_visits.all())
+        if not counter_visits:
+            return
+        if kind != 'periodic' or result == 'favorable':
+            raise serializers.ValidationError({
+                'result' if kind == 'periodic' else 'kind':
+                    "Ce CT a des contre-visites : il doit rester un CT périodique défavorable."
+            })
+        if any(cv.date < control_date or cv.date > counter_visit_deadline_from(control_date) for cv in counter_visits):
+            raise serializers.ValidationError({
+                'date': "Ses contre-visites doivent rester dans les 2 mois qui suivent la date du CT."
+            })
+
+    @staticmethod
+    def _check_expiry_date(attrs, instance, result, control_date):
+        """Une date de validité lue sur le PV (A) ne peut pas précéder la date du contrôle."""
+        if result != 'favorable':
+            return
+        if 'expiry_date' in attrs:
+            expiry = attrs['expiry_date']
+        elif instance is not None and instance.expiry_date_source == 'read':
+            expiry = instance.expiry_date
+        else:
+            expiry = None
+        if expiry is not None and control_date is not None and expiry < control_date:
+            raise serializers.ValidationError({
+                'expiry_date': "La date limite de validité ne peut pas précéder la date du contrôle."
+            })
+
+    def _apply_expiry(self, validated_data):
+        """Date limite (D4) : calculée si absente ou égale au calcul, sinon gardée telle que lue sur le PV."""
+        instance = self.instance
+
+        def current(field):
+            return validated_data[field] if field in validated_data else getattr(instance, field, None)
+
+        vehicle, original = current('vehicle'), current('original')
+        rule = TechnicalControlRule.objects.filter(vehicle_type=vehicle.type).first()
+        computed = compute_ct_expiry(
+            current('kind') or 'periodic', current('date'), current('result'), original.date if original else None, rule,
+        )
+        if current('result') != 'favorable':
+            sent = None  # S et R : délai légal, toujours calculé (décision du 2026-12-06)
+        elif 'expiry_date' in validated_data:
+            sent = validated_data['expiry_date']
+        elif instance is not None and instance.expiry_date_source == 'read':
+            sent = instance.expiry_date
+        else:
+            sent = None
+        if sent is None or sent == computed:
+            validated_data['expiry_date'], validated_data['expiry_date_source'] = computed, 'computed'
+        else:
+            validated_data['expiry_date'], validated_data['expiry_date_source'] = sent, 'read'
+
+    @staticmethod
+    def _replace_defects(control, defects):
+        control.defects.all().delete()
+        TechnicalControlDefect.objects.bulk_create(
+            TechnicalControlDefect(technical_control=control, **defect) for defect in defects
+        )
+
+    def create(self, validated_data):
+        defects = validated_data.pop('defects', [])
+        user = self.context['request'].user
+        validated_data['created_by'] = user
+        self._apply_expiry(validated_data)
+        written = []
+        try:
+            with transaction.atomic():
+                control = super().create(validated_data)
+                written.append(control.scan)
+                entry, self.warnings = create_mileage_entry(
+                    control.vehicle, control.mileage, control.date, 'technical_control', control.id, user,
+                )
+                control.mileage_entry = entry
+                control.save(update_fields=['mileage_entry'])
+                self._replace_defects(control, defects)
+        except Exception:
+            self._delete_files(written)
+            raise
+        return control
+
+    @staticmethod
+    def _delete_files(files):
+        """Retire du stockage les scans écrits par une transaction annulée (sinon orphelins)."""
+        for file in files:
+            if file.name:
+                file.storage.delete(file.name)
+
+    def update(self, instance, validated_data):
+        defects = validated_data.pop('defects', None)
+        old_date, old_scan_name, storage = instance.date, instance.scan.name, instance.scan.storage
+        new_scan = validated_data.get('scan')
+        self._apply_expiry(validated_data)
+        written = []
+        try:
+            with transaction.atomic():
+                control = super().update(instance, validated_data)
+                if new_scan is not None and control.scan.name != old_scan_name:
+                    written.append(control.scan)
+                if control.date != old_date:
+                    sync_sheet_mileage_date(control, 'technical_control', control.date)
+                if defects is not None:
+                    self._replace_defects(control, defects)
+                if written and old_scan_name:
+                    transaction.on_commit(lambda: storage.delete(old_scan_name))
+        except Exception:
+            self._delete_files(written)
+            raise
+        self.warnings = []
+        return control

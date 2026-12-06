@@ -1133,7 +1133,6 @@ paths:
       security:
       - jwtAuth: []
       - cookieAuth: []
-      - {}
       responses:
         '200':
           content:
@@ -1171,7 +1170,6 @@ paths:
       security:
       - jwtAuth: []
       - cookieAuth: []
-      - {}
       responses:
         '200':
           content:
@@ -3041,6 +3039,161 @@ paths:
               schema:
                 $ref: '#/components/schemas/TaskCatalog'
           description: ''
+  /api/garage/technical-control/:
+    get:
+      operationId: api_garage_technical_control_list
+      description: 'Contrôles techniques et contre-visites (story 4.1). Pas de suppression
+        : le scan conservé fait preuve.'
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      - in: query
+        name: vehicle
+        schema:
+          type: integer
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTechnicalControlList'
+          description: ''
+    post:
+      operationId: api_garage_technical_control_create
+      description: 'Contrôles techniques et contre-visites (story 4.1). Pas de suppression
+        : le scan conservé fait preuve.'
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MutationTechnicalControl'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MutationTechnicalControl'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MutationTechnicalControl'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TechnicalControl'
+          description: ''
+  /api/garage/technical-control/{id}/:
+    get:
+      operationId: api_garage_technical_control_retrieve
+      description: 'Contrôles techniques et contre-visites (story 4.1). Pas de suppression
+        : le scan conservé fait preuve.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Contrôle technique.
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TechnicalControl'
+          description: ''
+    put:
+      operationId: api_garage_technical_control_update
+      description: 'Contrôles techniques et contre-visites (story 4.1). Pas de suppression
+        : le scan conservé fait preuve.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Contrôle technique.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MutationTechnicalControl'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MutationTechnicalControl'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MutationTechnicalControl'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TechnicalControl'
+          description: ''
+    patch:
+      operationId: api_garage_technical_control_partial_update
+      description: 'Contrôles techniques et contre-visites (story 4.1). Pas de suppression
+        : le scan conservé fait preuve.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Contrôle technique.
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMutationTechnicalControl'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMutationTechnicalControl'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMutationTechnicalControl'
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TechnicalControl'
+          description: ''
   /api/parking/:
     get:
       operationId: api_parking_list
@@ -3720,7 +3873,6 @@ paths:
       security:
       - jwtAuth: []
       - cookieAuth: []
-      - {}
       responses:
         '200':
           content:
@@ -4414,6 +4566,40 @@ components:
         * `pending` - En cours
         * `over` - Clôturé
         * `payed` - Payé
+    CtImmobilizedReasonEnum:
+      enum:
+      - expired
+      - critical_defects
+      - counter_visit_overdue
+      type: string
+      description: |-
+        * `expired` - CT expiré
+        * `critical_defects` - Défaillances critiques
+        * `counter_visit_overdue` - Contre-visite non faite
+    CtStatusEnum:
+      enum:
+      - valid
+      - expiring_soon
+      - counter_visit_pending
+      - immobilized
+      - not_required
+      type: string
+      description: |-
+        * `valid` - Valide
+        * `expiring_soon` - Expire bientôt
+        * `counter_visit_pending` - Contre-visite en attente
+        * `immobilized` - Immobilisé
+        * `not_required` - Non requis
+    DefectSeverityEnum:
+      enum:
+      - minor
+      - major
+      - critical
+      type: string
+      description: |-
+        * `minor` - Mineure
+        * `major` - Majeure
+        * `critical` - Critique
     EndContract:
       type: object
       properties:
@@ -4899,6 +5085,20 @@ components:
           description: Délai (jours) après la validation pendant lequel tout garagiste
             peut modifier une fiche de contrôle ; au-delà, seule une personne autorisée
             à modifier une fiche validée le peut
+        ct_alert_days:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: Nombre de jours avant la date limite de validité du contrôle
+            technique à partir duquel le CT est signalé « expire bientôt »
+        ct_rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/TechnicalControlRule'
+          readOnly: true
+      required:
+      - ct_rules
     MaintenanceCounts:
       type: object
       properties:
@@ -5587,6 +5787,57 @@ components:
           writeOnly: true
       required:
       - id
+    MutationTechnicalControl:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        vehicle:
+          type: integer
+        kind:
+          $ref: '#/components/schemas/TechnicalControlKindEnum'
+        original:
+          type: integer
+          nullable: true
+        date:
+          type: string
+          format: date
+        result:
+          $ref: '#/components/schemas/TechnicalControlResultEnum'
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+          description: Date limite de validité (dernier jour valide)
+        mileage:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        plate_read:
+          type: string
+          maxLength: 20
+        center:
+          type: string
+          maxLength: 200
+        report_number:
+          type: string
+          maxLength: 50
+        scan:
+          type: string
+          format: uri
+          nullable: true
+        defects:
+          type: array
+          items:
+            $ref: '#/components/schemas/TechnicalControlDefect'
+      required:
+      - date
+      - id
+      - mileage
+      - result
+      - vehicle
     MutationVehicle:
       type: object
       properties:
@@ -5601,6 +5852,11 @@ components:
         action:
           allOf:
           - $ref: '#/components/schemas/Action'
+          readOnly: true
+        technical_control:
+          allOf:
+          - $ref: '#/components/schemas/VehicleTechnicalControl'
+          nullable: true
           readOnly: true
         type:
           $ref: '#/components/schemas/VehicleTypeEnum'
@@ -5653,6 +5909,7 @@ components:
       - imat
       - kilometer
       - modele
+      - technical_control
       - year
     MutationWearMeasurement:
       type: object
@@ -5945,6 +6202,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TaskCatalog'
+    PaginatedTechnicalControlList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=400&limit=100
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?offset=200&limit=100
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/TechnicalControl'
     PaginatedUserList:
       type: object
       required:
@@ -6430,6 +6710,51 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MutationWearMeasurement'
+    PatchedMutationTechnicalControl:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        vehicle:
+          type: integer
+        kind:
+          $ref: '#/components/schemas/TechnicalControlKindEnum'
+        original:
+          type: integer
+          nullable: true
+        date:
+          type: string
+          format: date
+        result:
+          $ref: '#/components/schemas/TechnicalControlResultEnum'
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+          description: Date limite de validité (dernier jour valide)
+        mileage:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        plate_read:
+          type: string
+          maxLength: 20
+        center:
+          type: string
+          maxLength: 200
+        report_number:
+          type: string
+          maxLength: 50
+        scan:
+          type: string
+          format: uri
+          nullable: true
+        defects:
+          type: array
+          items:
+            $ref: '#/components/schemas/TechnicalControlDefect'
     PatchedMutationVehicle:
       type: object
       properties:
@@ -6444,6 +6769,11 @@ components:
         action:
           allOf:
           - $ref: '#/components/schemas/Action'
+          readOnly: true
+        technical_control:
+          allOf:
+          - $ref: '#/components/schemas/VehicleTechnicalControl'
+          nullable: true
           readOnly: true
         type:
           $ref: '#/components/schemas/VehicleTypeEnum'
@@ -6604,6 +6934,11 @@ components:
         action:
           allOf:
           - $ref: '#/components/schemas/Action'
+          readOnly: true
+        technical_control:
+          allOf:
+          - $ref: '#/components/schemas/VehicleTechnicalControl'
+          nullable: true
           readOnly: true
         type:
           $ref: '#/components/schemas/VehicleTypeEnum'
@@ -6768,6 +7103,7 @@ components:
       - migration
       - creation
       - manual_edit
+      - technical_control
       type: string
       description: |-
         * `contract` - Contrat (historique)
@@ -6779,6 +7115,7 @@ components:
         * `migration` - Migration initiale
         * `creation` - Création du véhicule
         * `manual_edit` - Modification manuelle
+        * `technical_control` - Contrôle technique
     TaskCatalog:
       type: object
       properties:
@@ -6835,6 +7172,213 @@ components:
       required:
       - id
       - name
+    TechnicalControl:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        vehicle:
+          type: integer
+        created_by:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
+        kind:
+          $ref: '#/components/schemas/TechnicalControlKindEnum'
+        original:
+          allOf:
+          - $ref: '#/components/schemas/TechnicalControlLink'
+          nullable: true
+          readOnly: true
+        counter_visit:
+          allOf:
+          - $ref: '#/components/schemas/TechnicalControlLink'
+          nullable: true
+          readOnly: true
+        date:
+          type: string
+          format: date
+        result:
+          $ref: '#/components/schemas/TechnicalControlResultEnum'
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+          readOnly: true
+        expiry_date_source:
+          $ref: '#/components/schemas/TechnicalControlExpirySourceEnum'
+        mileage:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        mileage_entry:
+          allOf:
+          - $ref: '#/components/schemas/InspectionMileageEntry'
+          nullable: true
+          readOnly: true
+        plate_read:
+          type: string
+          maxLength: 20
+        center:
+          type: string
+          maxLength: 200
+        report_number:
+          type: string
+          maxLength: 50
+        scan:
+          allOf:
+          - $ref: '#/components/schemas/TechnicalControlScan'
+          readOnly: true
+        defects:
+          type: array
+          items:
+            $ref: '#/components/schemas/TechnicalControlDefect'
+          readOnly: true
+        defect_counts:
+          allOf:
+          - $ref: '#/components/schemas/TechnicalControlDefectCounts'
+          readOnly: true
+        can_edit:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - can_edit
+      - counter_visit
+      - created_at
+      - created_by
+      - date
+      - defect_counts
+      - defects
+      - expiry_date
+      - id
+      - mileage
+      - mileage_entry
+      - original
+      - result
+      - scan
+      - updated_at
+      - vehicle
+    TechnicalControlDefect:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        severity:
+          $ref: '#/components/schemas/DefectSeverityEnum'
+        label:
+          type: string
+          maxLength: 500
+        code:
+          type: string
+          maxLength: 50
+      required:
+      - id
+      - label
+      - severity
+    TechnicalControlDefectCounts:
+      type: object
+      properties:
+        critical:
+          type: integer
+        major:
+          type: integer
+        minor:
+          type: integer
+      required:
+      - critical
+      - major
+      - minor
+    TechnicalControlExpirySourceEnum:
+      enum:
+      - computed
+      - read
+      type: string
+      description: |-
+        * `computed` - Calculée
+        * `read` - Saisie
+    TechnicalControlKindEnum:
+      enum:
+      - periodic
+      - counter_visit
+      type: string
+      description: |-
+        * `periodic` - CT périodique
+        * `counter_visit` - Contre-visite
+    TechnicalControlLink:
+      type: object
+      properties:
+        id:
+          type: integer
+        date:
+          type: string
+          format: date
+        result:
+          $ref: '#/components/schemas/TechnicalControlResultEnum'
+      required:
+      - date
+      - id
+      - result
+    TechnicalControlResultEnum:
+      enum:
+      - favorable
+      - major_defects
+      - critical_defects
+      type: string
+      description: |-
+        * `favorable` - Favorable
+        * `major_defects` - Défavorable — défaillances majeures
+        * `critical_defects` - Défavorable — défaillances critiques
+    TechnicalControlRule:
+      type: object
+      properties:
+        vehicle_type:
+          $ref: '#/components/schemas/VehicleTypeEnum'
+        required:
+          type: boolean
+          description: Décocher si ce type de véhicule n'est pas soumis au CT
+        periodicity_months:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 1
+          format: int64
+          nullable: true
+          description: 'Durée de validité d''un CT favorable (mois) : 24 pour une
+            voiture, 36 pour un deux-roues'
+      required:
+      - vehicle_type
+    TechnicalControlScan:
+      type: object
+      properties:
+        url:
+          type: string
+        kind:
+          $ref: '#/components/schemas/TechnicalControlScanKindEnum'
+        size:
+          type: integer
+          nullable: true
+      required:
+      - kind
+      - size
+      - url
+    TechnicalControlScanKindEnum:
+      enum:
+      - pdf
+      - image
+      type: string
+      description: |-
+        * `pdf` - PDF
+        * `image` - Photo
     TokenObtainPair:
       type: object
       properties:
@@ -6940,6 +7484,11 @@ components:
           allOf:
           - $ref: '#/components/schemas/Action'
           readOnly: true
+        technical_control:
+          allOf:
+          - $ref: '#/components/schemas/VehicleTechnicalControl'
+          nullable: true
+          readOnly: true
         type:
           $ref: '#/components/schemas/VehicleTypeEnum'
         transmission:
@@ -6992,6 +7541,7 @@ components:
       - kilometer
       - modele
       - parking
+      - technical_control
       - year
     VehicleActionTransfer:
       type: object
@@ -7012,6 +7562,52 @@ components:
         * `available` - Disponible
         * `rented` - A dispo
         * `maintenance` - En maintenance
+    VehicleTechnicalControl:
+      type: object
+      description: Statut du CT d'un véhicule, calculé par garage.alerts (choix identiques,
+        vérifiés par un test).
+      properties:
+        id:
+          type: integer
+          nullable: true
+        date:
+          type: string
+          format: date
+          nullable: true
+        kind:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/TechnicalControlKindEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        result:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/TechnicalControlResultEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+        status:
+          $ref: '#/components/schemas/CtStatusEnum'
+        immobilized_reason:
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/CtImmobilizedReasonEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        counter_visit_deadline:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - counter_visit_deadline
+      - date
+      - expiry_date
+      - id
+      - immobilized_reason
+      - kind
+      - result
+      - status
     VehicleTypeEnum:
       enum:
       - voiture

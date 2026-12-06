@@ -32,6 +32,9 @@ Les permissions s'attribuent par **groupe**. Quatre groupes existent. Ils sont r
 | `override_maintenance_block` | — | ✅ | — | ✅ |
 | `edit_validated_inspection` | — | ✅ | — | — |
 | `dismiss_signalement` | — | ✅ | — | — |
+| `view_technicalcontrol` | ✅ | — | ✅ | — |
+| `add_technicalcontrol` | ✅ | — | — | — |
+| `change_technicalcontrol` | — | ✅ | — | — |
 | `api.*` : bénéficiaires, contrats, parkings, paiements, véhicules (ajout, modification, suppression, lecture) | — | — | ✅ | — |
 | `bugtracker.*` (bugs) et `inappcom.view/change_inappbroadcast` (annonces) | — | — | ✅ | — |
 
@@ -51,6 +54,9 @@ Les garagistes n'ont **aucune** permission `api.*` : ils n'ouvrent ni les pages 
 | `garage.correct_mileage` | **Corriger un kilométrage** erroné dans l'historique (lien « Corriger le kilométrage »). |
 | `garage.override_maintenance_block` | Forcer le passage d'un véhicule en **disponible** malgré un blocage maintenance. *(Déclarée et attribuée ; aucun contrôle dans le code à ce jour.)* |
 | `api.view_contract`, `api.view_beneficiary`, `api.view_payment` | **Lire** les contrats, bénéficiaires et paiements (pages, tableaux, API). Sans elles, l'API répond 403 et les pages affichent « Vous n'avez pas accès à cette page ». |
+| `garage.view_technicalcontrol` | Voir l'onglet **CT** de la fiche véhicule, le détail d'un contrôle technique et son **procès-verbal**. La ligne « Contrôle technique » des Informations, elle, est visible par **toute personne qui voit le véhicule**. |
+| `garage.add_technicalcontrol` | **Ajouter un CT** ou une contre-visite, et **modifier les CT qu'on a soi-même saisis**. Voir [J'enregistre un contrôle technique](garage-enregistrer-un-controle-technique.md). |
+| `garage.change_technicalcontrol` | Modifier **tous** les contrôles techniques, quel qu'en soit l'auteur. Aucune permission ne permet de supprimer un CT. |
 | `garage.dismiss_signalement` | **Écarter un signalement** d'entretien (bouton **Écarter** de l'onglet Entretien), pour une erreur de saisie uniquement. Voir [J'écarte un signalement](garage-ecarter-un-signalement.md). |
 
 ## 4. Exemple : le bouton « Écarter »
@@ -84,7 +90,18 @@ La même fiche véhicule, selon les permissions `api.view_contract` / `api.view_
 | ![Fiche véhicule d'un référent : menu avec Bénéficiaires, Véhicules et Contrats ; onglets Entretien, Contrôles, Contrats et Historique kilométrique.](img/vehicule-referent-avec-contrats.png) | ![La même fiche pour un garagiste : menu réduit à Tableau de bord et Garage ; onglets Entretien, Contrôles et Historique kilométrique, sans Contrats.](img/vehicule-garagiste-sans-contrats.png) |
 | Menu complet, onglet **Contrats**. | Ni pages Contrats et Bénéficiaires dans le menu, ni onglet **Contrats**. Une adresse `/contract/…` ou `/beneficiary/…` affiche « Vous n'avez pas accès à cette page ». |
 
-## 7. Ajouter une permission
+## 7. Exemple : l'onglet « CT »
+
+Le même onglet **CT**, selon les permissions `add_technicalcontrol` / `change_technicalcontrol` :
+
+| Garagiste (`add_technicalcontrol`) | Référent (`view_technicalcontrol` seulement) |
+|---|---|
+| ![Onglet Contrôle technique d'un garagiste : carte rouge avec le bouton « Ajouter un CT », et « Voir le CT » et « Modifier » sur la ligne de l'historique.](img/ct-garagiste-ajouter.png) | ![Le même onglet pour un référent : carte rouge sans bouton, et seulement « Voir le CT » sur la ligne.](img/ct-referent-lecture.png) |
+| **Ajouter un CT**, et **Modifier** sur les CT qu'il a saisis. | Lecture seule : **Voir le CT**. |
+
+**Donner le droit d'ajouter des CT à quelques référents.** Les trois permissions s'attribuent dans l'administration, à un utilisateur (fiche de l'utilisateur, « Permissions de l'utilisateur ») ou à un groupe dédié (par exemple « Référents CT »). **Ne pas les ajouter au groupe « Référents »** : ses permissions garage sont réécrites à chaque déploiement. Un référent qui a `add_technicalcontrol` ajoute des CT et modifie ceux qu'il a saisis ; il lui faut `change_technicalcontrol` pour modifier ceux des autres.
+
+## 8. Ajouter une permission
 
 1. Déclarer la permission dans le `Meta.permissions` d'un modèle `garage/models.py`, puis générer la migration.
 2. L'attribuer aux groupes voulus dans `GROUPS_PERMISSIONS` (`garage/apps.py`).

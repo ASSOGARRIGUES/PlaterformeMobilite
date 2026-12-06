@@ -115,7 +115,16 @@ class VehicleViewSet(ArchivableModelViewSet):
     filterset_class = VehicleFilter
 
     def get_queryset(self):
-        queryset = super().get_queryset().select_related('action', 'parking').prefetch_related('parking__actions')
+        from django.db.models import Prefetch
+        from garage.models import TechnicalControl
+
+        queryset = super().get_queryset().select_related('action', 'parking').prefetch_related(
+            'parking__actions',
+            Prefetch(
+                'technical_controls', queryset=TechnicalControl.objects.select_related('original'),
+                to_attr='prefetched_technical_controls',
+            ),
+        )
         user_currect_action = self.request.user.current_action
         if user_currect_action:
             return queryset.filter(action=user_currect_action)

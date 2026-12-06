@@ -7,6 +7,9 @@ import {
     ReasonEnum, VehicleStatusEnum,
     VehicleTypeEnum,
     SourceEnum,
+    TechnicalControlKindEnum,
+    TechnicalControlResultEnum,
+    DefectSeverityEnum,
 } from "./types/schema.d";
 import {axiosInstance} from "./providers/rest-data-provider/utils";
 import {DateInputProps} from "@mantine/dates";
@@ -88,6 +91,38 @@ export const mileageSourceLabelMap: Record<SourceEnum, string> = {
     [SourceEnum.migration]: "Migration initiale",
     [SourceEnum.creation]: "Création du véhicule",
     [SourceEnum.manual_edit]: "Modification manuelle",
+    [SourceEnum.technical_control]: "Contrôle technique",
+};
+
+// ── Contrôles techniques (story 4.1) ──
+export const technicalControlKindLabelMap: Record<TechnicalControlKindEnum, string> = {
+    [TechnicalControlKindEnum.periodic]: "CT périodique",
+    [TechnicalControlKindEnum.counter_visit]: "Contre-visite",
+};
+
+export const technicalControlResultLabelMap: Record<TechnicalControlResultEnum, string> = {
+    [TechnicalControlResultEnum.favorable]: "Favorable",
+    [TechnicalControlResultEnum.major_defects]: "Défavorable — défaillances majeures",
+    [TechnicalControlResultEnum.critical_defects]: "Défavorable — défaillances critiques",
+};
+
+/** Code officiel du résultat, imprimé sur le procès-verbal. */
+export const technicalControlResultCodeMap: Record<TechnicalControlResultEnum, string> = {
+    [TechnicalControlResultEnum.favorable]: "A",
+    [TechnicalControlResultEnum.major_defects]: "S",
+    [TechnicalControlResultEnum.critical_defects]: "R",
+};
+
+export const technicalControlResultColorMap: Record<TechnicalControlResultEnum, string> = {
+    [TechnicalControlResultEnum.favorable]: "teal",
+    [TechnicalControlResultEnum.major_defects]: "orange",
+    [TechnicalControlResultEnum.critical_defects]: "red",
+};
+
+export const defectSeverityLabelMap: Record<DefectSeverityEnum, string> = {
+    [DefectSeverityEnum.critical]: "Critique",
+    [DefectSeverityEnum.major]: "Majeure",
+    [DefectSeverityEnum.minor]: "Mineure",
 };
 
 export const StatusConsideredOngoing = [ContractStatusEnum.pending,ContractStatusEnum.over,ContractStatusEnum.waiting];
