@@ -17,18 +17,18 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path, include
 from mobiliteNew.sentry_tunnel import sentry_tunnel
+from mobiliteNew.media import protected_media
 from drf_spectacular.views import SpectacularAPIView
 from rest_framework import permissions
 from rest_framework_simplejwt import views as jwt_views
 
-from django.conf import settings
-from django.conf.urls.static import static
 
 urlpatterns = [
     path('sentry-tunnel/', sentry_tunnel, name='sentry_tunnel'),
     path('admin/', include('core.urls')),
     path('admin/', admin.site.urls),
     path("status/", include("health_check.urls")),
+    path('api/media/<path:path>', protected_media, name='protected_media'),
     path(r'api/', include('api.urls')),
     path(r'api/garage/', include('garage.urls')),
     path(r'api/appcom/', include('inappcom.urls')),
@@ -44,6 +44,3 @@ urlpatterns = [
     path('tinymce/', include('tinymce.urls'))
 ]
 
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL,
-                          document_root=settings.MEDIA_ROOT)
