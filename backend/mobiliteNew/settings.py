@@ -216,6 +216,18 @@ else:
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 MEDIA_URL = '/media/'
 
+# Médias protégés (mobiliteNew/media.py) : jamais servis en accès libre, URL signées qui expirent.
+# MEDIA_URL reste le préfixe lu par utils.link_callback (lecture sur disque pour les PDF).
+STORAGES = {
+    "default": {"BACKEND": "mobiliteNew.media.ProtectedMediaStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+PROTECTED_MEDIA_URL = '/api/media/'
+MEDIA_URL_TTL_HOURS = int(getenv("MEDIA_URL_TTL_HOURS", "6"))
+# En production, nginx envoie le fichier (X-Accel-Redirect vers un emplacement `internal`).
+MEDIA_X_ACCEL = getenv("MEDIA_X_ACCEL", str(PROD)) == "True"
+MEDIA_X_ACCEL_PREFIX = '/protected-media/'
+
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.0/ref/settings/#default-auto-field
