@@ -245,6 +245,12 @@ DEFAULT_FROM_EMAIL = getenv("DEFAULT_FROM_EMAIL", "")
 SERVER_EMAIL = getenv("SERVER_EMAIL", "")
 
 
+# Les scans de PV (story 4.1) arrivent en base64 dans le JSON : un PDF de 2 Mo pèse environ 2,7 Mo encodé, au-delà
+# des 2,5 Mo par défaut de Django. Les parseurs DRF lisent le flux sans passer par request.body, donc cette limite ne
+# s'applique pas à l'API aujourd'hui (vérifié) ; elle est relevée pour qu'un code qui lirait request.body ne refuse
+# pas un scan valide. nginx accepte jusqu'à 10 Mo (client_max_body_size).
+DATA_UPLOAD_MAX_MEMORY_SIZE = 4 * 1024 * 1024
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",
@@ -292,5 +298,11 @@ SPECTACULAR_SETTINGS = {
         'MaintenanceSourceEnum': 'garage.alerts.PLANNING_SOURCE_CHOICES',
         'MaintenanceAxisEnum': 'garage.alerts.AXIS_CHOICES',
         'MaintenanceSheetKindEnum': 'garage.alerts.SHEET_KIND_CHOICES',
+        'TechnicalControlKindEnum': 'garage.models.TechnicalControl.KIND_CHOICES',
+        'TechnicalControlResultEnum': 'garage.models.TechnicalControl.RESULT_CHOICES',
+        'TechnicalControlExpirySourceEnum': 'garage.models.TechnicalControl.EXPIRY_SOURCE_CHOICES',
+        'DefectSeverityEnum': 'garage.models.TechnicalControlDefect.SEVERITY_CHOICES',
+        'CtStatusEnum': 'garage.alerts.CT_STATUS_CHOICES',
+        'CtImmobilizedReasonEnum': 'garage.alerts.CT_IMMOBILIZED_REASON_CHOICES',
     }
 }

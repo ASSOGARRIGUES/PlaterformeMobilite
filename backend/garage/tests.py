@@ -138,7 +138,7 @@ class MaintenanceConfigTestCase(TestCase):
 
     def test_default_values(self):
         config = MaintenanceConfig.objects.create()
-        self.assertEqual(config.ct_alert_days, 7)
+        self.assertEqual(config.ct_alert_days, 14)
         self.assertEqual(config.wear_alert_threshold, 5)
         self.assertEqual(config.wear_critical_threshold, 2)
         self.assertEqual(config.open_intervention_alert_days, 1)
@@ -152,7 +152,7 @@ class MaintenanceConfigTestCase(TestCase):
     def test_get_config_creates_if_missing(self):
         config = get_config()
         self.assertIsNotNone(config.pk)
-        self.assertEqual(config.ct_alert_days, 7)
+        self.assertEqual(config.ct_alert_days, 14)
 
     def test_singleton_constraint_via_admin(self):
         site = AdminSite()
@@ -253,7 +253,8 @@ class GaragePermissionsTestCase(TestCase):
     def test_groups_are_additive_responsables_hold_only_extra_permissions(self):
         # Un responsable a aussi le groupe de base : son groupe ne répète pas les droits de base.
         self.assertEqual(self._perm_qs('Responsable garagiste'),
-                         {'correct_mileage', 'override_maintenance_block', 'edit_validated_inspection', 'dismiss_signalement'})
+                         {'correct_mileage', 'override_maintenance_block', 'edit_validated_inspection', 'dismiss_signalement',
+                          'change_technicalcontrol'})
         self.assertEqual(self._perm_qs('Responsable référents'), {'correct_mileage', 'override_maintenance_block'})
         self.assertEqual(self._app_perms('Responsable référents'), set())
 
@@ -2965,7 +2966,13 @@ class InspectionSheetAPITestCase(APITestCase):
     def test_config_endpoint_exposes_thresholds(self):
         response = self.client.get('/api/garage/config/')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data, {'wear_alert_threshold': 5, 'wear_critical_threshold': 2, 'inspection_edit_days': 3})
+        self.assertEqual(response.data, {
+            'wear_alert_threshold': 5, 'wear_critical_threshold': 2, 'inspection_edit_days': 3, 'ct_alert_days': 14,
+            'ct_rules': [
+                {'vehicle_type': 'scouter', 'required': True, 'periodicity_months': 36},
+                {'vehicle_type': 'voiture', 'required': True, 'periodicity_months': 24},
+            ],
+        })
         self.client.force_authenticate(user=None)
         self.assertIn(self.client.get('/api/garage/config/').status_code, (401, 403))
 

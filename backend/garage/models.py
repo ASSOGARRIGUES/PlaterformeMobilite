@@ -9,6 +9,8 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
+from api.models import Vehicle
+
 
 class TaskCatalog(models.Model):
     # Clés traduites en icônes Tabler côté front (components/garage/maintenance/taskIcons.ts)
@@ -71,8 +73,9 @@ class TaskCatalog(models.Model):
 
 class MaintenanceConfig(models.Model):
     ct_alert_days = models.PositiveIntegerField(
-        default=7,
-        help_text="Nombre de jours avant expiration CT pour déclencher une alerte"
+        default=14,
+        help_text="Nombre de jours avant la date limite de validité du contrôle technique à partir duquel "
+                  "le CT est signalé « expire bientôt »"
     )
     wear_alert_threshold = models.PositiveSmallIntegerField(
         default=5,
@@ -152,6 +155,7 @@ class MileageEntry(models.Model):
         ('migration', 'Migration initiale'),
         ('creation', 'Création du véhicule'),
         ('manual_edit', 'Modification manuelle'),
+        ('technical_control', 'Contrôle technique'),
     ]
 
     vehicle = models.ForeignKey(
@@ -420,3 +424,101 @@ class AuditLog(models.Model):
 
     def __str__(self):
         return f"{self.action} — {self.content_type} #{self.object_id}"
+
+
+class TechnicalControlRule(models.Model):
+    """Règle de contrôle technique d'un type de véhicule. Un type sans règle est traité comme « CT non requis »."""
+    vehicle_type = models.CharField(max_length=20, choices=Vehicle.VEHICLE_TYPE_CHOICES, unique=True)
+    required = models.BooleanField(default=True, help_text="Décocher si ce type de véhicule n'est pas soumis au CT")
+    periodicity_months = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1)],
+        help_text="Durée de validité d'un CT favorable (mois) : 24 pour une voiture, 36 pour un deux-roues",
+    )
+
+    class Meta:
+        verbose_name = "Règle de contrôle technique"
+        verbose_name_plural = "Règles de contrôle technique"
+        ordering = ['vehicle_type']
+
+    def __str__(self):
+        return f"CT {self.get_vehicle_type_display()}"
+
+    def clean(self):
+        if self.required and not self.periodicity_months:
+            raise ValidationError({'periodicity_months': "La périodicité est obligatoire quand le CT est requis."})
+
+
+class TechnicalControl(models.Model):
+    KIND_CHOICES = [
+        ('periodic', 'CT périodique'),
+        ('counter_visit', 'Contre-visite'),
+    ]
+    RESULT_CHOICES = [
+        ('favorable', 'Favorable'),
+        ('major_defects', 'Défavorable — défaillances majeures'),
+        ('critical_defects', 'Défavorable — défaillances critiques'),
+    ]
+    EXPIRY_SOURCE_CHOICES = [
+        ('computed', 'Calculée'),
+        ('read', 'Saisie'),
+    ]
+
+    vehicle = models.ForeignKey('api.Vehicle', on_delete=models.CASCADE, related_name='technical_controls')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='technical_controls'
+    )
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES, default='periodic')
+    original = models.ForeignKey(
+        'self', null=True, blank=True, on_delete=models.PROTECT, related_name='counter_visits',
+        help_text="CT périodique défavorable à l'origine de la contre-visite",
+    )
+    date = models.DateField()
+    result = models.CharField(max_length=20, choices=RESULT_CHOICES)
+    expiry_date = models.DateField(null=True, blank=True, help_text="Date limite de validité (dernier jour valide)")
+    expiry_date_source = models.CharField(max_length=10, choices=EXPIRY_SOURCE_CHOICES, default='computed')
+    mileage = models.PositiveIntegerField()
+    plate_read = models.CharField(max_length=20, blank=True)
+    center = models.CharField(max_length=200, blank=True)
+    report_number = models.CharField(max_length=50, blank=True)
+    scan = models.FileField(upload_to='garage/technical_control/')
+    mileage_entry = models.OneToOneField(
+        MileageEntry, null=True, blank=True, on_delete=models.SET_NULL, related_name='technical_control'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Contrôle technique"
+        verbose_name_plural = "Contrôles techniques"
+        ordering = ['-date', '-id']
+        indexes = [models.Index(fields=['vehicle', 'expiry_date'])]
+        constraints = [
+            models.CheckConstraint(
+                check=models.Q(kind='counter_visit', original__isnull=False)
+                | models.Q(kind='periodic', original__isnull=True),
+                name='technical_control_original_iff_counter_visit',
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.vehicle} du {self.date:%d/%m/%Y}"
+
+
+class TechnicalControlDefect(models.Model):
+    SEVERITY_CHOICES = [
+        ('minor', 'Mineure'),
+        ('major', 'Majeure'),
+        ('critical', 'Critique'),
+    ]
+
+    technical_control = models.ForeignKey(TechnicalControl, on_delete=models.CASCADE, related_name='defects')
+    severity = models.CharField(max_length=10, choices=SEVERITY_CHOICES)
+    label = models.CharField(max_length=500)
+    code = models.CharField(max_length=50, blank=True)
+
+    class Meta:
+        verbose_name = "Défaillance"
+        ordering = ['id']
+
+    def __str__(self):
+        return f"{self.get_severity_display()} — {self.label[:50]}"

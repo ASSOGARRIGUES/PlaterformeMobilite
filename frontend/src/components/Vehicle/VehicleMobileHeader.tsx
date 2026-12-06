@@ -7,6 +7,7 @@ import {humanizeNumber} from "../../constants";
 import VehicleStatusBadge from "./VehicleStatusBadge";
 import VehicleCard from "./VehicleCard";
 import VehicleActions from "./VehicleActions";
+import {TechnicalControlHeaderBadge} from "../garage/technicalControl/TechnicalControlStatus";
 
 // En-tête compact (< 768 px) : méta + deux boutons ouvrant des panneaux bas.
 // Le titre et le bouton retour restent portés par `Show` dans VehicleShow.
@@ -30,8 +31,9 @@ const VehicleMobileHeader = ({vehicle, infoFooter}: {vehicle: Vehicle | undefine
     return (
         <>
             <Stack gap="xs" p="xs" style={{backgroundColor: "white", borderBottom: "1px solid var(--mantine-color-gray-3)"}}>
-                <Group gap="xs" wrap="nowrap">
+                <Group gap="xs" wrap="wrap" style={{rowGap: 4}}>
                     <VehicleStatusBadge vehicle={vehicle}/>
+                    <TechnicalControlHeaderBadge summary={vehicle.technical_control}/>
                     <Text ff="monospace" size="sm" className="sentry-mask">{vehicle.imat}</Text>
                     <Text size="sm" c="dimmed">·</Text>
                     <Text ff="monospace" size="sm">{humanizeNumber(vehicle.kilometer)} km</Text>
@@ -47,7 +49,7 @@ const VehicleMobileHeader = ({vehicle, infoFooter}: {vehicle: Vehicle | undefine
             </Stack>
 
             <Drawer opened={infoOpened} onClose={closeInfo} position="bottom" title="Informations">
-                <VehicleCard vehicle={vehicle} withEdit title={<></>} footer={infoFooter?.(closeInfo)} style={{boxShadow: "none", padding: 0}}/>
+                <VehicleCard vehicle={vehicle} withEdit withTechnicalControl title={<></>} footer={infoFooter?.(closeInfo)} style={{boxShadow: "none", padding: 0}}/>
             </Drawer>
 
             <Drawer opened={actionsOpened} onClose={closeActions} position="bottom" title="Actions">

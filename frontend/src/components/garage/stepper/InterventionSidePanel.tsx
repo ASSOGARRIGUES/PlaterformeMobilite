@@ -5,6 +5,8 @@ import { components } from '../../../types/schema'
 import { InterventionSheet, LocalTask, MaintenanceTask } from '../../../types/garage'
 import { humanizeDate, humanizeNumber } from '../../../constants'
 import { TaskCatalogItem } from '../taskCardUtils'
+import { TechnicalControlSideBadge } from '../technicalControl/TechnicalControlStatus'
+import { ctStatusDisplay } from '../technicalControl/technicalControlUtils'
 import { PendingSuggestions, dedupedHistorySummaries, sidePanelCardVisibility } from '../../../hooks/garage/interventionStepperUtils'
 import { CriticalMark, WearBadge } from '../maintenance/TaskRowParts'
 import { MAINTENANCE_SECTION_COLORS, mainFigure, toPlanReason } from '../maintenance/maintenanceUtils'
@@ -91,6 +93,14 @@ export function InterventionSidePanel({
               {humanizeNumber(vehicle.kilometer)} km
             </Text>
           </Group>
+          {ctStatusDisplay(vehicle.technical_control).side && (
+            <Stack gap={4} mt={8} align="flex-start">
+              <Text size="sm" c="dimmed">
+                Contrôle technique
+              </Text>
+              <TechnicalControlSideBadge summary={vehicle.technical_control} />
+            </Stack>
+          )}
         </Paper>
       )}
 

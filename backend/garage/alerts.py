@@ -1,6 +1,6 @@
 import calendar
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from django.db.models import Count, Q
 
@@ -497,3 +497,125 @@ def is_signalement_open(vehicle, kind, task_id) -> bool:
     signalements = compute_open_signalements(data, vehicle)
     open_ones = [s for sigs in signalements['by_task'].values() for s in sigs] + signalements['standalone']
     return any(s['sheet_kind'] == kind and s['task_id'] == task_id for s in open_ones)
+
+
+# ── Contrôle technique (story 4.1) ───────────────────────────────────────────
+# Cadre légal (service-public.gouv.fr F33354, F37538) : la date limite de validité est le dernier jour valide,
+# soit la veille de l'anniversaire (CT favorable du 14/05/2025 → 13/05/2027). Fonctions réutilisées par la 4.3.
+
+CT_STATUS_CHOICES = [
+    ('valid', 'Valide'),
+    ('expiring_soon', 'Expire bientôt'),
+    ('counter_visit_pending', 'Contre-visite en attente'),
+    ('immobilized', 'Immobilisé'),
+    ('not_required', 'Non requis'),
+]
+CT_IMMOBILIZED_REASON_CHOICES = [
+    ('expired', 'CT expiré'),
+    ('critical_defects', 'Défaillances critiques'),
+    ('counter_visit_overdue', 'Contre-visite non faite'),
+]
+CT_COUNTER_VISIT_MONTHS = 2
+
+
+def _last_valid_day(start: date, months: int) -> date:
+    return add_months(start, months) - timedelta(days=1)
+
+
+def get_ct_rule(vehicle_type, rules):
+    """Règle de CT du type de véhicule parmi `rules`, ou None."""
+    return next((rule for rule in rules if rule.vehicle_type == vehicle_type), None)
+
+
+def compute_ct_expiry(kind, control_date, result, original_date, rule):
+    """Date limite de validité calculée d'un contrôle (D4), ou None si elle ne se calcule pas.
+
+    La date de base est celle du CT d'origine pour une contre-visite : une contre-visite favorable est valable
+    à partir du CT défavorable d'origine, et une contre-visite défavorable ne repousse pas le délai de 2 mois.
+    """
+    if control_date is None or result is None:
+        return None
+    base = original_date if kind == 'counter_visit' and original_date else control_date
+    if result == 'favorable':
+        if rule is None or not rule.required or not rule.periodicity_months:
+            return None
+        return _last_valid_day(base, rule.periodicity_months)
+    if result == 'major_defects':
+        return _last_valid_day(base, CT_COUNTER_VISIT_MONTHS)
+    return control_date
+
+
+def get_reference_technical_control(controls):
+    """CT de référence (D1) : le plus récent par (date, id), CT périodique ou contre-visite confondus."""
+    return max(controls, key=lambda control: (control.date, control.id), default=None)
+
+
+def counter_visit_deadline_from(original_date):
+    """Dernier jour pour faire la contre-visite d'un CT défavorable du `original_date` (délai légal de 2 mois)."""
+    return _last_valid_day(original_date, CT_COUNTER_VISIT_MONTHS)
+
+
+def _counter_visit_deadline(control):
+    """Dernier jour pour faire la contre-visite d'un contrôle défavorable (None si favorable).
+
+    Toujours le délai légal : une date de validité saisie à la main ne le repousse jamais.
+    """
+    if control.result == 'favorable':
+        return None
+    base = control.original.date if control.kind == 'counter_visit' and control.original else control.date
+    return counter_visit_deadline_from(base)
+
+
+def effective_ct_expiry(control, rule):
+    """Date limite de validité en vigueur : recalculée avec la règle actuelle si elle était calculée,
+    gardée telle que lue sur le PV sinon (une périodicité changée dans l'admin s'applique ainsi aux CT existants).
+    """
+    if control.expiry_date_source == 'read':
+        return control.expiry_date
+    return compute_ct_expiry(
+        control.kind, control.date, control.result,
+        control.original.date if control.original_id else None, rule,
+    )
+
+
+def technical_control_status(control, rule, today, config):
+    """(statut, raison d'immobilisation) du véhicule d'après son CT de référence `control` (D2).
+
+    `not_required` prime dès que la règle du type manque ou dit « non requis ». (None, None) : aucun CT.
+    """
+    if rule is None or not rule.required:
+        return 'not_required', None
+    if control is None:
+        return None, None
+    if control.result == 'favorable':
+        expiry = effective_ct_expiry(control, rule)
+        if expiry is None:
+            return 'valid', None
+        if today > expiry:
+            return 'immobilized', 'expired'
+        if expiry <= today + timedelta(days=config.ct_alert_days):
+            return 'expiring_soon', None
+        return 'valid', None
+    if today > _counter_visit_deadline(control):
+        return 'immobilized', 'counter_visit_overdue'
+    if control.result == 'critical_defects' and today > control.date:
+        return 'immobilized', 'critical_defects'
+    return 'counter_visit_pending', None
+
+
+def technical_control_summary(controls, rule, today, config):
+    """Statut du CT d'un véhicule, exposé dans `technical_control` du véhicule (None : aucun CT, CT requis)."""
+    reference = get_reference_technical_control(controls)
+    status, reason = technical_control_status(reference, rule, today, config)
+    if status is None:
+        return None
+    if reference is None:
+        return {
+            'id': None, 'date': None, 'kind': None, 'result': None, 'expiry_date': None,
+            'status': status, 'immobilized_reason': None, 'counter_visit_deadline': None,
+        }
+    return {
+        'id': reference.id, 'date': reference.date, 'kind': reference.kind, 'result': reference.result,
+        'expiry_date': effective_ct_expiry(reference, rule), 'status': status, 'immobilized_reason': reason,
+        'counter_visit_deadline': _counter_visit_deadline(reference),
+    }

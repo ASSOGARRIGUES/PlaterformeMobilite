@@ -30,10 +30,63 @@ class ParkingSerializer(serializers.ModelSerializer):
         fields = '__all__'
 
 
+class VehicleTechnicalControlSerializer(serializers.Serializer):
+    """Statut du CT d'un véhicule, calculé par garage.alerts (choix identiques, vérifiés par un test)."""
+    STATUS_CHOICES = [
+        ('valid', 'Valide'), ('expiring_soon', 'Expire bientôt'), ('counter_visit_pending', 'Contre-visite en attente'),
+        ('immobilized', 'Immobilisé'), ('not_required', 'Non requis'),
+    ]
+    REASON_CHOICES = [
+        ('expired', 'CT expiré'), ('critical_defects', 'Défaillances critiques'),
+        ('counter_visit_overdue', 'Contre-visite non faite'),
+    ]
+    KIND_CHOICES = [('periodic', 'CT périodique'), ('counter_visit', 'Contre-visite')]
+    RESULT_CHOICES = [
+        ('favorable', 'Favorable'), ('major_defects', 'Défavorable — défaillances majeures'),
+        ('critical_defects', 'Défavorable — défaillances critiques'),
+    ]
+
+    id = serializers.IntegerField(allow_null=True)
+    date = serializers.DateField(allow_null=True)
+    kind = serializers.ChoiceField(choices=KIND_CHOICES, allow_null=True)
+    result = serializers.ChoiceField(choices=RESULT_CHOICES, allow_null=True)
+    expiry_date = serializers.DateField(allow_null=True)
+    status = serializers.ChoiceField(choices=STATUS_CHOICES)
+    immobilized_reason = serializers.ChoiceField(choices=REASON_CHOICES, allow_null=True)
+    counter_visit_deadline = serializers.DateField(allow_null=True)
+
+
 class VehicleSerializer(DynamicDepthSerializer):
     photo = Base64ImageField(required=False)
     parking = ParkingSerializer(read_only=True)
     action = ActionSerializer(read_only=True)
+    technical_control = serializers.SerializerMethodField()
+
+    @extend_schema_field(VehicleTechnicalControlSerializer(allow_null=True))
+    def get_technical_control(self, obj):
+        """Statut du CT (story 4.1). Visible par toute personne qui voit le véhicule ; jamais de lien vers le scan.
+
+        Calculé à partir de `prefetched_technical_controls` s'il est posé (VehicleViewSet), sinon par une
+        requête, sauf dans une liste sans prefetch (contrats, fiches, actions comme `get_archived`) où il vaut None.
+        """
+        from django.utils import timezone
+        from garage.alerts import get_config, get_ct_rule, technical_control_summary
+        from garage.models import TechnicalControl, TechnicalControlRule
+
+        controls = getattr(obj, 'prefetched_technical_controls', None)
+        if controls is None:
+            view = self.context.get('view')
+            in_list = isinstance(self.parent, serializers.ListSerializer)
+            if in_list or (view is not None and view.action == 'list'):
+                return None
+            controls = list(TechnicalControl.objects.filter(vehicle=obj).select_related('original'))
+        if 'ct_rules' not in self.context:  # une lecture par requête, contexte partagé avec le sérialiseur racine
+            self.context['ct_rules'] = list(TechnicalControlRule.objects.all())
+            self.context['ct_config'] = get_config()
+        summary = technical_control_summary(
+            controls, get_ct_rule(obj.type, self.context['ct_rules']), timezone.localdate(), self.context['ct_config'],
+        )
+        return VehicleTechnicalControlSerializer(summary).data if summary else None
 
     @transaction.atomic
     def create(self, validated_data):

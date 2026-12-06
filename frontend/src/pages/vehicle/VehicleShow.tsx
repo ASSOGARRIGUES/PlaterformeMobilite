@@ -26,7 +26,7 @@ import {useHeadroom, useMediaQuery} from "@mantine/hooks";
 import {ErrorComponent} from "../../components/ErrorComponent";
 import CanAccess from "../../components/CanAccess";
 import MileageHistoryChart from "../../components/garage/MileageHistoryChart";
-import {IconHistory, IconFileText, IconTool, IconClipboardCheck} from "@tabler/icons-react";
+import {IconHistory, IconFileText, IconTool, IconClipboardCheck, IconCertificate} from "@tabler/icons-react";
 import {InspectionsPanel} from "../../components/garage/inspection/InspectionsPanel";
 import {MobileTabLabel, MOBILE_TAB_STYLE} from "../../components/garage/MobileTabLabel";
 import {MaintenanceSummary} from "../../types/garage";
@@ -35,6 +35,7 @@ import {MaintenanceTab} from "../../components/garage/maintenance/MaintenanceTab
 import {maintenanceBadge} from "../../components/garage/maintenance/maintenanceUtils";
 import {MaintenanceInfoLine} from "../../components/garage/maintenance/MaintenanceInfoLine";
 import VehicleMobileHeader from "../../components/Vehicle/VehicleMobileHeader";
+import {TechnicalControlsPanel} from "../../components/garage/technicalControl/TechnicalControlsPanel";
 
 const VehicleShowContent = () => {
 
@@ -70,9 +71,10 @@ const VehicleShowContent = () => {
     const badge = maintenance ? maintenanceBadge(maintenance.counts) : null;
 
     // Tabs contrôlés : le défaut dépend de whoami (asynchrone) tant que l'utilisateur n'a rien choisi
-    // ?tab=inspections : retour depuis le détail d'un contrôle sur l'onglet Contrôles
+    // ?tab=inspections / technical-controls / mileage : retour sur l'onglet depuis un contrôle, un CT ou son formulaire
     const [searchParams] = useSearchParams();
-    const [chosenTab, setChosenTab] = useState<string | null>(searchParams.get('tab') === 'inspections' ? 'inspections' : null);
+    const tabParam = searchParams.get('tab');
+    const [chosenTab, setChosenTab] = useState<string | null>(tabParam === 'inspections' || tabParam === 'technical-controls' || tabParam === 'mileage' ? tabParam : null);
     const defaultTab = isAuthorized(['garage.view_vehicle', 'garage.manage_intervention']) ? 'maintenance' : 'contracts';
     const activeTab = chosenTab ?? defaultTab;
 
@@ -181,6 +183,7 @@ const VehicleShowContent = () => {
                             <VehicleCard
                                 vehicle={vehicle}
                                 withEdit
+                                withTechnicalControl
                                 style={{flexGrow:2, maxWidth:"100%"}}
                                 footer={canViewGarage && maintenance ? (
                                     <MaintenanceInfoLine summary={maintenance} onClick={goToMaintenanceTab}/>
@@ -192,7 +195,7 @@ const VehicleShowContent = () => {
                 )}
 
                 {/* L'onglet Entretien grandit avec son contenu (la page défile) ; les autres onglets restent à la hauteur de l'écran */}
-                <Paper ref={tabsRef} shadow="sm" p={isMobile ? "xs" : "md"} style={{flex: activeTab === 'maintenance' || activeTab === 'inspections' ? "0 0 auto" : "auto", minHeight:(smallerThanMd ? "100vh" : 0), display: "flex", flexDirection: "column"}}>
+                <Paper ref={tabsRef} shadow="sm" p={isMobile ? "xs" : "md"} style={{flex: activeTab === 'maintenance' || activeTab === 'inspections' || activeTab === 'technical-controls' ? "0 0 auto" : "auto", minHeight:(smallerThanMd ? "100vh" : 0), display: "flex", flexDirection: "column"}}>
                     <Tabs variant="outline" value={activeTab} onChange={setChosenTab} keepMounted={false} style={{display: "flex", flexDirection: "column", flex: "1 1 auto"}}>
                         <Tabs.List grow={isMobile} style={isMobile ? {position: "sticky", top: stickyTop, transition: "top 200ms ease", zIndex: 10, backgroundColor: "white", flexWrap: "nowrap"} : undefined}>
                             <CanAccess permKey="garage.view_vehicle">
@@ -210,6 +213,11 @@ const VehicleShowContent = () => {
                             <CanAccess permKey="garage.view_vehicle">
                                 <Tabs.Tab leftSection={isMobile ? undefined : <IconClipboardCheck size={18}/>} style={isMobile ? MOBILE_TAB_STYLE : undefined} value="inspections">
                                     {isMobile ? <MobileTabLabel icon={<IconClipboardCheck size={20}/>} label="Contrôles"/> : "Contrôles"}
+                                </Tabs.Tab>
+                            </CanAccess>
+                            <CanAccess permKey="garage.view_technicalcontrol">
+                                <Tabs.Tab leftSection={isMobile ? undefined : <IconCertificate size={18}/>} style={isMobile ? MOBILE_TAB_STYLE : undefined} value="technical-controls">
+                                    {isMobile ? <MobileTabLabel icon={<IconCertificate size={20}/>} label="CT"/> : "Contrôle technique"}
                                 </Tabs.Tab>
                             </CanAccess>
                             <CanAccess permKey="api.view_contract">
@@ -239,6 +247,12 @@ const VehicleShowContent = () => {
                         <CanAccess permKey="garage.view_vehicle">
                             <Tabs.Panel value="inspections" p="md">
                                 {vehicle && <InspectionsPanel origin="vehicle" originId={vehicle.id}/>}
+                            </Tabs.Panel>
+                        </CanAccess>
+
+                        <CanAccess permKey="garage.view_technicalcontrol">
+                            <Tabs.Panel value="technical-controls" p={isMobile ? "xs" : "md"}>
+                                {vehicle && <TechnicalControlsPanel vehicleId={vehicle.id} summary={vehicle.technical_control}/>}
                             </Tabs.Panel>
                         </CanAccess>
 

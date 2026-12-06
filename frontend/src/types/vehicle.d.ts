@@ -4,7 +4,7 @@ type Vehicle = components['schemas']['Vehicle'];
 
 type ShortVehicle = components['schemas']['ShortVehicle'];
 
-type VehicleWritableFields = Omit<Vehicle, "id" | "status" | "parking" | "created_at" | "action">
+type VehicleWritableFields = Omit<Vehicle, "id" | "status" | "parking" | "created_at" | "action" | "technical_control">
 
 type VehicleTransformedFields = VehicleWritableFields & {photo: string | undefined}
 

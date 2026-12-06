@@ -16,7 +16,9 @@ import {useLocation} from "react-router-dom";
  * n'ont pas leur place ici (action hors-contexte, distraction sur un flow tactile linéaire) —
  * le stepper fournit sa propre sortie (flèche retour du header). */
 const isFocusedFlowPath = (pathname: string) =>
-    /^\/garage\/(intervention|inspection)\/(create|\d+)(\/edit)?\/?$/.test(pathname);
+    /^\/garage\/(intervention|inspection)\/(create|\d+)(\/edit)?\/?$/.test(pathname)
+    // Formulaire d'un contrôle technique : sa barre « Enregistrer » est collée en bas de l'écran
+    || /^\/vehicle\/\d+\/technical-control\/(create|\d+\/edit)\/?$/.test(pathname);
 
 /** Pages de stepper (InterventionStepperShell) : elles affichent le bandeau « Hors ligne » dans leur flux. */
 const hasInlineOfflineBanner = (pathname: string) =>
