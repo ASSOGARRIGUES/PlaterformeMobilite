@@ -17,7 +17,7 @@ from api.views import MUTATION_ACTION
 from api.models import Vehicle, Contract
 from .models import (
     TaskCatalog, MileageEntry, InterventionSheet, InterventionTask, GaragePhoto,
-    InspectionSheet, InspectionTask, InspectionDamage, TechnicalControl, TechnicalControlDefect,
+    InspectionSheet, InspectionTask, InspectionDamage, TechnicalControl, TechnicalControlDefect, MaintenanceOverride,
 )
 from .serializers import (
     TaskCatalogSerializer, MileageEntrySerializer, MileageCorrectionSerializer,
@@ -29,6 +29,7 @@ from .serializers import (
     MutationInspectionDamageSerializer, UpdateInspectionDamageSerializer, MeasurableTaskSerializer,
     MaintenanceConfigSerializer, get_measurable_tasks, check_measurements,
     TechnicalControlSerializer, MutationTechnicalControlSerializer, can_edit_technical_control,
+    MaintenanceOverrideRequestSerializer, MaintenanceOverrideSerializer,
 )
 from .filters import TaskCatalogFilter, InterventionSheetFilter, InspectionSheetFilter
 from .mixins import GarageMultiActionMixin
@@ -645,3 +646,42 @@ class MaintenanceViewSet(viewsets.ViewSet):
         data = load_maintenance_data([vehicle])
         summary = compute_maintenance_summary(data, vehicle, timezone.localdate(), get_config())
         return Response(MaintenanceSummarySerializer(summary, context={'request': request}).data)
+
+
+class VehicleOverrideView(APIView):
+    """Outrepassement motivé d'un blocage (story 4.3, FR-7.3) : POST /api/garage/vehicle/{id}/override/.
+
+    Couvre les clés des conditions outrepassables actives pour le contexte. Une condition non outrepassable
+    (immobilisation légale, CT expirant avant la fin du contrat) → 403 sans rien enregistrer.
+    """
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=MaintenanceOverrideRequestSerializer, responses={201: MaintenanceOverrideSerializer})
+    def post(self, request, pk):
+        from .alerts import get_blocking_conditions, get_contract_blocking_conditions
+        if not request.user.has_perm('garage.override_maintenance_block'):
+            raise PermissionDenied("Seul un responsable peut outrepasser un blocage.")
+        vehicle = get_object_or_404(Vehicle, pk=pk)
+        if not _vehicle_in_scope(request.user, vehicle):
+            raise NotFound()
+        payload = MaintenanceOverrideRequestSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        context = payload.validated_data['context']
+        if context == 'contract_create':
+            # Prolongation d'un contrat en cours : le véhicule est loué, « en maintenance » ne s'applique pas
+            conditions = get_contract_blocking_conditions(
+                vehicle, payload.validated_data['end_date'], include_status=vehicle.status != 'rented',
+            )
+        else:
+            conditions = get_blocking_conditions(vehicle)
+        locked = [c for c in conditions if not c['overridable']]
+        if locked:
+            return Response({'blocking_conditions': locked}, status=status.HTTP_403_FORBIDDEN)
+        keys = [c['key'] for c in conditions]
+        if not keys:
+            raise serializers.ValidationError("Aucune condition bloquante à outrepasser.")
+        override = MaintenanceOverride.objects.create(
+            vehicle=vehicle, created_by=request.user, reason=payload.validated_data['reason'],
+            context=context, condition_keys=keys,
+        )
+        return Response(MaintenanceOverrideSerializer(override).data, status=status.HTTP_201_CREATED)

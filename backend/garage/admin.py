@@ -10,6 +10,7 @@ from .audit import AUDIT_ACTION_LABELS, describe_audit_entry
 from .models import (
     MileageEntry, TaskCatalog, MaintenanceConfig, InterventionSheet, InterventionTask, InspectionSheet,
     InspectionTask, InspectionDamage, AuditLog, TechnicalControlRule, TechnicalControl, TechnicalControlDefect,
+    MaintenanceOverride,
 )
 
 
@@ -203,3 +204,18 @@ class TechnicalControlAdmin(admin.ModelAdmin):
     search_fields = ('vehicle__imat',)
     raw_id_fields = ('vehicle', 'original', 'mileage_entry')
     inlines = [TechnicalControlDefectInline]
+
+
+@admin.register(MaintenanceOverride)
+class MaintenanceOverrideAdmin(admin.ModelAdmin):
+    """Trace des outrepassements : consultation seulement (story 4.3)."""
+    list_display = ('vehicle', 'context', 'created_by', 'created_at')
+    list_filter = ('context',)
+    search_fields = ('vehicle__imat', 'reason')
+    readonly_fields = ('vehicle', 'created_by', 'created_at', 'reason', 'context', 'condition_keys')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

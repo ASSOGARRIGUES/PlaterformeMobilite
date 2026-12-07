@@ -3220,6 +3220,44 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/garage/vehicle/{id}/override/:
+    post:
+      operationId: api_garage_vehicle_override_create
+      description: |-
+        Outrepassement motivé d'un blocage (story 4.3, FR-7.3) : POST /api/garage/vehicle/{id}/override/.
+
+        Couvre les clés des conditions outrepassables actives pour le contexte. Une condition non outrepassable
+        (immobilisation légale, CT expirant avant la fin du contrat) → 403 sans rien enregistrer.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MaintenanceOverrideRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MaintenanceOverrideRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MaintenanceOverrideRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MaintenanceOverride'
+          description: ''
   /api/parking/:
     get:
       operationId: api_parking_list
@@ -4423,6 +4461,14 @@ components:
         * `light` - Éclairage
         * `engine` - Moteur
         * `body` - Carrosserie
+    ContextEnum:
+      enum:
+      - set_available
+      - contract_create
+      type: string
+      description: |-
+        * `set_available` - Remise en disponible
+        * `contract_create` - Création ou prolongation de contrat
     Contract:
       type: object
       properties:
@@ -5118,6 +5164,11 @@ components:
           format: int64
           description: Nombre de jours avant la date limite de validité du contrôle
             technique à partir duquel le CT est signalé « expire bientôt »
+        ct_major_defects_block:
+          type: boolean
+          description: 'Un CT défavorable pour défaillances majeures (S) bloque le
+            véhicule pendant le délai de contre-visite (outrepassable par un responsable).
+            Décoché : simple alerte.'
         ct_rules:
           type: array
           items:
@@ -5246,6 +5297,50 @@ components:
       - sheet_id
       - task_id
       - wear_level
+    MaintenanceOverride:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        vehicle:
+          type: integer
+        created_by:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        reason:
+          type: string
+        context:
+          $ref: '#/components/schemas/ContextEnum'
+        condition_keys:
+          description: Clés des conditions couvertes
+      required:
+      - context
+      - created_at
+      - created_by
+      - id
+      - reason
+      - vehicle
+    MaintenanceOverrideRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+        context:
+          $ref: '#/components/schemas/ContextEnum'
+        end_date:
+          type: string
+          format: date
+          nullable: true
+          description: Fin du contrat prévue (obligatoire pour contract_create)
+      required:
+      - context
+      - reason
     MaintenancePeriodicity:
       type: object
       properties:
