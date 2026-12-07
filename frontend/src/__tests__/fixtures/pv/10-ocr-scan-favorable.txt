@@ -1,0 +1,65 @@
+# Fixture anonymisée (story 4.2) — OCR tesseract fra, page scannée (Autosur, 2022).
+# Tiré d'un PV réel publié en ligne ; plaques, VIN, centres, adresses, téléphones, agréments, noms,
+# n° d'imprimé et de PV remplacés par des valeurs fictives de même format (outils/anonymiser.py).
+# Ne jamais remplacer par un texte non anonymisé.
+EXEMPLAIRE REMIS À L'USAGER
+DE CONTRÔLE TECHNIQUE
+© AA Çq â
+N° d'imprimé: X 000000001
+N° DU PROCÈS-VERBAL
+Contrôle technique périodique 10/06/2022 90000001
+A
+(7) RÉSULTAT DU CONTRÔLE ? (6) DÉFAILLANCES ET NIVEAUX DE GRAVITÉ
+Défaillance(s} mineure{s)
+(8) LIMITE DE VALIDITÉ DU CONTRÔLE RÉALISÉ 2.1.1.e.1. ETAT DU BOITIER OÙ DE LA CREMAILLERE DE DIRECTION : Manque
+; d'étanchéité
+09/06/2024 5.2.3.e.1. PNEUMATIQUES : Usure anormale ou présence d’un corps étranger, ARD.
+NATURE DU PROCHAIN CONTRÔLE S, 5.3.3.a.1. TUBES DE POUSSEE, JAMBES DE FORCE, TRIANGLES ET BRAS DE SUSPENSION
+ee : Détérioration d’un silentbloc de liaison au châssis ou à l’essieu, AVG,AVD.
+Contrôle technique périodique 6.1.1.c.1. ETAT GENERAL DU CHASSIS : Corrosion, AV.
+: |
+[ IDENTIFICATION DU CENTRE DE CONTRÔLE Kilométrages relevés | ; écédent rôles techniques depuis le 20
+: mai 2018 :
+° D'AGRÉMENT : FINE MAIN
+N° D'AGRÉMENT : S000X001 12/06/2020 : 81864km /
+(91 RAISON SOCIALE : AUTO CONTROLE EXEMPLE
+(3) COORDONNÉES :
+Tel. : 01.00.00.00.01
+1 RUE DE L'EXEMPLE
+00000 VILLE-EXEMPLE
+(9} IDENTIFICATION DU CONTRÔLEUR
+N° D'AGRÉMENT : 000X0001
+NOM ET PRÉNOM : MARTIN Paul
+SIGNATURE : EX
+(_ IDENTIFICATION DU VÉHICULE «|
+—fgr-==== _ Date de 1ère mise UE LL. res 4 7 5 un 0 LS
+(2) Immatriculation et pays Date d‘immatriculation en circulation
+(opesaes JC ngosnoss ) Cairn)
+- Marque Désignation commerciale
+Ceres OCT aa)
+(1) N° dans la série du iype (VIN} (5) Catégorie internationale __ Genre
+j |
+(Cwrsasexaszenasen JC Ce ) >C Ill
+lype/CNIT Énergie DOS @ J
+( MCT1O028N510 ) T Oo
+Documeni(s) présentéls) | NT &
+{ Certificat d'immatriculation. |
+——"—= -_- > _ - -_ > x >"
+( (4) KILOMÉTRAGE RELEVÉ MESURES RÉALISÉES ET VALEURS LIMITES CORRESPONDANTES
+| 00000 VILLE-EXEMPLE
+G D G D
+INFORMATIONS SUR LE CONTRÔLE TECHNIQUE DÉFAVORABLE Ripage {-8 à + 8m/km): +L7m/Km
+Dissymétrie suspension {x30%)- 2% 4%
+Forces verticales : 557daN - 370daN
+PR: S-VE N°9 E: Frein de service :
+D E E Forces de freinage : 166daN 176daN 62daN 72daN
+- ; Déséquiliore (<20%): 6% 14%
+EEE EE A Forces de freinage (efficacité) : 166daN 176daN 62daN 72daN
+-ssssss ses 7 Taux d'efficacité (= 50%}; 51%
+Frein de stationnement : Taux d'efficacité (> 18%}: 18%
+Emissions à l'échappement :
+“| CO ralenti (< 0,5%}: 0.02% CO ralenti accéléré (« 6,3%): 0.117 Lambda (0.97 à 1.03) : 1.004
+Feux de croisement (-2,5% à -0,5%} 24% -18%
+PvvvvON
+“ “
+Paragon - halles 2017

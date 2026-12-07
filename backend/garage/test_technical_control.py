@@ -209,7 +209,8 @@ class VehicleTechnicalControlChoicesTestCase(SimpleTestCase):
 
 
 @override_settings(MEDIA_ROOT=MEDIA_ROOT, MEDIA_X_ACCEL=False)
-class TechnicalControlAPITestCase(APITestCase):
+class TechnicalControlAPIBase(APITestCase):
+    """Utilisateurs, véhicules et helpers communs aux tests d'API du CT (4.1) et de ses signalements (4.2)."""
     URL = '/api/garage/technical-control/'
 
     @classmethod
@@ -279,6 +280,9 @@ class TechnicalControlAPITestCase(APITestCase):
             self.client.force_authenticate(user=user)
         return self.client.patch(f'{self.URL}{control.id}/', data, format='json')
 
+
+
+class TechnicalControlAPITestCase(TechnicalControlAPIBase):
     # ── création et scan ──
 
     def test_create_with_pdf(self):

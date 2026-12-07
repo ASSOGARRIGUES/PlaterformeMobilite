@@ -118,7 +118,7 @@ export function InterventionSidePanel({
                       {suggestions.overdue.map((task) => <UpcomingRow key={task.catalog_task_id} task={task} kind="overdue" />)}
                       {suggestions.toPlan.map((task) => <UpcomingRow key={task.catalog_task_id} task={task} kind="toPlan" />)}
                       {suggestions.signalements.map((signalement) => (
-                        <Group key={signalement.task_id} gap={8} wrap="nowrap" align="center">
+                        <Group key={`${signalement.sheet_kind}-${signalement.task_id}`} gap={8} wrap="nowrap" align="center">
                           <ColorSwatch color="var(--mantine-color-orange-6)" size={10} withShadow={false} style={{ flexShrink: 0 }} />
                           <Text size="sm" fw={600}>{signalement.name}</Text>
                           <Badge size="sm" variant="outline" color="orange" tt="none">Signalé</Badge>

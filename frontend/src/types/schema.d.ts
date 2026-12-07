@@ -1004,6 +1004,23 @@ export interface paths {
         patch: operations["api_garage_technical_control_partial_update"];
         trace?: never;
     };
+    "/api/garage/technical-control/{id}/defects/{defect_pk}/dismiss/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Écarte le signalement issu d'une défaillance de CT (story 4.2). Pas d'AuditLog : dismissed_at/by font trace. */
+        post: operations["api_garage_technical_control_defects_dismiss_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/parking/": {
         parameters: {
             query?: never;
@@ -1722,6 +1739,7 @@ export interface components {
         /**
          * @description * `intervention` - Fiche d'intervention
          *     * `inspection` - Fiche de contrôle
+         *     * `technical_control` - Contrôle technique
          * @enum {string}
          */
         MaintenanceSheetKindEnum: MaintenanceSheetKindEnum;
@@ -2598,10 +2616,15 @@ export interface components {
             readonly updated_at: string;
         };
         TechnicalControlDefect: {
-            readonly id: number;
+            id?: number;
             severity: components["schemas"]["DefectSeverityEnum"];
             label: string;
             code?: string;
+            signalement?: boolean;
+            catalog_task?: number | null;
+            readonly catalog_task_name: string;
+            /** Format: date-time */
+            readonly dismissed_at: string | null;
         };
         TechnicalControlDefectCounts: {
             critical: number;
@@ -5160,6 +5183,28 @@ export interface operations {
             };
         };
     };
+    api_garage_technical_control_defects_dismiss_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defect_pk: string;
+                /** @description A unique integer value identifying this Contrôle technique. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     api_parking_list: {
         parameters: {
             query?: {
@@ -6239,7 +6284,8 @@ export enum MaintenanceAxisEnum {
 }
 export enum MaintenanceSheetKindEnum {
     intervention = "intervention",
-    inspection = "inspection"
+    inspection = "inspection",
+    technical_control = "technical_control"
 }
 export enum MaintenanceSourceEnum {
     echeance = "echeance",

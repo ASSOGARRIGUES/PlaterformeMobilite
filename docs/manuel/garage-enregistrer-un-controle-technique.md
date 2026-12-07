@@ -1,7 +1,7 @@
 # J'enregistre un contrôle technique
 
 **Pour qui ?** Le garagiste, au retour du centre de contrôle, avec le procès-verbal (PV) en main. Un référent peut aussi le faire si on lui a donné ce droit (voir [Les permissions](permissions.md)).
-**Combien de temps ?** 2 à 5 minutes, sur téléphone ou sur ordinateur.
+**Combien de temps ?** Moins d'une minute avec la lecture automatique du PV, 2 à 5 minutes à la main, sur téléphone ou sur ordinateur.
 
 ## 1. Où je le trouve
 
@@ -30,6 +30,48 @@ Le formulaire suit l'ordre du PV.
 ![Section « Résultat » : les trois choix A Favorable, S Défavorable — défaillances majeures, R Défavorable — défaillances critiques ; « Favorable » est coché et la date limite de validité vaut 30/11/2028.](img/ct-formulaire-resultat-mobile.png)
 
 Puis **Enregistrer**. Je reviens sur l'onglet CT, avec le statut à jour.
+
+## 2 bis. Le formulaire se remplit tout seul
+
+Dès que j'ajoute le scan, l'application **lit le PV** et remplit le formulaire : genre de contrôle, date, résultat, validité, kilométrage, immatriculation, centre, numéro de PV et défaillances. **La lecture se fait sur mon téléphone ou mon ordinateur : le PV n'est envoyé nulle part** avant que j'enregistre.
+
+- **PDF** : lu en quelques secondes, presque toujours sans erreur.
+- **Photo** : 10 à 30 secondes selon le téléphone. Pour une bonne lecture : **PV à plat, bien éclairé, cadré sur la page**, sans pli ni reflet. Une photo floue, sombre ou d'un PV plié donne moins de champs : je complète à la main.
+
+![Lecture en cours : sous la photo du PV, un bandeau bleu « Lecture du PV en cours… · Reconnaissance du texte sur l'image » avec le bouton « Saisir à la main ».](img/ct-lecture-en-cours-mobile.png)
+
+Pendant la lecture, je peux déjà remplir des champs : **ce que je saisis n'est jamais remplacé**. **Saisir à la main** arrête la lecture.
+
+À la fin, un bandeau dit combien de champs ont été remplis, et combien sont **à vérifier**.
+
+![PV lu : bandeau vert « PV lu : 7 champs remplis, 4 à vérifier », alerte orange sur l'immatriculation, bouton « Enregistrer le CT (4 à vérifier) ».](img/ct-pv-lu-mobile.png)
+
+- Un champ **à vérifier** a un fond orange et l'étiquette **À vérifier** : je le compare au PV, puis je le corrige ou je touche **C'est bon**. Le bouton d'enregistrement rappelle combien il en reste, mais ne bloque pas : **c'est moi qui valide**.
+- Un champ **vide** n'a pas pu être lu : je le remplis.
+- Si l'**immatriculation lue** n'est pas celle du véhicule, l'alerte orange s'affiche **en haut** du formulaire : c'est peut-être le PV d'un autre véhicule.
+- **Date de validité** : pour un résultat A, la date lue sur le PV est gardée si elle diffère du calcul (« Lue sur le PV ») ; **Utiliser la date calculée** la remplace. Pour S et R, la date est toujours le délai légal ; si le PV indique autre chose, un message me demande de vérifier la date et le résultat.
+
+![Champ « Kilométrage relevé » sur fond orange avec l'étiquette « À vérifier » et le lien « C'est bon ».](img/ct-a-verifier-mobile.png)
+
+**Si la lecture échoue** (photo illisible, document qui n'est pas un PV), un message l'indique : je garde le scan et je remplis le formulaire à la main, comme d'habitude. Un contrôle **volontaire**, un PV de **poids lourd** ou un PV d'**avant mai 2018** est signalé : je vérifie que c'est le bon document.
+
+*La lecture ne se fait qu'à l'ajout d'un CT. Quand je modifie un CT et que je remplace son scan, rien n'est relu.*
+
+## 2 ter. Je crée les signalements
+
+Si le PV a des défaillances **majeures** ou **critiques**, une étape **Créer des signalements** s'ajoute après les défaillances. Chaque défaillance cochée deviendra un **signalement « à prévoir »** dans l'onglet **Entretien**, comme ceux des fiches de contrôle.
+
+![Étape 5 « Créer des signalements » : « Chaque défaillance cochée devient un signalement « à prévoir » dans l'onglet Entretien », une défaillance majeure cochée.](img/ct-signalements-mobile.png)
+
+- Les défaillances majeures et critiques sont **cochées d'office** ; je décoche celles déjà réparées.
+- Je peux reformuler le **libellé**.
+- **Tâche du catalogue** (facultatif) : si je choisis la tâche qui répare la défaillance (par exemple « Disques et plaquettes »), l'**intervention qui réalise cette tâche clôt le signalement** toute seule. Sans tâche, le signalement reste ouvert jusqu'à ce qu'un responsable l'**écarte**.
+
+Dans l'onglet **Entretien**, le signalement indique son origine : **CT du 24/04 →** (le lien ouvre le CT si j'ai le droit de voir les CT).
+
+![Onglet Entretien, section « À prévoir » : signalement « Biellettes » issu du CT, avec la défaillance et son code, et le lien « CT du 24/04 ».](img/ct-signalement-entretien-mobile.png)
+
+*Un signalement créé ne se décoche plus quand je modifie le CT : s'il est en trop, un responsable l'écarte depuis l'onglet Entretien (voir [J'écarte un signalement](garage-ecarter-un-signalement.md)). Sur le détail du CT, les défaillances concernées portent un badge **Signalement**.*
 
 *Le kilométrage du PV entre dans l'historique kilométrique du véhicule. S'il est plus bas que le dernier relevé connu à cette date, l'enregistrement est refusé. Pour corriger un kilométrage déjà enregistré, je passe par l'historique kilométrique (responsables).*
 
@@ -83,3 +125,10 @@ La ligne **Contrôle technique** des Informations du véhicule est visible par t
 3. `ct-formulaire-resultat-mobile.png` : résultat et date limite pré-remplie.
 4. `ct-garagiste-ajouter.png` : fiche véhicule sur ordinateur, CT expiré.
 5. `ct-detail-mobile.png` : détail d'un CT suivi d'une contre-visite.
+6. `ct-lecture-en-cours-mobile.png` : lecture d'une photo de PV en cours.
+7. `ct-pv-lu-mobile.png` : PV lu, champs à vérifier, immatriculation différente.
+8. `ct-a-verifier-mobile.png` : champ à vérifier.
+9. `ct-signalements-mobile.png` : étape « Créer des signalements ».
+10. `ct-signalement-entretien-mobile.png` : signalement issu d'un CT dans l'onglet Entretien.
+
+*Captures faites avec un PV de démonstration anonymisé (plaque et centre fictifs).*

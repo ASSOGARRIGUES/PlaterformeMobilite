@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useCreate, useGo, useInvalidate, useList, useOne, useUpdate } from '@refinedev/core'
 import {
-  ActionIcon, Alert, Anchor, Box, Button, Center, FileButton, Group, Image, Loader, NumberInput, Paper, Radio, SegmentedControl,
+  ActionIcon, Alert, Anchor, Badge, Box, Button, Center, FileButton, Group, Image, Loader, NumberInput, Paper, Radio, SegmentedControl,
   Select, SimpleGrid, Stack, Text, TextInput, ThemeIcon, Title, UnstyledButton, useMantineTheme,
 } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
@@ -12,7 +12,7 @@ import { showNotification } from '@mantine/notifications'
 import {
   IconAlertTriangle, IconArrowLeft, IconCalculator, IconCamera, IconCertificate, IconDeviceFloppy, IconEye, IconFileAlert,
   IconExternalLink, IconFileTypePdf, IconFileUpload, IconHistory, IconInfoCircle, IconLock, IconPencil, IconPlus, IconReplace,
-  IconRotateClockwise2, IconTrash,
+  IconRotateClockwise2, IconTrash, IconCheck,
 } from '@tabler/icons-react'
 import Compressor from 'compressorjs'
 import dayjs from 'dayjs'
@@ -28,6 +28,11 @@ import {
   defectSeverityLabelMap, humanizeNumber, technicalControlResultCodeMap, technicalControlResultColorMap, technicalControlResultLabelMap,
 } from '../../../constants'
 import { useGarageConfig } from '../../../hooks/garage/useGarageConfig'
+import { usePvReader } from '../../../hooks/garage/usePvReader'
+import { PvReadingBanner } from '../../../components/garage/technicalControl/PvReadingBanner'
+import { SignalementStep } from '../../../components/garage/technicalControl/SignalementStep'
+import { buildPrefill, type CtFormField, type Prefill } from '../../../components/garage/technicalControl/pvPrefill'
+import type { PvReading } from '../../../components/garage/technicalControl/pvParser'
 import useAccessControl from '../../../hooks/useAccessControl'
 import { MileageEntry, TechnicalControl, TechnicalControlPayload, TechnicalControlSaveResponse } from '../../../types/garage'
 import { Vehicle } from '../../../types/vehicle'
@@ -42,7 +47,25 @@ const RESULT_HINT: Record<TechnicalControlResultEnum, string> = {
 const SEVERITIES = [DefectSeverityEnum.minor, DefectSeverityEnum.major, DefectSeverityEnum.critical]
 
 type Scan = { dataUrl?: string; previewUrl: string; kind: 'pdf' | 'image'; size: number | null; name?: string }
-type LocalDefect = { key: number; severity: DefectSeverityEnum; label: string; code: string }
+type LocalDefect = {
+  key: number; id?: number; severity: DefectSeverityEnum; label: string; code: string
+  // Story 4.2 : signalement « à prévoir » (coché par défaut pour une majeure ou une critique)
+  signalement: boolean; catalogTaskId: number | null; saved: boolean; catalogTaskName?: string | null; dismissedAt?: string | null
+}
+/**
+ * Règle de la 4.2 : une défaillance nouvelle qui devient majeure ou critique est proposée en signalement ; repasser en
+ * mineure retire la proposition. Un choix fait entre majeure et critique est gardé, et une défaillance déjà enregistrée
+ * (id) n'est jamais cochée d'office.
+ */
+const withSeverity = (defect: LocalDefect, severity: DefectSeverityEnum): LocalDefect => {
+  if (defect.saved) return { ...defect, severity }
+  if (severity === DefectSeverityEnum.minor) return { ...defect, severity, signalement: false, catalogTaskId: null }
+  const wasMinor = defect.severity === DefectSeverityEnum.minor
+  return { ...defect, severity, signalement: wasMinor && defect.id == null ? true : defect.signalement }
+}
+// Champ pré-rempli par la lecture du PV et à vérifier (maquette E2) : fond orange clair
+const toCheckStyles = (base: { input: Record<string, unknown> }, on: boolean) =>
+  on ? { input: { ...base.input, backgroundColor: 'var(--mantine-color-orange-0)', borderColor: 'var(--mantine-color-orange-6)' } } : base
 type FieldErrors = Record<string, string>
 
 // Champs de 48 px de haut (zone de tap) en gardant le texte de la taille md
@@ -150,9 +173,63 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   const [center, setCenter] = useState(control?.center ?? '')
   const [reportNumber, setReportNumber] = useState(control?.report_number ?? '')
   const nextKey = useRef(0)
-  const [defects, setDefects] = useState<LocalDefect[]>(() => (control?.defects ?? []).map((d) => ({ key: nextKey.current++, severity: d.severity, label: d.label, code: d.code ?? '' })))
+  const [defects, setDefects] = useState<LocalDefect[]>(() => (control?.defects ?? []).map((d) => ({
+    key: nextKey.current++, id: d.id, severity: d.severity, label: d.label, code: d.code ?? '',
+    signalement: !!d.signalement, catalogTaskId: d.catalog_task ?? null, saved: !!d.signalement,
+    catalogTaskName: d.catalog_task_name, dismissedAt: d.dismissed_at,
+  })))
   const [errors, setErrors] = useState<FieldErrors>({})
   const [defectLabelErrors, setDefectLabelErrors] = useState(false)
+
+  // ── Lecture du PV (story 4.2) : création seulement ; une saisie de la personne n'est jamais écrasée (D6)
+  const reader = usePvReader()
+  const readerOn = !editing
+  const touched = useRef(new Set<CtFormField>(counterVisitOf ? ['kind', 'original'] : []))
+  const [toCheck, setToCheck] = useState<Set<CtFormField>>(new Set())
+  const [prefill, setPrefill] = useState<Pick<Prefill, 'filled' | 'expiryNote'> & { plate: boolean } | null>(null)
+  const touch = (field: CtFormField) => {
+    touched.current.add(field)
+    setToCheck((prev) => { if (!prev.has(field)) return prev; const next = new Set(prev); next.delete(field); return next })
+  }
+  const checking = (field: CtFormField) => toCheck.has(field)
+  const preloadReader = reader.preload
+  useEffect(() => { if (readerOn) preloadReader() }, [readerOn, preloadReader])
+  const applied = useRef<PvReading | null>(null)
+  // Champs remplis par la lecture : remis à vide si le scan est remplacé (sauf si la personne les a touchés depuis)
+  const prefilled = useRef(new Set<CtFormField>())
+  useEffect(() => {
+    if (reader.status !== 'done' || !reader.reading || applied.current === reader.reading) return
+    // Attendre les règles de CT et les CT d'origine : sans eux, la validité et le CT d'origine seraient mal rapprochés
+    if (!rulesLoaded || !controlsData) return
+    applied.current = reader.reading
+    const p = buildPrefill(reader.reading, {
+      touched: touched.current, origins, rule, current: { kind, date: toIso(date), result },
+    })
+    const v = p.values
+    const filledFields: [unknown, CtFormField][] = [
+      [v.kind, 'kind'], [v.originalId, 'original'], [v.date, 'date'], [v.mileage, 'mileage'], [v.result, 'result'],
+      [v.manualExpiry, 'expiry_date'], [v.plate, 'plate'], [v.center, 'center'], [v.reportNumber, 'report_number'], [v.defects, 'defects'],
+    ]
+    prefilled.current = new Set(filledFields.filter(([value]) => value !== undefined).map(([, field]) => field))
+    if (v.kind) setKind(v.kind as TechnicalControlKindEnum)
+    if (v.originalId != null) setOriginalId(v.originalId)
+    if (v.date) setDate(fromIso(v.date))
+    if (v.mileage !== undefined) setMileage(v.mileage)
+    if (v.result) setResult(v.result as TechnicalControlResultEnum)
+    if (v.manualExpiry) setManualExpiry(fromIso(v.manualExpiry))
+    if (v.plate) setPlate(v.plate)
+    if (v.center) setCenter(v.center)
+    if (v.reportNumber) setReportNumber(v.reportNumber)
+    if (v.defects) {
+      setDefects(v.defects.map((d) => ({
+        key: nextKey.current++, severity: d.severity as DefectSeverityEnum, label: d.label, code: d.code,
+        signalement: d.signalement, catalogTaskId: null, saved: false,
+      })))
+    }
+    setToCheck(new Set(p.toCheck))
+    setPrefill({ filled: p.filled, expiryNote: p.expiryNote, plate: !!v.plate })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- appliqué une seule fois par lecture, avec les valeurs du moment
+  }, [reader.status, reader.reading, origins, rule, rulesLoaded, controlsData])
 
   // Contre-visite sans CT d'origine valable (aucun choisi, ou lien vers un CT qui n'en est pas un) : le plus récent est présélectionné
   useEffect(() => {
@@ -178,23 +255,54 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     if (expected === 'pdf') {
       if (!isPdfFile(file)) { setScanError('type'); return }
       if (file.size > SCAN_PDF_MAX_BYTES) { setScanError(`big:${formatBytes(file.size)}`); return }
-      setScan({ dataUrl: await readAsBase64(file), previewUrl: URL.createObjectURL(file), kind: 'pdf', size: file.size, name: file.name })
+      if (readerOn) void reader.read(file)
+      try {
+        setScan({ dataUrl: await readAsBase64(file), previewUrl: URL.createObjectURL(file), kind: 'pdf', size: file.size, name: file.name })
+      } catch {
+        reader.cancel()
+        setScanError('type')
+      }
       return
     }
     if (!isImageFile(file)) { setScanError('type'); return }
+    // OCR sur la photo d'origine : la version compressée (envoyée au serveur) se lit nettement moins bien (spike)
+    if (readerOn) void reader.read(file)
     let compressed: File
     try {
       compressed = await compressPhoto(file)
     } catch {
       setScanError('type')  // format que le navigateur ne sait pas décoder (HEIC…)
+      reader.cancel()
       return
     }
-    if (compressed.size > SCAN_PDF_MAX_BYTES) { setScanError(`bigphoto:${formatBytes(compressed.size)}`); return }
+    if (compressed.size > SCAN_PDF_MAX_BYTES) { reader.cancel(); setScanError(`bigphoto:${formatBytes(compressed.size)}`); return }
     const dataUrl = await readAsBase64(compressed)
     setScan({ dataUrl, previewUrl: dataUrl, kind: 'image', size: compressed.size })
   }
   // Glisser-déposer (desktop) : PDF ou photo selon le fichier
   const dropScan = (file: File | undefined) => { if (file) void pickScan(file, isPdfFile(file) ? 'pdf' : 'image') }
+  /** Nouveau scan : la lecture du précédent et tout ce qu'elle a rempli (sans retouche de la personne) sont oubliés. */
+  const replaceScan = () => {
+    reader.cancel()
+    setScan(null)
+    for (const field of prefilled.current) {
+      if (touched.current.has(field)) continue
+      if (field === 'kind') setKind(TechnicalControlKindEnum.periodic)
+      if (field === 'original') setOriginalId(null)
+      if (field === 'date') setDate(null)
+      if (field === 'mileage') setMileage('')
+      if (field === 'result') setResult(null)
+      if (field === 'expiry_date') setManualExpiry(null)
+      if (field === 'plate') setPlate('')
+      if (field === 'center') setCenter('')
+      if (field === 'report_number') setReportNumber('')
+      if (field === 'defects') setDefects([])
+    }
+    prefilled.current = new Set()
+    applied.current = null
+    setToCheck(new Set())
+    setPrefill(null)
+  }
 
   const counterVisitInvalid = kind === TechnicalControlKindEnum.counter_visit && !original
   const canSave = !!scan && !!date && !!result && mileage !== '' && !counterVisitInvalid && !saving
@@ -213,7 +321,14 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
       plate_read: plate.trim(),
       center: center.trim(),
       report_number: reportNumber.trim(),
-      defects: defects.map((d) => ({ severity: d.severity, label: d.label.trim(), code: d.code.trim() })),
+      defects: defects.map((d) => {
+        const signalement = d.saved || (d.signalement && d.severity !== DefectSeverityEnum.minor)
+        return {
+          ...(editing && d.id != null ? { id: d.id } : {}),
+          severity: d.severity, label: d.label.trim(), code: d.code.trim(),
+          signalement, catalog_task: signalement ? d.catalogTaskId : null,
+        }
+      }),
     }
     if (scan?.dataUrl) payload.scan = scan.dataUrl
     const onSuccess = ({ data }: { data: TechnicalControlSaveResponse }) => {
@@ -242,15 +357,36 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     : kind === TechnicalControlKindEnum.counter_visit ? 'Enregistrer une contre-visite' : 'Ajouter un contrôle technique'
   const saveLabel = editing ? 'Enregistrer les modifications' : kind === TechnicalControlKindEnum.counter_visit ? 'Enregistrer la contre-visite' : 'Enregistrer le CT'
   const plateDiffers = platesDiffer(plate, vehicle.imat)
+  const plateAlertOnTop = !!prefill?.plate && plateDiffers  // plaque lue sur le PV : alerte en haut du formulaire (AC 10)
+  const checkCount = toCheck.size
+  const plateAlert = (
+    <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />} role="alert">
+      L'immatriculation lue (<Text component="span" ff="monospace" fw={700} inherit className="sentry-mask">{plate}</Text>) ne correspond pas à celle du
+      véhicule (<Text component="span" ff="monospace" fw={700} inherit className="sentry-mask">{vehicle.imat}</Text>). <b>Vérifiez que le PV est le bon.</b>
+    </Alert>
+  )
+  const checkLabel = (text: string, field: CtFormField) => checking(field) ? (
+    <Group gap={6} component="span" wrap="nowrap">
+      {text}
+      <Badge size="sm" color="orange" variant="light" tt="none">À vérifier</Badge>
+      <Anchor component="button" type="button" fz={12.5} onClick={() => touch(field)} aria-label={`${text} : c'est bon`}>
+        <Group gap={2} component="span" wrap="nowrap"><IconCheck size={13} />C'est bon</Group>
+      </Anchor>
+    </Group>
+  ) : text
   const showMileageWarning = !editing && !!latestEntry && !!date && dayjs(latestEntry.date).isAfter(dayjs(date), 'day')
 
   const scanSection = (
     <FormSection n={1} title="Scan du PV" hint={editing ? undefined : 'obligatoire'}>
       {isMobile ? (
-        scan ? <ScanPreview scan={scan} onReplace={() => setScan(null)} /> : <ScanChoice onPick={pickScan} />
+        scan ? <ScanPreview scan={scan} onReplace={replaceScan} /> : <ScanChoice onPick={pickScan} />
       ) : (
-        scan ? <DesktopScanPreview scan={scan} onReplace={() => setScan(null)} /> : <DesktopScanDrop onDrop={dropScan} onReject={() => setScanError('type')} />
+        scan ? <DesktopScanPreview scan={scan} onReplace={replaceScan} /> : <DesktopScanDrop onDrop={dropScan} onReject={() => setScanError('type')} />
       )}
+      {readerOn && !scan && (
+        <Text fz={12.5} c="dimmed">Le formulaire se remplit tout seul à partir du PV. Pour une photo : PV à plat, bien éclairé, cadré sur la page.</Text>
+      )}
+      {readerOn && <PvReadingBanner state={reader} filled={prefill?.filled ?? 0} toCheck={checkCount} onCancel={reader.cancel} />}
       {scanError && <ScanError error={scanError} />}
       {errors.scan && <Text c="red.8" fz={13} fw={600}>{errors.scan}</Text>}
     </FormSection>
@@ -258,10 +394,12 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
 
   const fields = (
     <>
+      {plateAlertOnTop && plateAlert}
       <FormSection n={2} title="Contrôle">
+        {checking('kind') && <Text fz={13} c="orange.8">{checkLabel('Genre du contrôle lu sur le PV', 'kind')}</Text>}
         <SegmentedControl
           fullWidth size="md" value={kind}
-          onChange={(value) => { setKind(value as TechnicalControlKindEnum); if (value === TechnicalControlKindEnum.periodic) setOriginalId(null) }}
+          onChange={(value) => { touch('kind'); setKind(value as TechnicalControlKindEnum); if (value === TechnicalControlKindEnum.periodic) setOriginalId(null) }}
           data={[
             { value: TechnicalControlKindEnum.periodic, label: <Group gap={6} justify="center" wrap="nowrap" mih={40}><IconCertificate size={18} />CT périodique</Group> },
             { value: TechnicalControlKindEnum.counter_visit, label: <Group gap={6} justify="center" wrap="nowrap" mih={40}><IconRotateClockwise2 size={18} />Contre-visite</Group> },
@@ -269,25 +407,25 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
         />
         {kind === TechnicalControlKindEnum.counter_visit && (
           <Select
-            label="CT d'origine" required size="md" styles={FIELD_48}
+            label={checkLabel("CT d'origine", 'original')} required size="md" styles={toCheckStyles(FIELD_48, checking('original'))}
             placeholder={origins.length ? 'Choisir le CT défavorable' : 'Aucun CT défavorable enregistré'}
             data={origins.map((o) => ({ value: String(o.id), label: `${ctDate(o.date)} · ${technicalControlResultCodeMap[o.result]} · ${technicalControlResultLabelMap[o.result].replace('Défavorable — ', '')}` }))}
             value={originalId != null ? String(originalId) : null}
-            onChange={(value) => setOriginalId(value ? Number(value) : null)}
+            onChange={(value) => { touch('original'); setOriginalId(value ? Number(value) : null) }}
             error={errors.original} inputWrapperOrder={DESCRIPTION_BELOW}
             description={<Group gap={4} component="span" wrap="nowrap"><IconInfoCircle size={14} />La validité d'une contre-visite favorable part de la date du CT d'origine.</Group>}
           />
         )}
         <SimpleGrid cols={isMobile ? 1 : 2} spacing="sm">
           <DatePickerInput
-            label="Date du contrôle" aria-label="Date du contrôle" required size="md" styles={FIELD_48} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
-            value={date} onChange={setDate} maxDate={new Date()} minDate={original ? fromIso(original.date) ?? undefined : undefined}
+            label={checkLabel('Date du contrôle', 'date')} aria-label="Date du contrôle" required size="md" styles={toCheckStyles(FIELD_48, checking('date'))} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
+            value={date} onChange={(value) => { touch('date'); setDate(value) }} maxDate={new Date()} minDate={original ? fromIso(original.date) ?? undefined : undefined}
             error={errors.date}
           />
           <NumberInput
-            label="Kilométrage relevé" required size="md" styles={FIELD_48} thousandSeparator=" " rightSection={<Text fz={14} c="dimmed" pr={8}>km</Text>}
+            label={checkLabel('Kilométrage relevé', 'mileage')} required size="md" styles={toCheckStyles(FIELD_48, checking('mileage'))} thousandSeparator=" " rightSection={<Text fz={14} c="dimmed" pr={8}>km</Text>}
             rightSectionWidth={44} min={0} allowDecimal={false} placeholder="Ex. 140 500" disabled={editing}
-            value={mileage} onChange={(value) => setMileage(value === '' ? '' : Number(value))}
+            value={mileage} onChange={(value) => { touch('mileage'); setMileage(value === '' ? '' : Number(value)) }}
             error={errors.mileage} inputWrapperOrder={DESCRIPTION_BELOW}
             description={editing ? (
               <>Pour corriger le kilométrage, passez par l'historique kilométrique{isAuthorized('garage.correct_mileage') && <>{' '}(<Anchor fz="inherit" onClick={() => go({ to: `/vehicle/${vehicle.id}`, query: { tab: 'mileage' } })}>ouvrir</Anchor>)</>}.</>
@@ -300,7 +438,8 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
       </FormSection>
 
       <FormSection n={3} title="Résultat">
-        <Radio.Group value={result} onChange={(value) => setResult(value as TechnicalControlResultEnum)} error={errors.result}>
+        {checking('result') && <Text fz={13} c="orange.8">{checkLabel('Résultat lu sur le PV', 'result')}</Text>}
+        <Radio.Group value={result} onChange={(value) => { touch('result'); setResult(value as TechnicalControlResultEnum) }} error={errors.result}>
           <Stack gap={8}>
             {Object.values(TechnicalControlResultEnum).map((value) => {
               const color = technicalControlResultColorMap[value]
@@ -324,43 +463,61 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
           </Stack>
         </Radio.Group>
         <DatePickerInput
-          label="Date limite de validité" aria-label="Date limite de validité" size="md" styles={FIELD_48} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
+          label={checkLabel('Date limite de validité', 'expiry_date')} aria-label="Date limite de validité" size="md" styles={toCheckStyles(FIELD_48, checking('expiry_date'))} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
           leftSection={result && !expiryEditable ? <IconLock size={18} /> : <IconCalculator size={18} />}
           readOnly={!expiryEditable} minDate={date ?? undefined}
-          value={expiry} onChange={setManualExpiry} error={errors.expiry_date} inputWrapperOrder={DESCRIPTION_BELOW}
+          value={expiry} onChange={(value) => { touch('expiry_date'); setManualExpiry(value) }} error={errors.expiry_date} inputWrapperOrder={DESCRIPTION_BELOW}
           description={<ExpiryHint manual={expiryEditable && manualExpiry !== null} computed={computedExpiry} result={result} kind={kind} months={rule?.periodicity_months}
-            rulesLoaded={rulesLoaded} vehicleTypeLabel={vehicle.type === 'scouter' ? 'scooter' : 'voiture'} onReset={() => setManualExpiry(null)} />}
+            rulesLoaded={rulesLoaded} vehicleTypeLabel={vehicle.type === 'scouter' ? 'scooter' : 'voiture'}
+            readFromPv={!!prefill?.expiryNote?.kept && toIso(manualExpiry) === prefill.expiryNote.read}
+            onReset={() => { touch('expiry_date'); setManualExpiry(null) }} />}
         />
+        {prefill?.expiryNote && !prefill.expiryNote.kept && !expiryEditable && (
+          <Alert color="blue" variant="light" icon={<IconInfoCircle size={18} />}>
+            Le PV indique une validité au {ctDate(prefill.expiryNote.read)} ; la date retenue est le délai légal
+            {computedExpiry ? ` (${ctDate(computedExpiry)})` : ''}. Un écart signale souvent une erreur de lecture : vérifiez la date et le résultat.
+          </Alert>
+        )}
       </FormSection>
 
       <FormSection n={4} title="Défaillances" hint={defects.length ? `${defects.length} défaillance${defects.length > 1 ? 's' : ''}` : 'aucune'}>
         {defects.map((defect, index) => (
           <DefectEditor
             key={defect.key} index={index} defect={defect} isMobile={isMobile} labelError={defectLabelErrors && !defect.label.trim()}
-            onChange={(patch) => setDefects(defects.map((d) => (d.key === defect.key ? { ...d, ...patch } : d)))}
-            onRemove={() => setDefects(defects.filter((d) => d.key !== defect.key))}
+            onChange={(patch) => {
+              touch('defects')
+              setDefects(defects.map((d) => (d.key !== defect.key ? d : patch.severity ? withSeverity({ ...d, ...patch }, patch.severity) : { ...d, ...patch })))
+            }}
+            onRemove={() => { touch('defects'); setDefects(defects.filter((d) => d.key !== defect.key)) }}
           />
         ))}
         {errors.defects && <Text c="red.8" fz={13} fw={600}>{errors.defects}</Text>}
         <Button variant="default" fullWidth mih={48} leftSection={<IconPlus size={18} />} style={{ borderStyle: 'dashed' }}
-          onClick={() => setDefects([...defects, { key: nextKey.current++, severity: DefectSeverityEnum.major, label: '', code: '' }])}>
+          onClick={() => { touch('defects'); setDefects([...defects, { key: nextKey.current++, severity: DefectSeverityEnum.major, label: '', code: '', signalement: true, catalogTaskId: null, saved: false }]) }}>
           Ajouter une défaillance
         </Button>
       </FormSection>
 
-      <FormSection n={5} title="Informations du PV" hint="facultatif">
-        <TextInput label="Immatriculation lue sur le PV" size="md" placeholder="Ex. AB-123-CD" value={plate} onChange={(e) => setPlate(e.currentTarget.value)}
-          error={errors.plate_read} styles={MONO_FIELD_48} className="sentry-mask" />
-        {plateDiffers && (
-          <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />} role="alert">
-            L'immatriculation lue (<Text component="span" ff="monospace" fw={700} inherit className="sentry-mask">{plate}</Text>) ne correspond pas à celle du
-            véhicule (<Text component="span" ff="monospace" fw={700} inherit className="sentry-mask">{vehicle.imat}</Text>). <b>Vérifiez que le PV est le bon.</b>
-          </Alert>
-        )}
+      {defects.some((d) => d.severity !== DefectSeverityEnum.minor) && (
+        <FormSection n={5} title="Créer des signalements" hint={`${defects.filter((d) => d.signalement && d.severity !== DefectSeverityEnum.minor).length} coché(s)`}>
+          <SignalementStep
+            defects={defects} vehicleType={vehicle.type ?? ''}
+            onChange={(key, patch) => { touch('defects'); setDefects(defects.map((d) => (d.key === key ? { ...d, ...patch } : d))) }}
+          />
+        </FormSection>
+      )}
+
+      <FormSection n={defects.some((d) => d.severity !== DefectSeverityEnum.minor) ? 6 : 5} title="Informations du PV" hint="facultatif">
+        <TextInput label={checkLabel('Immatriculation lue sur le PV', 'plate')} size="md" placeholder="Ex. AB-123-CD" value={plate}
+          onChange={(e) => { touch('plate'); setPlate(e.currentTarget.value) }}
+          error={errors.plate_read} styles={toCheckStyles(MONO_FIELD_48, checking('plate'))} className="sentry-mask" />
+        {plateDiffers && !plateAlertOnTop && plateAlert}
         <SimpleGrid cols={isMobile ? 1 : 2} spacing="sm">
-          <TextInput label="Centre de contrôle" size="md" styles={FIELD_48} placeholder="Nom du centre" value={center} onChange={(e) => setCenter(e.currentTarget.value)} error={errors.center} />
-          <TextInput label="Numéro de PV" size="md" placeholder="N° du procès-verbal" value={reportNumber} onChange={(e) => setReportNumber(e.currentTarget.value)}
-            error={errors.report_number} styles={MONO_FIELD_48} />
+          <TextInput label={checkLabel('Centre de contrôle', 'center')} size="md" styles={toCheckStyles(FIELD_48, checking('center'))} placeholder="Nom du centre" value={center} className="sentry-mask"
+            onChange={(e) => { touch('center'); setCenter(e.currentTarget.value) }} error={errors.center} />
+          <TextInput label={checkLabel('Numéro de PV', 'report_number')} size="md" placeholder="N° du procès-verbal" value={reportNumber} className="sentry-mask"
+            onChange={(e) => { touch('report_number'); setReportNumber(e.currentTarget.value) }}
+            error={errors.report_number} styles={toCheckStyles(MONO_FIELD_48, checking('report_number'))} />
         </SimpleGrid>
       </FormSection>
     </>
@@ -376,7 +533,7 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
         {!isMobile && <Button variant="default" onClick={back}>Annuler</Button>}
         <Button color="cyan" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving} disabled={!canSave}
           leftSection={<IconDeviceFloppy size={18} />} onClick={save}>
-          {saveLabel}
+          {saveLabel}{checkCount ? ` (${checkCount} champ${checkCount > 1 ? 's' : ''} à vérifier)` : ''}
         </Button>
       </Group>
       {isMobile && missingScan && <Text fz={12.5} c="dimmed" ta="center">Ajoutez le scan du PV pour enregistrer.</Text>}
@@ -557,15 +714,15 @@ function ScanError({ error }: { error: string }) {
   )
 }
 
-function ExpiryHint({ manual, computed, result, kind, months, rulesLoaded, vehicleTypeLabel, onReset }: {
+function ExpiryHint({ manual, computed, result, kind, months, rulesLoaded, vehicleTypeLabel, readFromPv = false, onReset }: {
   manual: boolean; computed: string | null; result: TechnicalControlResultEnum | null; kind: TechnicalControlKindEnum
-  months: number | null | undefined; rulesLoaded: boolean; vehicleTypeLabel: string; onReset: () => void
+  months: number | null | undefined; rulesLoaded: boolean; vehicleTypeLabel: string; readFromPv?: boolean; onReset: () => void
 }) {
   if (manual) {
     return (
       <Group gap={4} component="span" wrap="wrap">
-        <IconPencil size={14} />Modifiée à la main.
-        {computed && <Anchor component="button" type="button" fz="inherit" onClick={onReset}>Revenir au calcul ({ctDate(computed)})</Anchor>}
+        <IconPencil size={14} />{readFromPv ? 'Lue sur le PV (différente du calcul).' : 'Modifiée à la main.'}
+        {computed && <Anchor component="button" type="button" fz="inherit" onClick={onReset}>{readFromPv ? 'Utiliser la date calculée' : 'Revenir au calcul'} ({ctDate(computed)})</Anchor>}
       </Group>
     )
   }
@@ -592,14 +749,19 @@ function DefectEditor({ index, defect, isMobile, labelError, onChange, onRemove 
       <Stack gap={8}>
         <Group justify="space-between">
           <Text fz={13} fw={700}>Défaillance {index + 1}</Text>
-          <ActionIcon variant="subtle" color="red" size={44} aria-label={`Supprimer la défaillance ${index + 1}`} onClick={onRemove}><IconTrash size={18} /></ActionIcon>
+          {defect.dismissedAt
+            ? <Badge variant="outline" color="gray" tt="none" size="sm">Signalement écarté</Badge>
+            : <ActionIcon variant="subtle" color="red" size={44} aria-label={`Supprimer la défaillance ${index + 1}`} onClick={onRemove}><IconTrash size={18} /></ActionIcon>}
         </Group>
         <SegmentedControl
           fullWidth value={defect.severity} onChange={(value) => onChange({ severity: value as DefectSeverityEnum })}
           color={SEVERITY_COLOR[defect.severity]} aria-label="Gravité"
           data={SEVERITIES.map((severity) => {
             const Icon = SEVERITY_ICON[severity]
-            return { value: severity, label: <Group gap={4} justify="center" wrap="nowrap" mih={40}><Icon size={15} />{defectSeverityLabelMap[severity]}</Group> }
+            return {
+              value: severity, disabled: defect.saved && severity === DefectSeverityEnum.minor,
+              label: <Group gap={4} justify="center" wrap="nowrap" mih={40}><Icon size={15} />{defectSeverityLabelMap[severity]}</Group>,
+            }
           })}
         />
         <SimpleGrid cols={isMobile ? 1 : 2} spacing={8} style={isMobile ? undefined : { gridTemplateColumns: 'minmax(0, 1fr) 160px' }}>

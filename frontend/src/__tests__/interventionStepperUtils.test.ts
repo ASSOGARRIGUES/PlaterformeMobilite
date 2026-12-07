@@ -207,9 +207,18 @@ describe('pendingSuggestions', () => {
 
   it('consumes a free signalement through the task it created, and suggests it again once that task is gone', () => {
     const summary = makeSummary({ signalements: [makeSig({ task_id: 7, catalog_task_id: null })] });
-    const created = makeLocalTask({ sourceSignalementId: 7 });
+    const created = makeLocalTask({ sourceSignalementId: 'intervention-7' });
     expect(pendingSuggestions(summary, [created]).signalements).toEqual([]);
     expect(pendingSuggestions(summary, []).signalements.map((signalement) => signalement.task_id)).toEqual([7]);
+  });
+
+  it('a CT signalement with the same id is not consumed by a task created from a sheet signalement (story 4.2)', () => {
+    const summary = makeSummary({ signalements: [
+      makeSig({ task_id: 7, catalog_task_id: null }),
+      makeSig({ task_id: 7, catalog_task_id: null, sheet_kind: MaintenanceSheetKindEnum.technical_control }),
+    ] });
+    const created = makeLocalTask({ sourceSignalementId: 'intervention-7' });
+    expect(pendingSuggestions(summary, [created]).signalements.map((s) => s.sheet_kind)).toEqual([MaintenanceSheetKindEnum.technical_control]);
   });
 
   it('lists standalone signalements most recent first', () => {
@@ -273,7 +282,7 @@ describe('localTaskFromSuggestion', () => {
   });
 
   it('remembers the originating signalement', () => {
-    expect(localTaskFromSuggestion(makeSig({ task_id: 7 }), catalogById).sourceSignalementId).toBe(7);
+    expect(localTaskFromSuggestion(makeSig({ task_id: 7 }), catalogById).sourceSignalementId).toBe('intervention-7');
   });
 });
 

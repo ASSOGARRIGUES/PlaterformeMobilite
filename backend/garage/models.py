@@ -515,6 +515,17 @@ class TechnicalControlDefect(models.Model):
     severity = models.CharField(max_length=10, choices=SEVERITY_CHOICES)
     label = models.CharField(max_length=500)
     code = models.CharField(max_length=50, blank=True)
+    # Story 4.2 : une défaillance majeure ou critique peut devenir un signalement « à prévoir » (FR-4.9),
+    # clos par une intervention qui réalise catalog_task, ou écarté (dismissed_at / dismissed_by).
+    signalement = models.BooleanField(default=False)
+    catalog_task = models.ForeignKey(
+        TaskCatalog, null=True, blank=True, on_delete=models.PROTECT, related_name='technical_control_defects',
+    )
+    dismissed_at = models.DateTimeField(null=True, blank=True)
+    dismissed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.PROTECT, related_name='dismissed_technical_control_defects',
+    )
 
     class Meta:
         verbose_name = "Défaillance"

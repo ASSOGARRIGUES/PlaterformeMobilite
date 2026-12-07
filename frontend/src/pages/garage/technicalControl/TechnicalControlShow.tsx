@@ -208,7 +208,15 @@ function DefectsSection({ control }: { control: TechnicalControl }) {
                 <Badge variant="light" color={SEVERITY_COLOR[defect.severity]} leftSection={<Icon size={13} aria-hidden />} style={{ flexShrink: 0 }}>
                   {defectSeverityLabelMap[defect.severity]}
                 </Badge>
-                <Text fz={14} style={{ flex: 1 }}>{defect.label}</Text>
+                <Box style={{ flex: 1 }}>
+                  <Text fz={14}>{defect.label}</Text>
+                  {defect.signalement && (
+                    // Story 4.2 : défaillance transformée en signalement « à prévoir » (onglet Entretien)
+                    <Badge mt={4} size="sm" variant="outline" color={defect.dismissed_at ? 'gray' : 'orange'} tt="none">
+                      {defect.dismissed_at ? 'Signalement écarté' : 'Signalement'}{defect.catalog_task_name ? ` · ${defect.catalog_task_name}` : ''}
+                    </Badge>
+                  )}
+                </Box>
                 {defect.code && <Code>{defect.code}</Code>}
               </Group>
             )

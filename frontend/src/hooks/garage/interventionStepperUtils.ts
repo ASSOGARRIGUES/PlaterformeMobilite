@@ -133,7 +133,7 @@ export type PendingSuggestions = {
 export function pendingSuggestions(summary: MaintenanceSummary | undefined, doneTasks: LocalTask[]): PendingSuggestions {
   if (!summary) return { overdue: [], toPlan: [], signalements: [] }
   const doneIdentities = new Set(doneTasks.map(taskIdentity).filter((identity): identity is string => identity != null))
-  const consumedSignalementIds = new Set(doneTasks.map((task) => task.sourceSignalementId).filter((id): id is number => id != null))
+  const consumedSignalementIds = new Set(doneTasks.map((task) => task.sourceSignalementId).filter((id): id is string => id != null))
   const isDone = (catalogTaskId: number | null | undefined) => {
     const identity = taskIdentity({ catalogTaskId: catalogTaskId ?? undefined })
     return identity != null && doneIdentities.has(identity)
@@ -143,10 +143,13 @@ export function pendingSuggestions(summary: MaintenanceSummary | undefined, done
     overdue: overdue.filter((task) => !isDone(task.catalog_task_id)),
     toPlan: toPlan.filter((task) => !isDone(task.catalog_task_id)),
     signalements: sortedSignalements(summary).filter(
-      (signalement) => !consumedSignalementIds.has(signalement.task_id) && !isDone(signalement.catalog_task_id),
+      (signalement) => !consumedSignalementIds.has(signalementKey(signalement)) && !isDone(signalement.catalog_task_id),
     ),
   }
 }
+
+/** Identifiant d'un signalement : les ids des trois genres (fiche, contrôle, CT) viennent de tables différentes. */
+export const signalementKey = (signalement: Pick<MaintenanceSignalement, 'sheet_kind' | 'task_id'>) => `${signalement.sheet_kind}-${signalement.task_id}`
 
 /** Tâche « réalisée » créée au clic sur « + » : rien du signalement (description, photos) n'est copié. */
 export function localTaskFromSuggestion(
@@ -159,7 +162,7 @@ export function localTaskFromSuggestion(
     return {
       ...base,
       catalogTaskId: source.catalog_task_id ?? undefined,
-      sourceSignalementId: source.task_id,
+      sourceSignalementId: signalementKey(source),
       icon: catalogItem?.icon,
       periodicityLabel: catalogItem ? catalogPeriodicityLabel(catalogItem) : undefined,
       isWearTask: !!catalogItem?.is_wear_task,

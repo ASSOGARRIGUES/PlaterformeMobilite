@@ -20,7 +20,7 @@ type LocalTask = {
     serverId?: number;            // id côté serveur dès que POST .../tasks/ a réussi (story 2.6)
     photoIds?: (number | null)[]; // aligné sur photos ; id GaragePhoto si URL serveur, null si base64 pas encore uploadé
     sheetId?: number;             // fiche source (story 2.7)
-    sourceSignalementId?: number; // signalement dont la tâche est issue (« + » des suggestions) ; le signalement n'est plus suggéré tant que la tâche existe
+    sourceSignalementId?: string; // clé « genre-id » (signalementKey) ; signalement dont la tâche est issue (« + » des suggestions) ; le signalement n'est plus suggéré tant que la tâche existe
 };
 
 // ── Fiches d'intervention (story 2.6) ────────────────────────────────────────
@@ -106,7 +106,11 @@ type TechnicalControlRule = components["schemas"]["TechnicalControlRule"];
 type VehicleTechnicalControl = components["schemas"]["VehicleTechnicalControl"];
 type TechnicalControlPayload = Omit<components["schemas"]["MutationTechnicalControl"], "id" | "scan" | "defects"> & {
     scan?: string;  // data URL base64, envoyé seulement à la création ou pour remplacer le scan
-    defects: { severity: components["schemas"]["DefectSeverityEnum"]; label: string; code?: string }[];
+    // id : défaillance existante mise à jour (story 4.2) ; signalement / catalog_task : signalement « à prévoir »
+    defects: {
+        id?: number; severity: components["schemas"]["DefectSeverityEnum"]; label: string; code?: string;
+        signalement?: boolean; catalog_task?: number | null;
+    }[];
 };
 // Le schéma OpenAPI ne reflète pas la clé "warnings" ajoutée aux réponses de création et de modification
 type TechnicalControlSaveResponse = TechnicalControl & { warnings: InterventionValidateWarning[] };

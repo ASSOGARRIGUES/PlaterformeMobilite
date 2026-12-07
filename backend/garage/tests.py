@@ -1774,8 +1774,9 @@ class InterventionSheetAPITestCase(APITestCase):
             data_three = load_maintenance_data([self.vehicle_a, self.vehicle_b, self.vehicle_c])
 
         self.assertEqual(len(one_vehicle), len(three_vehicles))
-        # catalogue, tâches d'intervention, tâches de contrôle, photos des signalements, mesures, fiches
-        self.assertEqual(len(three_vehicles), 6)
+        # catalogue, tâches d'intervention, tâches de contrôle, photos des signalements, défaillances de CT
+        # signalées (story 4.2), mesures, fiches
+        self.assertEqual(len(three_vehicles), 7)
         self.assertEqual(len(data_one['occurrences_by_vehicle'][self.vehicle_a.id]), 3)
         for vehicle in (self.vehicle_a, self.vehicle_b, self.vehicle_c):
             self.assertEqual(len(data_three['occurrences_by_vehicle'][vehicle.id]), 3)

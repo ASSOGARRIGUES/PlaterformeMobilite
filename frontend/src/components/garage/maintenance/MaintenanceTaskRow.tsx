@@ -136,7 +136,7 @@ function FullTaskRow({ task, color, today, showDate, stacked = false, dense = fa
         )}
         {task.signalements.map((signalement) => (
           <SignalementBlock
-            key={signalement.task_id}
+            key={`${signalement.sheet_kind}-${signalement.task_id}`}
             signalement={signalement}
             author={authorOf(signalement)}
             today={today}

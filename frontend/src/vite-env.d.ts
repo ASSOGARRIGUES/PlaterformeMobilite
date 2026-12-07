@@ -7,3 +7,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** Version de tesseract.js, injectée par vite.config.ts : dossier des fichiers OCR servis (public/ocr/<version>/). */
+declare const __OCR_ASSETS_VERSION__: string

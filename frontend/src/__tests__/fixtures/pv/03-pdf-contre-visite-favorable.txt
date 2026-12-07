@@ -1,0 +1,55 @@
+# Fixture anonymisée (story 4.2) — PDF à couche texte (pdf.js).
+# Tiré d'un PV réel publié en ligne ; plaques, VIN, centres, adresses, téléphones, agréments, noms,
+# n° d'imprimé et de PV remplacés par des valeurs fictives de même format (outils/anonymiser.py).
+# Ne jamais remplacer par un texte non anonymisé.
+PROCÈS-VERBAL
+DE CONTRÔLE TECHNIQUE
+N° d'imprimé :   X 000000001   EXEMPLAIRE REMIS À L'USAGER
+NATURE DU CONTRÔLE   (3) DATE DU CONTRÔLE   N° DU PROCÈS-VERBAL
+CV VLTP   16/07/2025   90000001
+(7) RÉSULTAT DU CONTRÔLE TECHNIQUE   (6) DÉFAILLANCES ET NIVEAUX DE GRAVITÉ
+Favorable   La connaissance de l’ensemble des défaillances constatées sur ce
+véhicule nécessite de disposer également du procès verbal de contrôle
+(8) LIMITE DE VALIDITÉ DU CONTRÔLE TECHNIQUE RÉALISÉ
+technique périodique
+18/05/2026
+DÉFAILLANCES MINEURES
+NATURE DU PROCHAIN CONTRÔLE
+8.2.22.d.1. OPACITÉ : Connexion impossible sans dysfonctionnement du
+Contrôle technique périodique   témoin OBD
+IDENTIFICATION DU CENTRE DE CONTRÔLE
+N° D'AGRÉMENT :   S000X001
+Contrôle de cohérence du kilométrage avec les kilométrages relevés lors
+(9) RAISON SOCIALE :   EXEMPLE ACTIVITES AUTOCONTROLE   des contrôles techniques précédents non réalisé
+(3) COORDONNÉES :   1 RUE DE L'EXEMPLE
+00000 VILLE-EXEMPLE
+Tel:01.00.00.00.01DUPLICATA
+(9) IDENTIFICATION DU CONTRÔLEUR
+N° D'AGRÉMENT :   000X0001
+SIGNATURE :
+IDENTIFICATION DU VÉHICULE
+Date de 1ère mise
+(2) Immatriculation et pays Date d'immatriculation   en circulation
+DB-101-HB (F)   26/06/2019   26/06/2019
+Marque   Désignation commerciale
+RENAULT   KANGOO
+(1) N° dans la série du type (VIN)   (5) Catégorie internationale   Genre
+VF1EXEMPLE0000001   M1   VP
+Type/CNIT   Énergie
+VF1EXEMPLE0000002   GO
+Document(s) présenté(s)
+Certificat d'immatriculation
+(4) KILOMÉTRAGE RELEVÉ   MESURES RÉALISÉES ET VALEURS LIMITES CORRESPONDANTES
+134572   AVANT   ARRIERE
+G   D   G   D
+INFORMATIONS SUR LE CONTRÔLE TECHNIQUE DÉFAVORABLE   Émissions à l'échappement
+Opacité des fumées (0.43 m-1)   C2 : <0.10 C3 : <0.10 C4 : <0.10 Moyenne : <0.10
+PROCÈS-VERBAL N° :   90000002   DATE :   19/05/2025
+N° D'AGRÉMENT DU CENTRE :   S000X002
+DB-101-HB
+CT 18/05/2026
+S000X001
+A 18/05/2026
+N° D'AGRÉMENT :S000X001   DB-101-HB
+N° DE SÉRIE :VF1EXEMPLE0000001
+N° D'IMPRIMÉ : X 000000001

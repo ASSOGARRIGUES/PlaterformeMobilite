@@ -1,0 +1,61 @@
+# Fixture anonymisée (story 4.2) — PDF à couche texte (pdf.js), contrôle volontaire (cas négatif).
+# Tiré d'un PV réel publié en ligne ; plaques, VIN, centres, adresses, téléphones, agréments, noms,
+# n° d'imprimé et de PV remplacés par des valeurs fictives de même format (outils/anonymiser.py).
+# Ne jamais remplacer par un texte non anonymisé.
+PROCES-VERBAL DE CONTROLE TECHNIQUE
+VOLONTAIRE
+N∞ d'imprimÈ : 000000001
+NATURE DU CONTROLE   DATE DU CONTROLE   N∞ DU PROCES-VERBAL
+ContrÙle volontaire complet   19/06/2025   51092
+INSTALLATION DE CONTROLE   DEFAUTS OU ANOMALIES CONSTATES
+Ensemble des points visÈs par l'arrÍtÈ du 18 juin 1991 modifiÈ
+N∞ D'AGREMENT : S000X001
+RAISON SOCIAL :   Défaillances majeures
+O.E.X.A.SARL   2.1.3.b.2. …TAT DE LA TIMONERIE DE DIRECTION : Usure excessive des
+ADRESSE : SITE DE L'EXEMPLE   articulations (AVG)
+4.1.2.a.2. ORIENTATION (FEUX DE CROISEMENT) : Líorientation díun feu
+de croisement níest pas dans les limites prescrites par les
+00000 VILLE-EXEMPLE   exigences (G,D)
+01.00.00.00.01   Défaillances mineures
+1.1.13.a.1.GARNITURES OU PLAQUETTES DE FREINS : Usure importante
+(ARG,ARD)
+Document(s) présenté(s)
+IDENTITE DU CONTROLEUR   Photocopie du certificat d'immatriculation visÈe par un
+commissaire-priseur ou un huissier de justice
+N∞ D'AGREMENT : 000X0001
+SIGNATURE :
+IDENTIFICATION DU VEHICULE
+N∞ Immatriculation   Date C.I.   Date 1ere circulation
+DB-101-HB   23-05-2022   23-05-2022
+Genre   Marque   Type
+VP   HYUNDAI   M10HMCVP003
+N∞ de sÈrie dans la sÈrie du type   Energie
+VF1EXEMPLE0000001   EL
+KilomÈtrage au compteur   DÈsignation commerciale
+M E S U R E S   AvG Av   AvD   ArG Ar   ArD
+178208   IONIQ5   Frein de service
+DÈsÈquilibre   2   8
+Force   390   386   329   354
+Force roue/roue   390   386   329   354
+TITULAIRE DU CERTIFICAT D'IMMATRICULATION
+Taux   72
+Frein de stat.
+HYUNDAI CAPITAL FRANCE
+Force   305   286
+ADRESSE : 1 RUE DE L'EXEMPLE   Taux   29
+PesÈe du vÈhicule   957   2008   1051
+Suspension
+00000 VILLE-EXEMPLE   EfficacitÈ   67   61   71   65
+DissymÈtrie   9   9
+DÈrive   +0.0
+Feux de croisement -4.0   -4.0
+Le prÈsent procËs-verbal rÈsulte d'un contrÙle
+technique dit volontaire qui ne peut Ítre
+assimilÈ au contrÙle technique obligatoire
+prÈvu pa le Code de la route.
+En cas de contrÙle administratif et/ou de
+cession du vÈhicule, le contrÙle technique
+volontaire ne pourra permettre de justifier de
+la rÈalisation des obligations imposÈes par le
+code de la route.
+DUPLICATA PV
