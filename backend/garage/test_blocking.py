@@ -103,6 +103,8 @@ class BlockingConditionsTestCase(BlockingBase):
         self.measure(self.today - 10 * DAY, 9)
         [condition] = get_blocking_conditions(self.vehicle)
         self.assertEqual(condition['key'], f'wear_critical:{self.pads.id}:{first.id}')
+        worse = self.measure(self.today - 5 * DAY, 0)  # aggravation : nouvelle clé, donc nouveau blocage
+        self.assertEqual(get_blocking_conditions(self.vehicle)[0]['key'], f'wear_critical:{self.pads.id}:{worse.id}')
         self.assertTrue(condition['overridable'])
         self.assertIn('Plaquettes : usure 1/10', condition['label'])
 
@@ -138,12 +140,33 @@ class BlockingConditionsTestCase(BlockingBase):
                                     corrects=entry, author=self.garagiste)
         self.assertEqual(get_blocking_conditions(self.vehicle), [])  # 10 000 − 4 000
 
+    def test_validated_sheet_without_done_task_does_not_reset_km(self):
+        self.entry(1000, self.today - 400 * DAY)
+        sheet = self.intervention(self.today - 2 * DAY, 9900)  # aucune tâche réalisée
+        self.assertEqual(self.codes(), ['km_since_last_intervention'])
+        InterventionTask.objects.create(sheet=sheet, type='done', catalog_task=self.oil)
+        self.assertEqual(self.codes(), [])
+
     def test_inspection_never_resets_km(self):
         self.entry(1000, self.today - 400 * DAY)
         self.measure(self.today - 2 * DAY, 9, task=self.pads, mileage=9900)
         self.assertEqual(self.codes(), ['km_since_last_intervention'])
 
     # ── tâche critique ──
+
+    def test_critical_wear_task_measured_critical_gives_only_wear_critical(self):
+        brakes = TaskCatalog.objects.create(name='Disques', vehicle_types=['voiture'], is_wear_task=True,
+                                            is_critical=True, km_periodicity=5000)
+        self.intervention(self.today - 100 * DAY, 4000, [brakes])  # échéance km dépassée aussi
+        self.measure(self.today - 2 * DAY, 1, task=brakes)
+        self.assertEqual(self.codes(), ['wear_critical'])
+
+    def test_r_on_control_day_blocks_even_without_major_defects_setting(self):
+        config = get_config()
+        config.ct_major_defects_block = False
+        config.save()
+        self.ct(self.today, result='critical_defects')
+        self.assertEqual(self.codes(), ['ct_counter_visit_pending'])
 
     def test_critical_task_overdue_by_due_km(self):
         sheet = self.intervention(self.today - 100 * DAY, 4000, [self.belt])
@@ -176,6 +199,15 @@ class AlertLevelTestCase(BlockingBase):
         InterventionSheet.objects.filter(pk=sheet.pk).update(created_at=timezone.now() - datetime.timedelta(days=3))
         level = get_vehicle_alert_level(self.vehicle)
         self.assertEqual((level['level'], level['triggers'][0]['code']), ('imminent', 'open_sheet_stale'))
+
+    def test_wear_alert_even_when_due_date_is_close_and_to_plan_alone_is_not_an_alert(self):
+        soon = TaskCatalog.objects.create(name='Pneus', vehicle_types=['voiture'], is_wear_task=True,
+                                          km_periodicity=6500, soon_km=1000)
+        self.intervention(self.today - 50 * DAY, 4000, [soon])  # 500 km restants : « à prévoir » par échéance
+        self.assertEqual(get_vehicle_alert_level(self.vehicle), {'level': 'none', 'triggers': []})
+        self.measure(self.today - 2 * DAY, 4, task=soon)
+        level = get_vehicle_alert_level(self.vehicle)
+        self.assertEqual((level['level'], level['triggers'][0]['code']), ('imminent', 'wear_alert'))
 
     def test_blocking_wins(self):
         self.measure(self.today - 3 * DAY, 1)
@@ -251,6 +283,32 @@ class GuardsTestCase(BlockingBase):
         response = self.create_contract()
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data['blocking_conditions'][0]['key'], f'status_maintenance:{self.vehicle.id}')
+        # Avec une condition calculée, « en maintenance » ne s'ajoute pas (D2)
+        self.measure(self.today - 2 * DAY, 1)
+        self.assertEqual([c['code'] for c in self.create_contract().data['blocking_conditions']], ['wear_critical'])
+
+    def test_contract_checked_with_declared_start_kilometer(self):
+        self.entry(5000, self.today - 100 * DAY)
+        payload = self.contract_payload()
+        payload['start_kilometer'] = 14000  # 9 000 km depuis la référence, au-delà de 8 000
+        self.client.force_authenticate(user=self.referent)
+        response = self.client.post('/api/contract/', payload, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['blocking_conditions'][0]['code'], 'km_since_last_intervention')
+
+    def test_contract_moved_to_blocked_vehicle_and_closed_contract_corrected_without_check(self):
+        other = self.make_vehicle('EE-405-EE', 45, self.action_a, 5000)
+        self.measure(self.today - 2 * DAY, 1)  # le véhicule principal est bloqué
+        contract = Contract.objects.create(
+            vehicle=other, beneficiary=self.beneficiary, start_date=self.today, end_date=self.today + 20 * DAY,
+            price=500, deposit=100, start_kilometer=5000, referent=self.referent, action=self.action_a, status='pending',
+        )
+        self.client.force_authenticate(user=self.referent)
+        response = self.client.patch(f'/api/contract/{contract.id}/', {'vehicle': self.vehicle.id}, format='json')
+        self.assertEqual(response.status_code, 400)
+        Contract.objects.filter(pk=contract.pk).update(vehicle=self.vehicle, status='over')
+        response = self.client.patch(f'/api/contract/{contract.id}/', {'end_date': str(self.today + 40 * DAY)}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
 
     def test_contract_ct_expiring_before_end_is_never_overridable(self):
         control = self.ct(add_months(self.today, -24) + 11 * DAY)  # valable encore 10 jours (< 14)
@@ -333,6 +391,23 @@ class GuardsTestCase(BlockingBase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(self.override(reason='   ').status_code, 400)
         self.assertEqual(self.override('contract_create').status_code, 400)  # end_date obligatoire
+
+    def test_override_expires_after_24_hours(self):
+        self.vehicle.status = 'maintenance'
+        self.vehicle.save()
+        self.measure(self.today - 5 * DAY, 1)
+        self.assertEqual(self.override().status_code, 201)
+        MaintenanceOverride.objects.update(created_at=timezone.now() - datetime.timedelta(hours=25))
+        self.assertEqual(self.set_available().status_code, 400)
+
+    def test_set_available_checked_with_sent_kilometer(self):
+        self.vehicle.status = 'maintenance'
+        self.vehicle.save()
+        self.entry(5000, self.today - 100 * DAY)
+        self.client.force_authenticate(user=self.referent)
+        response = self.client.patch(f'/api/vehicle/{self.vehicle.id}/', {'status': 'available', 'kilometer': 14000}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['blocking_conditions'][0]['code'], 'km_since_last_intervention')
 
     def test_override_without_condition_is_400(self):
         self.assertEqual(self.override().status_code, 400)

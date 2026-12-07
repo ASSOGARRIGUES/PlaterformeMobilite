@@ -25,13 +25,13 @@ from .serializers import VehicleSerializer, BeneficiarySerializer, ContractSeria
 from core.models import Action
 
 
-def check_contract_blocking(vehicle, end_date, include_status=True):
+def check_contract_blocking(vehicle, end_date, include_status=True, kilometer=None):
     """Story 4.3 (FR-7.4) : refuse (400 blocking_conditions) une création, prolongation ou un renouvellement de contrat
     si une condition bloquante n'est pas couverte par un outrepassement « contract_create ». Import tardif de garage."""
     from garage.alerts import OVERRIDE_CONTEXT_CONTRACT, active_override_keys, get_contract_blocking_conditions, uncovered
     from garage.exceptions import BlockingConditionsError
     blocking = uncovered(
-        get_contract_blocking_conditions(vehicle, end_date, include_status=include_status),
+        get_contract_blocking_conditions(vehicle, end_date, include_status=include_status, kilometer=kilometer),
         active_override_keys(vehicle, OVERRIDE_CONTEXT_CONTRACT),
     )
     if blocking:
@@ -156,10 +156,12 @@ class VehicleViewSet(ArchivableModelViewSet):
     def perform_update(self, serializer):
         # Story 4.3 (FR-7.3) : remise en disponible refusée tant qu'une condition bloquante n'est pas couverte
         instance = serializer.instance
-        if serializer.validated_data.get('status') == 'available' and instance.status != 'available':
-            from garage.alerts import OVERRIDE_CONTEXT_SET_AVAILABLE, active_override_keys, get_blocking_conditions, uncovered
+        data = serializer.validated_data
+        if data.get('status') == 'available' and instance.status != 'available':
+            from garage.alerts import blocking_for_set_available
             from garage.exceptions import BlockingConditionsError
-            blocking = uncovered(get_blocking_conditions(instance), active_override_keys(instance, OVERRIDE_CONTEXT_SET_AVAILABLE))
+            # Évalué avec les valeurs envoyées en même temps (kilométrage, type)
+            blocking = blocking_for_set_available(instance, kilometer=data.get('kilometer'), type=data.get('type'))
             if blocking:
                 raise BlockingConditionsError(blocking)
         super().perform_update(serializer)
@@ -295,16 +297,27 @@ class ContractViewSet(ArchivableModelViewSet):
 
         return super().get_serializer_class()
 
+    @transaction.atomic
     def perform_create(self, serializer):
-        check_contract_blocking(serializer.validated_data['vehicle'], serializer.validated_data['end_date'])
+        data = serializer.validated_data
+        # Verrou : deux créations simultanées sur le même véhicule ne passent pas toutes deux le contrôle
+        vehicle = Vehicle.objects.select_for_update().get(pk=data['vehicle'].pk)
+        check_contract_blocking(vehicle, data['end_date'], kilometer=data.get('start_kilometer'))
         super().perform_create(serializer)
 
     def perform_update(self, serializer):
-        # Prolongation (end_date repoussée) : mêmes conditions, sans « véhicule en maintenance » (il est loué)
         instance = serializer.instance
-        new_end = serializer.validated_data.get('end_date')
-        if new_end is not None and new_end > instance.end_date:
-            check_contract_blocking(instance.vehicle, new_end, include_status=False)
+        data = serializer.validated_data
+        new_vehicle = data.get('vehicle')
+        if new_vehicle is not None and new_vehicle.pk != instance.vehicle_id:
+            # Contrat déplacé sur un autre véhicule : contrôle complet de ce véhicule
+            check_contract_blocking(new_vehicle, data.get('end_date', instance.end_date))
+        elif instance.status in ('pending', 'waiting'):
+            # Prolongation (end_date repoussée) d'un contrat en cours : mêmes conditions, sans « en maintenance »
+            # (il est loué). Un contrat clos ou payé se corrige sans contrôle.
+            new_end = data.get('end_date')
+            if new_end is not None and new_end > instance.end_date:
+                check_contract_blocking(instance.vehicle, new_end, include_status=False)
         super().perform_update(serializer)
 
     # Override the destroy method to add a time limit
@@ -385,7 +398,9 @@ class ContractViewSet(ArchivableModelViewSet):
             context={'request': request, 'source_contract': source, 'end_serializer': end_serializer},
         )
         serializer.is_valid(raise_exception=True)
-        check_contract_blocking(source.vehicle, serializer.validated_data['end_date'], include_status=False)
+        # Kilométrage de retour du contrat clôturé : il compte pour la règle des 8 000 km du contrat suivant
+        check_contract_blocking(source.vehicle, serializer.validated_data['end_date'], include_status=False,
+                                kilometer=end_serializer.validated_data.get('end_kilometer'))
         new_contract = serializer.save()
         return Response(
             ContractSerializer(new_contract, context={'request': request}).data,

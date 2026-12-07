@@ -658,7 +658,7 @@ class VehicleOverrideView(APIView):
 
     @extend_schema(request=MaintenanceOverrideRequestSerializer, responses={201: MaintenanceOverrideSerializer})
     def post(self, request, pk):
-        from .alerts import get_blocking_conditions, get_contract_blocking_conditions
+        from .alerts import override_candidates
         if not request.user.has_perm('garage.override_maintenance_block'):
             raise PermissionDenied("Seul un responsable peut outrepasser un blocage.")
         vehicle = get_object_or_404(Vehicle, pk=pk)
@@ -667,17 +667,9 @@ class VehicleOverrideView(APIView):
         payload = MaintenanceOverrideRequestSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
         context = payload.validated_data['context']
-        if context == 'contract_create':
-            # Prolongation d'un contrat en cours : le véhicule est loué, « en maintenance » ne s'applique pas
-            conditions = get_contract_blocking_conditions(
-                vehicle, payload.validated_data['end_date'], include_status=vehicle.status != 'rented',
-            )
-        else:
-            conditions = get_blocking_conditions(vehicle)
-        locked = [c for c in conditions if not c['overridable']]
+        locked, keys = override_candidates(vehicle, context, payload.validated_data.get('end_date'))
         if locked:
             return Response({'blocking_conditions': locked}, status=status.HTTP_403_FORBIDDEN)
-        keys = [c['key'] for c in conditions]
         if not keys:
             raise serializers.ValidationError("Aucune condition bloquante à outrepasser.")
         override = MaintenanceOverride.objects.create(

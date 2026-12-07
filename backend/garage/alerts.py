@@ -433,9 +433,10 @@ def compute_task_statuses(data, vehicle, today, config, signalements=None) -> li
             # Usage interne (conditions bloquantes, story 4.3) : non exposé par le serializer de la synthèse
             'due_overdue': overdue,
             'measure_critical': measure_critical,
+            # La plus récente : une aggravation (nouvelle mesure critique) donne une nouvelle clé, donc rebloque
             'critical_measurement': {
-                'sheet_id': critical_measures[0].sheet_id, 'date': critical_measures[0].sheet_start_date,
-                'level': critical_measures[0].level,
+                'sheet_id': critical_measures[-1].sheet_id, 'date': critical_measures[-1].sheet_start_date,
+                'level': critical_measures[-1].level,
             } if critical_measures else None,
             'last_done_task_id': last_done.task_id if last_done else None,
         })
@@ -660,6 +661,9 @@ ALERT_LEVEL_CHOICES = [
 OVERRIDE_CONTEXT_SET_AVAILABLE = 'set_available'
 OVERRIDE_CONTEXT_CONTRACT = 'contract_create'
 KM_REFERENCE_SOURCES = ('contract', 'migration')  # dernier kilométrage connu à l'activation du module
+# Un outrepassement sert l'action qu'il débloque (remise en disponible, contrat) : au-delà, la situation a pu s'aggraver
+# (km, usure, nouvelle mise en maintenance) sans changer de clé. Valeur par défaut, à confirmer (question ouverte n° 1).
+OVERRIDE_VALIDITY = timedelta(hours=24)
 
 
 def _d(value):
@@ -697,7 +701,6 @@ def load_alert_data(vehicles) -> dict:
         .filter(Q(source__in=(*KM_REFERENCE_SOURCES, 'creation')) | Q(source='correction'))
         .values('id', 'vehicle_id', 'source', 'value', 'date', 'corrects_id', 'is_corrected')
     )
-    by_id = {entry['id']: entry for entry in entries}
     corrected_by = {entry['corrects_id']: entry for entry in entries if entry['corrects_id']}
     references = {vehicle_id: [] for vehicle_id in ids}
     for entry in entries:
@@ -707,7 +710,6 @@ def load_alert_data(vehicles) -> dict:
         while current['is_corrected'] and current['id'] in corrected_by:  # valeur en vigueur après corrections
             current = corrected_by[current['id']]
         references[entry['vehicle_id']].append({**entry, 'value': current['value']})
-    del by_id
 
     data['controls_by_vehicle'] = controls_by_vehicle
     data['ct_rules'] = list(TechnicalControlRule.objects.all())
@@ -718,9 +720,11 @@ def load_alert_data(vehicles) -> dict:
 def _km_reference(data, vehicle):
     """(clé, kilométrage) de référence des 8 000 km : dernière intervention validée, sinon dernier relevé `contract` ou
     `migration`, sinon relevé `creation`. Une fiche de contrôle ne remet jamais le compteur à zéro. None : aucune."""
+    # Une fiche validée sans aucune tâche réalisée (signalements seuls) n'est pas une intervention d'entretien
     validated = [
         sheet for sheet in data['sheets_by_vehicle'].get(vehicle.id, [])
         if sheet.status == 'validated' and sheet.start_date is not None and sheet.start_mileage is not None
+        and sheet.done_count > 0
     ]
     if validated:
         last = max(validated, key=lambda sheet: (sheet.start_date, sheet.id))
@@ -767,7 +771,8 @@ def compute_blocking_conditions(data, vehicle, today, config, rows=None) -> list
             f'ct_immobilized:{reference.id}', 'ct_immobilized',
             f"{labels[reason]} : véhicule légalement immobilisé.", actions[reason], overridable=False,
         ))
-    elif ct_status == 'counter_visit_pending' and config.ct_major_defects_block:
+    # R le jour du contrôle : toujours bloquant (le réglage ne porte que sur les défaillances majeures, S)
+    elif ct_status == 'counter_visit_pending' and (config.ct_major_defects_block or reference.result == 'critical_defects'):
         conditions.append(_condition(
             f'ct_counter_visit_pending:{reference.id}', 'ct_counter_visit_pending',
             f"Contre-visite à faire avant le {_d(_counter_visit_deadline(reference))} (CT du {_d(reference.date)}).",
@@ -821,12 +826,13 @@ def compute_alert_level(data, vehicle, today, config, conditions=None, rows=None
     if ct_status == 'expiring_soon':
         triggers.append({'code': 'ct_expiring_soon', 'key': f'ct_expiring_soon:{reference.id}',
                          'label': f"CT valable jusqu'au {_d(effective_ct_expiry(reference, rule))}."})
-    elif ct_status == 'counter_visit_pending':  # réglage ct_major_defects_block désactivé : simple alerte
+    elif ct_status == 'counter_visit_pending' and reference.result == 'major_defects':  # réglage désactivé : alerte
         triggers.append({'code': 'ct_counter_visit_pending', 'key': f'ct_counter_visit_pending:{reference.id}',
                          'label': f"Contre-visite à faire avant le {_d(_counter_visit_deadline(reference))}."})
     for row in rows:
-        if row['source'] == 'mesure':
-            measure = row['last_measurement']
+        measure = row['last_measurement']
+        if (row['measure_prevails'] and not row['measure_critical']
+                and measure['level'] <= config.wear_alert_threshold):  # même si l'échéance est aussi proche
             triggers.append({'code': 'wear_alert', 'key': f"wear_alert:{row['catalog_task_id']}:{measure['sheet_id']}",
                              'label': f"{row['name']} : usure {measure['level']}/10 mesurée le {_d(measure['date'])}."})
         elif row['status'] == 'overdue' and not row['is_critical']:
@@ -835,8 +841,9 @@ def compute_alert_level(data, vehicle, today, config, conditions=None, rows=None
 
     open_sheets = [sheet for sheet in data['sheets_by_vehicle'].get(vehicle.id, []) if sheet.status == 'open']
     limit = timedelta(days=config.open_intervention_alert_days)
+    from django.utils import timezone
     for sheet in open_sheets:
-        created = sheet.created_at.date() if isinstance(sheet.created_at, datetime) else sheet.created_at
+        created = timezone.localtime(sheet.created_at).date() if isinstance(sheet.created_at, datetime) else sheet.created_at
         if today - created > limit:
             triggers.append({'code': 'open_sheet_stale', 'key': f'open_sheet_stale:{sheet.id}',
                              'label': f"Fiche d'intervention ouverte depuis le {_d(created)}."})
@@ -858,9 +865,24 @@ def get_blocking_conditions(vehicle, today=None) -> list:
     return compute_blocking_conditions(load_alert_data([vehicle]), vehicle, today or _today(), get_config())
 
 
-def get_contract_blocking_conditions(vehicle, end_date, today=None, include_status=True) -> list:
+def _with(vehicle, **values):
+    """Copie du véhicule avec d'autres valeurs (kilométrage saisi, type modifié) : on contrôle l'état d'après l'action."""
+    import copy
+    values = {k: v for k, v in values.items() if v is not None}
+    if not values:
+        return vehicle
+    clone = copy.copy(vehicle)
+    for field, value in values.items():
+        setattr(clone, field, value)
+    return clone
+
+
+def get_contract_blocking_conditions(vehicle, end_date, today=None, include_status=True, kilometer=None) -> list:
     """Conditions d'une création (ou prolongation) de contrat : conditions bloquantes, plus l'échéance du CT (FR-7.4)
-    et, si `include_status`, le véhicule en maintenance."""
+    et, si `include_status`, le véhicule en maintenance sans autre condition (D2). `kilometer` : kilométrage déclaré
+    par l'action (départ du contrat, retour du contrat renouvelé), s'il dépasse le kilométrage connu."""
+    if kilometer is not None and kilometer > vehicle.kilometer:
+        vehicle = _with(vehicle, kilometer=kilometer)
     today = today or _today()
     config = get_config()
     data = load_alert_data([vehicle])
@@ -880,13 +902,13 @@ def get_contract_blocking_conditions(vehicle, end_date, today=None, include_stat
                 f"CT valable jusqu'au {_d(limit)}, avant la fin du contrat prévue le {_d(end_date)}.",
                 "Faire passer le contrôle technique avant de louer, ou raccourcir le contrat.", overridable=False,
             ))
-        elif limit is not None and limit <= today + timedelta(days=config.ct_alert_days):
+        elif reference.result == 'favorable' and limit is not None and limit <= today + timedelta(days=config.ct_alert_days):
             conditions.append(_condition(
                 f'ct_expiring_soon:{reference.id}', 'ct_expiring_soon',
                 f"CT valable jusqu'au {_d(limit)}, dans moins de {config.ct_alert_days} jours.",
                 "Prendre rendez-vous au centre de contrôle.",
             ))
-    if include_status and vehicle.status == 'maintenance':
+    if include_status and vehicle.status == 'maintenance' and not conditions:
         conditions.append(_condition(
             f'status_maintenance:{vehicle.id}', 'status_maintenance', "Le véhicule est en maintenance.",
             "Remettre le véhicule en disponible une fois l'entretien terminé.",
@@ -913,11 +935,14 @@ def get_fleet_alerts(vehicles, today=None) -> list:
     return result
 
 
-def active_override_keys(vehicle, context) -> set:
-    """Clés couvertes par les outrepassements du véhicule pour ce contexte."""
+def active_override_keys(vehicle, context, now=None) -> set:
+    """Clés couvertes par les outrepassements récents (OVERRIDE_VALIDITY) du véhicule pour ce contexte."""
+    from django.utils import timezone
     from .models import MaintenanceOverride
+    since = (now or timezone.now()) - OVERRIDE_VALIDITY
     keys = set()
-    for condition_keys in MaintenanceOverride.objects.filter(vehicle=vehicle, context=context).values_list('condition_keys', flat=True):
+    overrides = MaintenanceOverride.objects.filter(vehicle=vehicle, context=context, created_at__gte=since)
+    for condition_keys in overrides.values_list('condition_keys', flat=True):
         keys.update(condition_keys or [])
     return keys
 
@@ -937,3 +962,20 @@ def apply_automatic_maintenance(vehicle) -> bool:
     vehicle.status = 'maintenance'
     vehicle.save(update_fields=['status'])
     return True
+
+
+
+def override_candidates(vehicle, context, end_date=None) -> tuple:
+    """(conditions non outrepassables, clés outrepassables) d'une demande d'outrepassement. Pour un contrat sur un
+    véhicule loué (prolongation), la condition « en maintenance » ne s'applique pas."""
+    if context == OVERRIDE_CONTEXT_CONTRACT:
+        conditions = get_contract_blocking_conditions(vehicle, end_date, include_status=vehicle.status != 'rented')
+    else:
+        conditions = get_blocking_conditions(vehicle)
+    return [c for c in conditions if not c['overridable']], [c['key'] for c in conditions if c['overridable']]
+
+
+def blocking_for_set_available(vehicle, **new_values) -> list:
+    """Conditions qui empêchent la remise en disponible, évaluées avec les valeurs envoyées (kilométrage, type)."""
+    candidate = _with(vehicle, **new_values)
+    return uncovered(get_blocking_conditions(candidate), active_override_keys(vehicle, OVERRIDE_CONTEXT_SET_AVAILABLE))
