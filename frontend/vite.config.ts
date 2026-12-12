@@ -2,6 +2,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { VitePWA } from 'vite-plugin-pwa';
+import { readFileSync } from 'node:fs';
 
 
 const envAvailableKeys = [
@@ -15,6 +16,9 @@ type processEnvKeys = typeof envAvailableKeys[number];
 type processEnvType = {
   [key in processEnvKeys]: any;
 };
+
+// Version de tesseract.js : dossier des fichiers OCR (public/ocr/<version>/, scripts/copy-ocr-assets.mjs)
+const OCR_ASSETS_VERSION = JSON.parse(readFileSync(new URL('./node_modules/tesseract.js/package.json', import.meta.url), 'utf8')).version
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -39,12 +43,17 @@ export default defineConfig(({ mode }) => {
               '@mantine/charts',
             ],
             recharts: ['recharts'],
+            // Lecture du PV (story 4.2) : chargé à la demande seulement (import() dans usePvReader)
+            pvreader: ['pdfjs-dist/legacy/build/pdf.mjs'],
+            // OCR : chargé encore plus tard, à la première lecture d'une photo ou d'un PDF scanné
+            ocr: ['tesseract.js'],
           },
         },
       },
     },
     define: {
       'process.env': processEnv,
+      __OCR_ASSETS_VERSION__: JSON.stringify(OCR_ASSETS_VERSION),
     },
     plugins: [
       react(),
@@ -83,7 +92,20 @@ export default defineConfig(({ mode }) => {
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-          runtimeCaching: [],
+          // Lecture du PV (story 4.2) : jamais précachée pour tout le monde à l'installation…
+          globIgnores: ['**/ocr/**', '**/ocr-*.js', '**/pvreader-*.js', '**/pvReaderEngine-*.js'],
+          // … mais mise en cache à la première lecture, puis servie hors ligne
+          runtimeCaching: [
+            {
+              urlPattern: /\/(ocr\/|assets\/(ocr-|pvreader|pvReaderEngine|pdf\.worker))/,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'pv-reader',
+                expiration: { maxEntries: 20, maxAgeSeconds: 365 * 24 * 3600 },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+          ],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 Mo
         },
       }),

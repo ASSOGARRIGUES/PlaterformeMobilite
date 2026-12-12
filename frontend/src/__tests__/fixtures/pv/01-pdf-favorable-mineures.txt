@@ -1,0 +1,57 @@
+# Fixture anonymisée (story 4.2) — PDF à couche texte (pdf.js).
+# Tiré d'un PV réel publié en ligne ; plaques, VIN, centres, adresses, téléphones, agréments, noms,
+# n° d'imprimé et de PV remplacés par des valeurs fictives de même format (outils/anonymiser.py).
+# Ne jamais remplacer par un texte non anonymisé.
+EXEMPLAIRE REMIS A L'USAGER
+PROCES-VERBAL
+N° D'IMPRIMÉ : X 000000001   DE CONTRÔLE TECHNIQUE
+NATURE DU CONTROLE   (3) DATE DU CONTRÔLE   N° DU PROCES-VERBAL
+Contrôle technique périodique   03/04/2025   90000001
+(7) RÉSULTAT DU CONTRÔLE   (6) DÉFAILLANCES ET NIVEAUX DE GRAVITE
+Favorable   DÉFAILLANCE(S) MINEURE(S) :
+1.1.14.a.1. - TAMBOURS DE FREINS, DISQUES DE FREINS : Disque ou tambour légèrement
+(8) LIMITE DE VALIDITÉ DU CONTRÔLE RÉALISÉ   usé - AVG, AVD
+6.1.1.g.1. - ÉTAT GÉNÉRAL DU CHÂSSIS : Modification ne permettant pas le contrôle d'une
+02/04/2027   partie du châssis - G, C, ARG, AR, ARD
+Kilométrages relevés lors des précédents contrôles techniques depuis le 20 mai 2018 :
+NATURE DU PROCHAIN CONTROLE   02/08/2019 : 48330 Km // 13/08/2020 : 57428 Km // 01/02/2021 : 60049 Km // 17/01/2023 : 61953
+Km
+Contrôle technique complémentaire au plus tard le : 02/04/202(
+IDENTIFICATION DU CENTRE DE CONTROLE
+N° D'AGRÉMENT : S000X001
+CTEXEMPLEUN
+(9) RAISON SOCIALE :
+RUE DE L'EXEMPLE
+(3) COORDONNÉES: EXEMPLE
+00000 VILLE-EXEMPLE
+Tel: 01.00.00.00.01
+(9) IDENTIFICATION DU CONTRÔLEUR
+N° D'AGRÉMENT   000X0001
+SIGNATURE :
+IDENTIFICATION DU VEHICULE
+Date de 1ere mise
+(2) Immatriculation et pays Date d'immatriculation   en circulation
+DB-101-HBDC-102-HC (F)   05/02/2021   05/08/2015
+Marque   Désignation commerciale
+RENAULT~ HAÏ   MASTERDUCATO
+(1) N° dans la série du type (VIN) (5) Catégorie internationale   Genre
+VF1EXEMPLE0000001   N I   CTTE
+Type/CNIT   Énergie
+VF1EXEMPLE0000002   GO
+Document(s) présenté(s)
+Certificat d'immatriculation
+(4) KILOMETRAGE RELEVE   MESURES REALISEES ET VALEURS LIMITES CORRESPONDANTES
+64450   G   D
+Ripage (-8 à +8 m/km) :   +4.5 m/km
+INFORMATIONS SUR LE CONTROLE TECHNIQUE DEFAVORABLE   Dissymétrie suspension (<=30%)   5 %   9 %
+Forces verticales :   1369 daN   1113 daN
+PROCÈS-VERBAL N° :   DATE
+N° D'AGRÉMENT DU CENTRE :   Frein de service
+V   Force de freinage :   520daN   488daN   420daN   393daN
+Déséquilibre (<20%) :   7 %
+Force de freinage (efficacité)   520daN   488daN   420daN   393daN
+Taux d'efficacité global (>=S0°   73
+Frein de stationnement   Taux d'efficacité(>=18%): 23%
+Émissions à l'échappement
+Opacité des fumées (0.52m-l) :   Cl : <0.10   C2 : <0.10
+Feux de croisement (-3% à -1%) :   G : -1.6 %   D : -1.1

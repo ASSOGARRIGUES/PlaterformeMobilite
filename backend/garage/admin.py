@@ -10,6 +10,7 @@ from .audit import AUDIT_ACTION_LABELS, describe_audit_entry
 from .models import (
     MileageEntry, TaskCatalog, MaintenanceConfig, InterventionSheet, InterventionTask, InspectionSheet,
     InspectionTask, InspectionDamage, AuditLog, TechnicalControlRule, TechnicalControl, TechnicalControlDefect,
+    TechnicalControlSignalement,
 )
 
 
@@ -203,3 +204,9 @@ class TechnicalControlAdmin(admin.ModelAdmin):
     search_fields = ('vehicle__imat',)
     raw_id_fields = ('vehicle', 'original', 'mileage_entry')
     inlines = [TechnicalControlDefectInline]
+
+
+@admin.register(TechnicalControlSignalement)
+class TechnicalControlSignalementAdmin(admin.ModelAdmin):
+    list_display = ('defect', 'catalog_task', 'name', 'dismissed_at')
+    raw_id_fields = ('defect', 'catalog_task', 'dismissed_by')

@@ -1,0 +1,54 @@
+# Fixture anonymisée (story 4.2) — OCR tesseract fra, page scannée, format d'avant 2018 (cas négatif).
+# Tiré d'un PV réel publié en ligne ; plaques, VIN, centres, adresses, téléphones, agréments, noms,
+# n° d'imprimé et de PV remplacés par des valeurs fictives de même format (outils/anonymiser.py).
+# Ne jamais remplacer par un texte non anonymisé.
+N° X 000000001 EXEMPLAIRE REMIS A L'USAGER
+PROCÈS-VERBAL DE CONTRÔLE TECHNIQUE
+ui | il ENTREPRISE INDÉPENDANTE AFFILIÉE AU RÉSEAU SECTA
+NATURE DU CONTRÔLE
+CONTRE-VISITE 24/05/2016 90 000 001
+IDENTIFICATION DE L'INSTALLATION DE CONTRÔLE M... béaurmsouANoMAUECONSTATS |
+r Ce Procès verbal de contre visite ne permet de connaître l'état du véhicule contrôlé
+N° D'AGRÉMENT : S000X001 qu'accompagné du procès verbal de contrôle technique qui a motivé la contre-visite.
+RAISON SOCIALE : EXEMPLE AUTO BILAN Do zontB
+. ; cument(s) présenté(s) :
+Tel. : 01.00.00.00.01 Fax : 01.00.00.00.01 P cerficat d'immetrœulation.
+PDRESSE : Version du logiciel : S08.06
+ZI DE L'EXEMPLE
+00000 VILLE-EXEMPLE
+IDENTITÉ DU CONTRÔLEUR ù
+NOM ET PRÉNOM : BERNARD LUC
+N° D'AGRÉMENT : @ 0
+SIGNATURE : 9
+| TECHNIQUE PÉRIODIQUE DÉFAVORABLE
+PROCÈS-VERÉRENE : 90000001 | pare. 29/04/2016
+N° D'AGRÉMENT DE L'INSTALLATION : S000X002
+IDENTIFICATION DU VÉHICULE 4
+Date Date de 1°" mise
+N° d’immatriculation immatriculation en circulation
+DB-101-HB (F) 09/65/2016 (2/02/2002
+Genre Marque Type
+CITROEN MCT1002BN510
+N° dans la série du type Énergie
+VF1EXEMPLE0000001
+Kilométrage inscrit au compteur Désignation commerciale
+CE Pomass 5)
+NOM, PRÉNOM OÙ RAISON SOCIALE -
+TITULAIRE EXEMPLE
+RESSE :
+1 RUE DE L'EXEMPLE
+Lilo
+00000 VILLE-EXEMPLE
+RÉSULTAT DU CONTRÔLE TECHNIQUE Ce ESA SSSR = TO AS 5
+NATURE ET DATE DU PROCHAIN CONTRÔLE :
+AU PLUS TARD : 7 “ Q E
+- VISITE TECHNIQUE PERIODIQUE LE mes À R ée e) Ï e D ,
+VÉRIFIÉ le ) /
+uv
+Pre es ie AA > a Q
+VA ea
+Nom sep ASS
+Soldé/R, Partie
+signature
+ée———*
+% v

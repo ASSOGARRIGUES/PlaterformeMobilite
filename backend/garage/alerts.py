@@ -46,10 +46,12 @@ PLANNING_SOURCE_CHOICES = [
 SHEET_KIND_CHOICES = [
     ('intervention', "Fiche d'intervention"),
     ('inspection', 'Fiche de contrôle'),
+    ('technical_control', 'Contrôle technique'),
 ]
-# À date égale, un contrôle précède une intervention (hypothèse métier : on contrôle avant de réparer).
-# Les ids de fiches des deux tables ne se comparent jamais : le genre départage avant l'id.
-KIND_RANK = {'inspection': 0, 'intervention': 1}
+# À date égale : le CT, puis le contrôle, puis l'intervention (hypothèse métier : on constate avant de réparer ;
+# une réparation faite le jour du CT clôt donc son signalement, story 4.2 D9).
+# Les ids des trois tables ne se comparent jamais : le genre départage avant l'id.
+KIND_RANK = {'technical_control': 0, 'inspection': 1, 'intervention': 2}
 AXIS_CHOICES = [
     ('km', 'Kilométrage'),
     ('months', 'Durée'),
@@ -87,7 +89,7 @@ class TaskOccurrence:
     catalog_icon: str | None = None  # icône de la tâche du catalogue, None pour une tâche libre
     photo_urls: tuple = ()  # chemins des photos (GaragePhoto.image.url), chargés pour les tâches « à prévoir »
     dismissed: bool = False  # signalement écarté (dismissed_at renseigné) : n'est plus ouvert
-    sheet_kind: str = 'intervention'  # 'intervention' | 'inspection'
+    sheet_kind: str = 'intervention'  # 'intervention' | 'inspection' | 'technical_control' (signalement d'une défaillance de CT)
     author_display: str = ''  # auteur de la fiche de contrôle (les fiches d'intervention : voir SheetSummary)
 
 
@@ -138,6 +140,7 @@ def load_maintenance_data(vehicles) -> dict:
     """Charge en un nombre constant de requêtes les données nécessaires au calcul pur."""
     from .models import (
         TaskCatalog, InterventionTask, InterventionSheet, GaragePhoto, InspectionTask, InspectionWearMeasurement,
+        TechnicalControlSignalement,
     )
 
     vehicle_ids = [vehicle.id for vehicle in vehicles]
@@ -203,6 +206,30 @@ def load_maintenance_data(vehicles) -> dict:
             photo_urls=tuple(photo_urls.get(('inspectiontask', task.id), ())),
             dismissed=task.dismissed_at is not None, sheet_kind='inspection',
             author_display=f"{task.sheet.created_by.first_name} {task.sheet.created_by.last_name}".strip(),
+        ))
+
+    # Signalements de CT (story 4.2) : sheet_id = id du CT, task_id = id du signalement (plusieurs par défaillance)
+    ct_signalements = (
+        TechnicalControlSignalement.objects
+        .filter(technical_control__vehicle_id__in=vehicle_ids)
+        .select_related('defect', 'technical_control__created_by', 'catalog_task')
+    )
+    for signalement in ct_signalements:
+        defect = signalement.defect  # None : défaillance supprimée, signalement écarté gardé comme trace
+        control = signalement.technical_control
+        severity = '' if defect is None else (
+            'Défaillance ' + defect.get_severity_display().lower() + (f' ({defect.code})' if defect.code else '')
+        )
+        task = signalement.catalog_task
+        occurrences_by_vehicle[control.vehicle_id].append(TaskOccurrence(
+            task_id=signalement.id, sheet_id=control.id, vehicle_id=control.vehicle_id, type='planned',
+            catalog_task_id=signalement.catalog_task_id,
+            name=task.name if task else signalement.name,
+            description=f'{defect.label} — {severity}' if defect is not None else '',
+            wear_level=None, sheet_start_date=control.date, sheet_start_mileage=control.mileage,
+            catalog_icon=task.icon if task else None,
+            dismissed=signalement.dismissed_at is not None, sheet_kind='technical_control',
+            author_display=f"{control.created_by.first_name} {control.created_by.last_name}".strip(),
         ))
 
     measurements_by_vehicle = {vehicle_id: [] for vehicle_id in vehicle_ids}

@@ -3194,6 +3194,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/TechnicalControl'
           description: ''
+  /api/garage/technical-control/{id}/signalements/{signalement_pk}/dismiss/:
+    post:
+      operationId: api_garage_technical_control_signalements_dismiss_create
+      description: 'Écarte un signalement issu d''une défaillance de CT (story 4.2).
+        Pas d''AuditLog : dismissed_at/by font trace.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Contrôle technique.
+        required: true
+      - in: path
+        name: signalement_pk
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/parking/:
     get:
       operationId: api_parking_list
@@ -5291,10 +5317,12 @@ components:
       enum:
       - intervention
       - inspection
+      - technical_control
       type: string
       description: |-
         * `intervention` - Fiche d'intervention
         * `inspection` - Fiche de contrôle
+        * `technical_control` - Contrôle technique
     MaintenanceSignalement:
       type: object
       properties:
@@ -7273,7 +7301,6 @@ components:
       properties:
         id:
           type: integer
-          readOnly: true
         severity:
           $ref: '#/components/schemas/DefectSeverityEnum'
         label:
@@ -7282,8 +7309,11 @@ components:
         code:
           type: string
           maxLength: 50
+        signalements:
+          type: array
+          items:
+            $ref: '#/components/schemas/TechnicalControlSignalement'
       required:
-      - id
       - label
       - severity
     TechnicalControlDefectCounts:
@@ -7379,6 +7409,28 @@ components:
       description: |-
         * `pdf` - PDF
         * `image` - Photo
+    TechnicalControlSignalement:
+      type: object
+      properties:
+        id:
+          type: integer
+        catalog_task:
+          type: integer
+          nullable: true
+        catalog_task_name:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          maxLength: 255
+        dismissed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - catalog_task_name
+      - dismissed_at
     TokenObtainPair:
       type: object
       properties:

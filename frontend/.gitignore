@@ -26,3 +26,5 @@ yarn-error.log*
 .env.sentry-build-plugin
 
 .coverage
+# Fichiers de tesseract.js copiés au build (scripts/copy-ocr-assets.mjs)
+/public/ocr

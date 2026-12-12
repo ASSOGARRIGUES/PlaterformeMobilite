@@ -1,0 +1,143 @@
+# Fixture anonymisée (story 4.2) — PDF à couche texte (pdf.js), 2 pages.
+# Tiré d'un PV réel publié en ligne ; plaques, VIN, centres, adresses, téléphones, agréments, noms,
+# n° d'imprimé et de PV remplacés par des valeurs fictives de même format (outils/anonymiser.py).
+# Ne jamais remplacer par un texte non anonymisé.
+PROCÈS-VERBAL   Auto
+Òd5-&hÓ[*$*]Òd5-'lÓ   DE CONTRÔLE TECHNIQUE   Sécurité
+Exemplaire conservé par le centre
+N° D'IMPRIMÉ X 000000001
+NATURE DU CONTRÔLE   (3) DATE DU CONTRÔLE   N° DU PROCÈS-VERBAL
+Contrôle technique périodique   23/03/2026   90000001
+(7) RÉSULTAT DU CONTRÔLE   (6) DÉFAILLANCES ET NIVEAUX DE GRAVITÉ
+Défavorable pour défaillances majeures
+Défaillances majeures :
+(8) LIMITE DE VALIDITÉ DU CONTRÔLE RÉALISÉ   2.1.3.b.2. ÉTAT DE LA TIMONERIE DE DIRECTION : Usure excessive des articulations G, D
+2.1.3.g.2. ÉTAT DE LA TIMONERIE DE DIRECTION : Capuchon antipoussière manquant ou
+22/05/2026   gravement détérioré G, D
+2.1.5.a.2. DIRECTION ASSISTÉE : Fuite de liquide ou fonctions affectées
+3.4.1.b.2. ESSUIE-GLACE : Balai d’essuie-glace manquant ou manifestement défectueux AR , AVD
+NATURE DU PROCHAIN CONTRÔLE
+5.2.3.d.2. PNEUMATIQUES : Pneumatique gravement endommagé, entaillé ou montage inadapté
+Contre-visite   AVG, ARD, AVD, ARG
+6.2.3.a.2. PORTES ET POIGNÉES DE PORTE : Une portière ne s’ouvre ou ne se ferme pas
+correctement AVG
+IDENTIFICATION DU CENTRE DE CONTRÔLE   8.2.12.d.2. ÉMISSIONS GAZEUSES : Le relevé du système OBD indique un dysfonctionnement
+important
+N° D'AGRÉMENT :   S000X001   Code(s) défaut(s) standard(s) relevé(s) concernant le dispositif antipollution : P0133
+8.2.12.f.2. ÉMISSIONS GAZEUSES : Contrôle impossible des émissions à l’échappement
+8.4.1.a.2. PERTES DE LIQUIDES : Fuite excessive de liquide autre que de l’eau susceptible de
+(9)RAISON SOCIALE :   SARL EXEMPLE   porter atteinte à l’environnement ou constituant un risque pour la sécurité des autres usagers de la
+route AV
+(3) COORDONNÉES :   1 RUE DE L'EXEMPLE
+Défaillances mineures :
+ZA DE L'EXEMPLE
+3.2.1.a.1. ÉTAT DES VITRAGES : Vitrage fissuré ou décoloré AV
+00000 VILLE-EXEMPLE
+4.1.1.b.1. ÉTAT ET FONCTIONNEMENT (PHARES) : Système de projection légèrement défectueux
+AVG, AVD
+4.3.1.b.1. ÉTAT ET FONCTIONNEMENT (FEUX STOP) : Glace légèrement défectueuse (pas d’
+(9) IDENTITÉ DU CONTRÔLEUR   influence sur la lumière émise) ARD
+4.5.2.a.1. RÉGLAGE (FEUX DE BROUILLARD AVANT) : Mauvaise orientation horizontale d’un feu
+N° D'AGRÉMENT :   000X0001   de brouillard avant AVG
+5.2.3.h.1. PNEUMATIQUES : Le système de contrôle de la pression des pneumatiques fonctionne
+SIGNATURE :   mal ou le pneumatique est manifestement sous- gonflé ARG
+5.3.2.a.1. AMORTISSEURS : Mauvaise attache des amortisseurs au châssis ou à l’essieu AVG ,
+ARD, AVD, ARG
+5.3.3.a.1. TUBES DE POUSSÉE, JAMBES DE FORCE, TRIANGLES ET BRAS DE SUSPENSION :
+Détérioration d’un silentbloc de liaison au châssis ou à l’essieu AVG , ARD, AVD, ARG
+5.3.4.b.1. ROTULES DE SUSPENSION : Capuchon antipoussière détérioré AVG, AVD
+IDENTIFICATION DU VÉHICULE   6.1.1.c.1. ÉTAT GÉNÉRAL DU CHÂSSIS : Corrosion AVG, G, ARD, AV, C, AR, AVD, ARG, D
+Date de 1ère mise   6.1.1.f.1. ÉTAT GÉNÉRAL DU CHÂSSIS : Corrosion du berceau AV, AR
+(2) Immatriculation et pays   Date d'immatriculation   en circulation   6.1.2.a.1. TUYAUX D’ÉCHAPPEMENT ET SILENCIEUX : Dispositif endommagé sans fuite ni risque
+de chute
+DB-101-HB (F)   22/09/2018   03/04/2007   6.1.8.a.1. SUPPORT DE MOTEUR : Anomalie de fixation
+Marque   Désignation commerciale   6.2.1.a.1. ÉTAT DE LA CABINE ET DE LA CARROSSERIE : Panneau ou élément endommagé ARG
+6.2.5.a.1. SIÈGE CONDUCTEUR : Siège défectueux
+6.2.13.b.1. AUTRES OUVRANTS : Détérioration AV
+HYUNDAI   COUPE
+(1) N° dans la série du type (VIN)   (5) Catégorie internationale Genre   Kilométrages relevés lors des précédents contrôles techniques depuis le 20 mai
+2018 : 30/03/2019 : 138828 km / 26/03/2021 : 153263 km / 24/03/2023 : 168288 km / 21/06/2023 :
+VF1EXEMPLE0000001   M1   VP   170182 km / 12/06/2025 : 186557 km
+Type / CNIT   Energie
+Afin de faciliter les campagnes de rappel « graves », vos données de contact ont été collectées.
+MHY1621CC398   ES
+Pour exercer vos droits d’accès, rectification ou suppression de vos données, veuillez consulter le
+site internet www.utac-otc.com, rubrique « infos pratiques ».
+Document(s) présenté(s)
+Photocopie du certificat d'immatriculation visée par un commissaire-priseur
+ou un huissier de justice   Attention, il existe une suite à cette page du procès-verbal
+(4)KILOMÉTRAGE RELEVÉ   MESURES RÉALISÉES ET VALEURS LIMITES CORRESPONDANTES
+193750   AVANT   ARRIERE
+G   D   G   D
+Ripage (-8 à +8 m/km) :   -1.6 m/km
+INFORMATION SUR LE CONTRÔLE TECHNIQUE DÉFAVORABLE
+Dissymétrie suspension (≤ 30%) :   1 %   23 %
+PROCÈS-VERBAL N° :   DATE :   Forces verticales :   849 daN   496 daN
+N° D'AGRÉMENT DU CENTRE :   Frein de service
+Forces de freinage :   316 daN   283 daN   148 daN   158 daN
+Déséquilibre (<20%) :   11 %   7 %
+Forces de freinage (efficacité) :   316 daN   283 daN   148 daN   158 daN
+Taux d'efficacité global (≥50 %) : 67 %
+DB-101-HB   Frein de stationnement Taux d'efficacité (≥18 %) : 21 %
+Feux de croisement (-2.5 % à -0.5 %) : -1.7 %   -0.9 %
+CT:22/05/2026   Feux de brouillard avant (-3.5 % à -1.0 %) : -4.0 %   -2.4 %
+S000X001
+N° D’AGRÉMENT : S000X001
+90000001
+N° SÉRIE : VF1EXEMPLE0000001   XXXXXXXXXX
+N° D'IMPRIMÉ :   X 000000002
+
+PROCÈS-VERBAL   Auto
+Òd5-&hÓ[*$*]Òd5-'lÓ   DE CONTRÔLE TECHNIQUE   Sécurité
+Exemplaire conservé par le centre
+N° D'IMPRIMÉ X 000000003
+NATURE DU CONTRÔLE   (3) DATE DU CONTRÔLE   N° DU PROCÈS-VERBAL
+Contrôle technique périodique   23/03/2026   90000001
+(7) RÉSULTAT DU CONTRÔLE   (6) DÉFAILLANCES ET NIVEAUX DE GRAVITÉ
+Défavorable pour défaillances majeures   Suite du procès-verbal
+(8) LIMITE DE VALIDITÉ DU CONTRÔLE RÉALISÉ
+Attention ce procès-verbal contient 2 pages
+22/05/2026
+NATURE DU PROCHAIN CONTRÔLE
+Contre-visite
+IDENTIFICATION DU CENTRE DE CONTRÔLE
+N° D'AGRÉMENT :   S000X001
+(9)RAISON SOCIALE :   SARL EXEMPLE
+(3) COORDONNÉES :   1 RUE DE L'EXEMPLE
+ZA DE L'EXEMPLE
+00000 VILLE-EXEMPLE
+(9) IDENTITÉ DU CONTRÔLEUR
+N° D'AGRÉMENT :   000X0001
+SIGNATURE :
+IDENTIFICATION DU VÉHICULE
+Date de 1ère mise
+(2) Immatriculation et pays   Date d'immatriculation   en circulation
+DB-101-HB (F)   22/09/2018   03/04/2007
+Marque   Désignation commerciale
+HYUNDAI   COUPE
+(1) N° dans la série du type (VIN)   (5) Catégorie internationale Genre
+VF1EXEMPLE0000001   M1   VP
+Type / CNIT   Energie
+MHY1621CC398   ES
+Document(s) présenté(s)
+Photocopie du certificat d'immatriculation visée par un commissaire-priseur
+ou un huissier de justice
+(4)KILOMÉTRAGE RELEVÉ   MESURES RÉALISÉES ET VALEURS LIMITES CORRESPONDANTES
+193750   AVANT   ARRIERE
+G   D   G   D
+Ripage (-8 à +8 m/km) :   -1.6 m/km
+INFORMATION SUR LE CONTRÔLE TECHNIQUE DÉFAVORABLE
+Dissymétrie suspension (≤ 30%) :   1 %   23 %
+PROCÈS-VERBAL N° :   DATE :   Forces verticales :   849 daN   496 daN
+N° D'AGRÉMENT DU CENTRE :   Frein de service
+Forces de freinage :   316 daN   283 daN   148 daN   158 daN
+Déséquilibre (<20%) :   11 %   7 %
+Forces de freinage (efficacité) :   316 daN   283 daN   148 daN   158 daN
+Taux d'efficacité global (≥50 %) : 67 %
+XXXXXXXXX   Frein de stationnement Taux d'efficacité (≥18 %) : 21 %
+Feux de croisement (-2.5 % à -0.5 %) : -1.7 %   -0.9 %
+XXXXXXXXXX   Feux de brouillard avant (-3.5 % à -1.0 %) : -4.0 %   -2.4 %
+S000X001
+XXXXXX
+90000001
+XXXXXX   XXXXXXXXXX

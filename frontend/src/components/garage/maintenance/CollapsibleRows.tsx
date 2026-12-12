@@ -108,7 +108,7 @@ export function CollapsibleTaskRow({ task, color, today, authorOf, onOpenSheet, 
     meta.length > 0 && <Group key="meta" gap="xs" wrap="wrap">{meta}</Group>,
     ...task.signalements.map((signalement) => (
       <SignalementBlock
-        key={signalement.task_id}
+        key={`${signalement.sheet_kind}-${signalement.task_id}`}
         signalement={signalement}
         author={authorOf(signalement)}
         today={today}

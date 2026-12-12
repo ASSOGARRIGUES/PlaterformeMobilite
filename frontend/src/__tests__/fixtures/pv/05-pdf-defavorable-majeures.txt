@@ -1,0 +1,65 @@
+# Fixture anonymisée (story 4.2) — PDF à couche texte (pdf.js).
+# Tiré d'un PV réel publié en ligne ; plaques, VIN, centres, adresses, téléphones, agréments, noms,
+# n° d'imprimé et de PV remplacés par des valeurs fictives de même format (outils/anonymiser.py).
+# Ne jamais remplacer par un texte non anonymisé.
+PROCÈS-VERBAL   Securitest
+ÒC.Ì{%Ó   DE CONTRÔLE TECHNIQUE
+Exemplaire conservé par le centre
+N° D'IMPRIMÉ X 000000001
+NATURE DU CONTRÔLE   (3) DATE DU CONTRÔLE   N° DU PROCÈS-VERBAL
+Contrôle technique périodique   24/04/2026   90000001
+(7) RÉSULTAT DU CONTRÔLE   (6) DÉFAILLANCES ET NIVEAUX DE GRAVITÉ
+Défavorable pour défaillances majeures
+Défaillances majeures :
+(8) LIMITE DE VALIDITÉ DU CONTRÔLE RÉALISÉ   1.1.14.a.2. TAMBOURS DE FREINS, DISQUES DE FREINS : Disque ou tambour usé
+AVG, AVD
+23/06/2026   5.2.3.d.2. PNEUMATIQUES : Pneumatique gravement endommagé, entaillé ou
+montage inadapté ARD, ARG
+NATURE DU PROCHAIN CONTRÔLE
+Défaillances mineures :
+Contre-visite
+4.5.2.a.1. RÉGLAGE (FEUX DE BROUILLARD AVANT) : Mauvaise orientation
+horizontale d’un feu de brouillard avant AVG
+IDENTIFICATION DU CENTRE DE CONTRÔLE
+Kilométrages relevés lors des précédents contrôles techniques depuis le 20 mai
+N° D'AGRÉMENT :   S000X001   2018 : 30/08/2022 : 49962 km / 29/08/2024 : 81470 km
+(9)RAISON SOCIALE :   SASU EXEMPLE CONTROLE TECHNIQUE
+(3) COORDONNÉES :   1 RUE DE L'EXEMPLE
+00000 VILLE-EXEMPLE
+Tél : 01.00.00.00.01
+(9) IDENTITÉ DU CONTRÔLEUR
+N° D'AGRÉMENT :   000X0001
+SIGNATURE :
+IDENTIFICATION DU VÉHICULE
+Date de 1ère mise
+(2) Immatriculation et pays   Date d'immatriculation   en circulation
+DB-101-HB (F)   04/02/2025   30/08/2018
+Marque   Désignation commerciale
+OPEL   CROSSLAND X
+(1) N° dans la série du type (VIN)   (5) Catégorie internationale Genre
+VF1EXEMPLE0000001   M1   VP
+Type / CNIT   Energie
+VF1EXEMPLE0000002   ES
+Document(s) présenté(s)
+Copie du certificat d'immatriculation visée par un vendeur professionnel
+(4)KILOMÉTRAGE RELEVÉ   MESURES RÉALISÉES ET VALEURS LIMITES CORRESPONDANTES
+108250   AVANT   ARRIERE
+G   D   G   D
+Ripage (-8 à +8 m/km) :   +0.0 m/km
+INFORMATION SUR LE CONTRÔLE TECHNIQUE DÉFAVORABLE
+Dissymétrie suspension (≤ 30%) :   0 %   3 %
+PROCÈS-VERBAL N° :   DATE :   Forces verticales :   806 daN   517 daN
+N° D'AGRÉMENT DU CENTRE :   Frein de service
+Forces de freinage :   251 daN   214 daN   176 daN   169 daN
+Déséquilibre (<20%) :   15 %   4 %
+Forces de freinage (efficacité) :   251 daN   214 daN   176 daN   169 daN
+Taux d'efficacité global (≥58 %) : 61 %
+DB-101-HB   Frein de stationnement Taux d'efficacité (≥18 %) : 20 %
+Émissions à l'échappement
+CT:23/06/2026   CO ralenti (≤0.3 %) : 0 %   CO ralenti accéléré (≤0.2 %) : 0.02 % Lambda (0.97 à 1.03) :1.024
+Feux de croisement (-2.5 % à -0.5 %) : -1.9 %   -2.0 %
+S000X001   Feux de brouillard avant (-3.5 % à -1.0 %) : -0.9 %   -1.7 %
+N° D’AGRÉMENT : S000X001
+90000001
+N° SÉRIE : VF1EXEMPLE0000001   XXXXXXXXXX
+N° D'IMPRIMÉ :   X 000000002

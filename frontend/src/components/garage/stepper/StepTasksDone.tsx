@@ -20,8 +20,10 @@ import { TaskPicker } from '../TaskPicker'
 import { PhotoLightbox } from '../PhotoLightbox'
 import { TaskCatalogItem } from '../taskCardUtils'
 import { MaintenanceSignalementRow, MaintenanceTaskRow } from '../maintenance/MaintenanceTaskRow'
+import { SheetAccessContext } from '../maintenance/TaskRowParts'
+import useAccessControl from '../../../hooks/useAccessControl'
 import { MaintenanceSheetKindEnum } from '../../../types/schema.d'
-import { MAINTENANCE_SECTION_COLORS, signalementAuthor } from '../maintenance/maintenanceUtils'
+import { MAINTENANCE_SECTION_COLORS, sheetRoute, signalementAuthor } from '../maintenance/maintenanceUtils'
 import { WIDE_TASK_GRID_QUERY } from '../../../hooks/garage/breakpoints'
 import { PendingSuggestions, localTaskFromSuggestion } from '../../../hooks/garage/interventionStepperUtils'
 
@@ -58,6 +60,10 @@ export function StepTasksDone({
   onRemoveTask,
   isMutating,
 }: StepTasksDoneProps) {
+  // Lien vers un CT (signalement de CT, story 4.2) seulement avec view_technicalcontrol ; sinon texte simple
+  const { isAuthorized } = useAccessControl()
+  const canViewCt = !!isAuthorized('garage.view_technicalcontrol')
+  const canOpenKind = (kind: MaintenanceSheetKindEnum) => kind !== MaintenanceSheetKindEnum.technical_control || canViewCt
   const [pickerOpen, setPickerOpen] = useState(false)
   const [suggestionsOpen, setSuggestionsOpen] = useState(true)
   const isWideGrid = useMediaQuery(WIDE_TASK_GRID_QUERY, false)
@@ -134,9 +140,8 @@ export function StepTasksDone({
       showDate: false,
       authorOf: (signalement: MaintenanceSignalement) => signalementAuthor(maintenanceSummary, signalement),
       // Nouvel onglet : les saisies de l'étape courante ne sont enregistrées qu'au changement d'étape
-      onOpenSheet: isStandalone ? undefined : (sheetId: number, kind?: MaintenanceSheetKindEnum) => window.open(
-        kind === MaintenanceSheetKindEnum.inspection ? `/vehicle/${maintenanceSummary.vehicle_id}/inspection/${sheetId}` : `/garage/intervention/${sheetId}`,
-        '_blank', 'noopener,noreferrer',
+      onOpenSheet: isStandalone ? undefined : (sheetId: number, kind: MaintenanceSheetKindEnum = MaintenanceSheetKindEnum.intervention) => window.open(
+        sheetRoute(maintenanceSummary.vehicle_id, kind, sheetId), '_blank', 'noopener,noreferrer',
       ),
       onOpenPhotos: (photos: string[]) => {
         setLightboxIndex(0)
@@ -183,7 +188,7 @@ export function StepTasksDone({
             ))}
             {signalements.map((signalement) => (
               <MaintenanceSignalementRow
-                key={signalement.task_id}
+                key={`${signalement.sheet_kind}-${signalement.task_id}`}
                 signalement={signalement}
                 author={rowProps.authorOf(signalement)}
                 today={rowProps.today}
@@ -200,6 +205,7 @@ export function StepTasksDone({
   }
 
   return (
+    <SheetAccessContext.Provider value={canOpenKind}>
     <Stack gap="md">
       {lightboxPhotos && (
         <PhotoLightbox photos={lightboxPhotos} index={lightboxIndex} onIndexChange={setLightboxIndex} onClose={() => setLightboxPhotos(null)} />
@@ -281,5 +287,6 @@ export function StepTasksDone({
         }}
       />
     </Stack>
+    </SheetAccessContext.Provider>
   )
 }
