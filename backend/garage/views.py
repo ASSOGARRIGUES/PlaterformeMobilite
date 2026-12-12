@@ -17,7 +17,7 @@ from api.views import MUTATION_ACTION
 from api.models import Vehicle, Contract
 from .models import (
     TaskCatalog, MileageEntry, InterventionSheet, InterventionTask, GaragePhoto,
-    InspectionSheet, InspectionTask, InspectionDamage, TechnicalControl, TechnicalControlDefect,
+    InspectionSheet, InspectionTask, InspectionDamage, TechnicalControl, TechnicalControlDefect, TechnicalControlSignalement,
 )
 from .serializers import (
     TaskCatalogSerializer, MileageEntrySerializer, MileageCorrectionSerializer,
@@ -549,7 +549,10 @@ class TechnicalControlViewSet(GarageMultiActionMixin, mixins.CreateModelMixin, m
                               mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
     """Contrôles techniques et contre-visites (story 4.1). Pas de suppression : le scan conservé fait preuve."""
     queryset = TechnicalControl.objects.select_related('created_by', 'original', 'vehicle').prefetch_related(
-        Prefetch('defects', queryset=TechnicalControlDefect.objects.select_related('catalog_task')), 'counter_visits',
+        Prefetch('defects', queryset=TechnicalControlDefect.objects.prefetch_related(
+            Prefetch('signalements', queryset=TechnicalControlSignalement.objects.select_related('catalog_task')),
+        )),
+        'counter_visits',
     )
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend]
@@ -567,7 +570,7 @@ class TechnicalControlViewSet(GarageMultiActionMixin, mixins.CreateModelMixin, m
             allowed = user.has_perm('garage.add_technicalcontrol')
         elif self.action in ('update', 'partial_update'):
             allowed = user.has_perm('garage.add_technicalcontrol') or user.has_perm('garage.change_technicalcontrol')
-        elif self.action == 'dismiss_defect':
+        elif self.action == 'dismiss_signalement':
             # Même droit que pour les signalements des fiches : on peut écarter depuis l'onglet Entretien sans voir les CT
             allowed = user.has_perm('garage.dismiss_signalement')
         else:
@@ -576,15 +579,15 @@ class TechnicalControlViewSet(GarageMultiActionMixin, mixins.CreateModelMixin, m
             raise PermissionDenied()
 
     @extend_schema(request=None, responses={204: None})
-    @action(detail=True, methods=['post'], url_path=r'defects/(?P<defect_pk>\d+)/dismiss')
+    @action(detail=True, methods=['post'], url_path=r'signalements/(?P<signalement_pk>\d+)/dismiss')
     @transaction.atomic
-    def dismiss_defect(self, request, pk=None, defect_pk=None):
-        """Écarte le signalement issu d'une défaillance de CT (story 4.2). Pas d'AuditLog : dismissed_at/by font trace."""
+    def dismiss_signalement(self, request, pk=None, signalement_pk=None):
+        """Écarte un signalement issu d'une défaillance de CT (story 4.2). Pas d'AuditLog : dismissed_at/by font trace."""
         control = self.get_object()
-        defect = get_object_or_404(TechnicalControlDefect.objects.select_for_update(), pk=defect_pk, technical_control=control)
-        if not defect.signalement:
-            raise serializers.ValidationError("Cette défaillance n'est pas un signalement.")
-        mark_signalement_dismissed(request, control.vehicle, defect, 'technical_control')
+        signalement = get_object_or_404(
+            TechnicalControlSignalement.objects.select_for_update(), pk=signalement_pk, defect__technical_control=control,
+        )
+        mark_signalement_dismissed(request, control.vehicle, signalement, 'technical_control')
         return Response(status=204)
 
     def _read_response(self, serializer, status_code):

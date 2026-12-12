@@ -210,11 +210,15 @@ function DefectsSection({ control }: { control: TechnicalControl }) {
                 </Badge>
                 <Box style={{ flex: 1 }}>
                   <Text fz={14}>{defect.label}</Text>
-                  {defect.signalement && (
-                    // Story 4.2 : défaillance transformée en signalement « à prévoir » (onglet Entretien)
-                    <Badge mt={4} size="sm" variant="outline" color={defect.dismissed_at ? 'gray' : 'orange'} tt="none">
-                      {defect.dismissed_at ? 'Signalement écarté' : 'Signalement'}{defect.catalog_task_name ? ` · ${defect.catalog_task_name}` : ''}
-                    </Badge>
+                  {(defect.signalements ?? []).length > 0 && (
+                    // Story 4.2 : signalements « à prévoir » issus de la défaillance (onglet Entretien), un par tâche
+                    <Group gap={4} mt={4}>
+                      {(defect.signalements ?? []).map((sig) => (
+                        <Badge key={sig.id} size="sm" variant="outline" color={sig.dismissed_at ? 'gray' : 'orange'} tt="none">
+                          {sig.dismissed_at ? 'Signalement écarté' : 'Signalement'} · {sig.catalog_task_name || sig.name}
+                        </Badge>
+                      ))}
+                    </Group>
                   )}
                 </Box>
                 {defect.code && <Code>{defect.code}</Code>}

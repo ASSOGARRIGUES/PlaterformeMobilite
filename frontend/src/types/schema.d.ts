@@ -1004,7 +1004,7 @@ export interface paths {
         patch: operations["api_garage_technical_control_partial_update"];
         trace?: never;
     };
-    "/api/garage/technical-control/{id}/defects/{defect_pk}/dismiss/": {
+    "/api/garage/technical-control/{id}/signalements/{signalement_pk}/dismiss/": {
         parameters: {
             query?: never;
             header?: never;
@@ -1013,8 +1013,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Écarte le signalement issu d'une défaillance de CT (story 4.2). Pas d'AuditLog : dismissed_at/by font trace. */
-        post: operations["api_garage_technical_control_defects_dismiss_create"];
+        /** @description Écarte un signalement issu d'une défaillance de CT (story 4.2). Pas d'AuditLog : dismissed_at/by font trace. */
+        post: operations["api_garage_technical_control_signalements_dismiss_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2620,11 +2620,7 @@ export interface components {
             severity: components["schemas"]["DefectSeverityEnum"];
             label: string;
             code?: string;
-            signalement?: boolean;
-            catalog_task?: number | null;
-            readonly catalog_task_name: string;
-            /** Format: date-time */
-            readonly dismissed_at: string | null;
+            signalements?: components["schemas"]["TechnicalControlSignalement"][];
         };
         TechnicalControlDefectCounts: {
             critical: number;
@@ -2677,6 +2673,14 @@ export interface components {
          * @enum {string}
          */
         TechnicalControlScanKindEnum: TechnicalControlScanKindEnum;
+        TechnicalControlSignalement: {
+            id?: number;
+            catalog_task?: number | null;
+            readonly catalog_task_name: string;
+            name?: string;
+            /** Format: date-time */
+            readonly dismissed_at: string | null;
+        };
         TokenObtainPair: {
             email: string;
             password: string;
@@ -5183,14 +5187,14 @@ export interface operations {
             };
         };
     };
-    api_garage_technical_control_defects_dismiss_create: {
+    api_garage_technical_control_signalements_dismiss_create: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                defect_pk: string;
                 /** @description A unique integer value identifying this Contrôle technique. */
                 id: number;
+                signalement_pk: string;
             };
             cookie?: never;
         };
