@@ -221,7 +221,12 @@ function ControlRow({ control, onOpen, onEdit }: { control: TechnicalControl; on
 }
 
 function DesktopTable({ controls, onOpen, onEdit }: { controls: TechnicalControl[]; onOpen: (c: TechnicalControl) => void; onEdit: (c: TechnicalControl) => void }) {
-  const anyEdit = controls.some((control) => control.can_edit)
+  const theme = useMantineTheme()
+  // Pas de défilement horizontal (revue epic 4) : « Modifier » disparaît d'abord (il est aussi sur la page du CT), puis
+  // « Voir le CT » ; la ligne reste cliquable.
+  const showEdit = useMediaQuery(`(min-width: ${theme.breakpoints.xl})`)
+  const showOpen = useMediaQuery(`(min-width: ${theme.breakpoints.lg})`)
+  const anyEdit = showEdit && controls.some((control) => control.can_edit)
   const columns: DataTableColumn<TechnicalControl>[] = [
     {
       accessor: 'date', title: 'Date', width: 140, render: (c) => c.original ? (
@@ -245,10 +250,10 @@ function DesktopTable({ controls, onOpen, onEdit }: { controls: TechnicalControl
     { accessor: 'mileage', title: 'Kilométrage', width: 120, render: (c) => <Text ff="monospace" fz={13}>{humanizeNumber(c.mileage)} km</Text> },
     { accessor: 'defects', title: 'Défaillances', render: (c) => <DefectCounts counts={c.defect_counts} /> },
     {
-      accessor: 'actions', title: '', width: anyEdit ? 250 : 140, render: (c) => (
+      accessor: 'actions', title: '', hidden: !showOpen, width: anyEdit ? 250 : 140, render: (c) => (
         <Group gap={6} justify="flex-end" wrap="nowrap" onClick={(event) => event.stopPropagation()}>
           <Button variant="default" size="xs" leftSection={<IconEye size={16} />} onClick={() => onOpen(c)}>Voir le CT</Button>
-          {c.can_edit && <Button variant="default" size="xs" leftSection={<IconPencil size={16} />} onClick={() => onEdit(c)}>Modifier</Button>}
+          {showEdit && c.can_edit && <Button variant="default" size="xs" leftSection={<IconPencil size={16} />} onClick={() => onEdit(c)}>Modifier</Button>}
         </Group>
       ),
     },

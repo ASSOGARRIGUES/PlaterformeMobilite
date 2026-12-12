@@ -2772,6 +2772,9 @@ export interface components {
             immobilized_reason: (components["schemas"]["CtImmobilizedReasonEnum"] | components["schemas"]["NullEnum"]) | null;
             /** Format: date */
             counter_visit_deadline: string | null;
+            /** Format: date */
+            original_date: string | null;
+            expiry_date_read: boolean;
         };
         /**
          * @description * `voiture` - Voiture

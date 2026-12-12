@@ -7656,13 +7656,21 @@ components:
           type: string
           format: date
           nullable: true
+        original_date:
+          type: string
+          format: date
+          nullable: true
+        expiry_date_read:
+          type: boolean
       required:
       - counter_visit_deadline
       - date
       - expiry_date
+      - expiry_date_read
       - id
       - immobilized_reason
       - kind
+      - original_date
       - result
       - status
     VehicleTypeEnum:

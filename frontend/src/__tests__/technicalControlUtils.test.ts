@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ctStatusExplanation,
   ctStatusDisplay,
   defaultCtExpiry,
   defectCountsLabel,
@@ -134,5 +135,20 @@ describe('groupCounterVisits (historique : contre-visite sous son CT d\'origine)
   it('origine non chargée : la contre-visite reste à sa place', () => {
     const controls = [item(9, '2026-07-01', 1), item(8, '2026-06-01')]
     expect(groupCounterVisits(controls).map((c) => c.id)).toEqual([9, 8])
+  })
+})
+
+describe('ctStatusExplanation', () => {
+  const summary = {
+    id: 15, date: '2026-04-30', kind: 'counter_visit', result: 'favorable', expiry_date: '2028-04-23', status: 'valid',
+    immobilized_reason: null, counter_visit_deadline: '2026-06-23', original_date: '2026-04-24', expiry_date_read: false,
+  } as unknown as Parameters<typeof ctStatusExplanation>[0]
+  it("explique une contre-visite favorable par son CT d'origine", () => {
+    expect(ctStatusExplanation(summary)).toBe(
+      "Dernier contrôle : contre-visite favorable du 30/04/2026 (CT d'origine du 24/04/2026). Valable jusqu'au 23/04/2028 (calculée).",
+    )
+  })
+  it('rien sans CT', () => {
+    expect(ctStatusExplanation(null)).toBeNull()
   })
 })

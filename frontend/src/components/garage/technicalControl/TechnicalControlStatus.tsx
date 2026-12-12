@@ -1,6 +1,6 @@
-import { Badge, Group, Text } from '@mantine/core'
+import { Badge, Group, Text, Tooltip } from '@mantine/core'
 import { VehicleTechnicalControl } from '../../../types/garage'
-import { ctStatusDisplay } from './technicalControlUtils'
+import { ctStatusDisplay, ctStatusExplanation } from './technicalControlUtils'
 import { CT_ICONS } from './technicalControlIcons'
 
 type SummaryProps = { summary: VehicleTechnicalControl | null | undefined }
@@ -10,15 +10,19 @@ export function TechnicalControlInfoLine({ summary }: SummaryProps) {
   const display = ctStatusDisplay(summary)
   const Icon = CT_ICONS[display.icon]
   const color = display.alert ? `${display.color}.8` : undefined
+  const explanation = ctStatusExplanation(summary)
   return (
     <Group gap={6} wrap="nowrap" align="center">
       <Text fw="bold" style={{ whiteSpace: 'nowrap' }}>Contrôle technique :</Text>
-      <Group gap={4} wrap="nowrap" c={color}>
-        {display.alert && <Icon size={16} aria-hidden style={{ flexShrink: 0 }} />}
-        <Text c={display.alert ? color : summary && summary.status !== 'not_required' ? undefined : 'dimmed'} fw={display.alert ? 700 : undefined}>
-          {display.info}
-        </Text>
-      </Group>
+      <Tooltip label={explanation} disabled={!explanation} multiline w={320} withArrow events={{ hover: true, focus: true, touch: true }}>
+        <Group gap={4} wrap="nowrap" c={color} tabIndex={explanation ? 0 : undefined} style={{ cursor: 'help' }}>
+          {display.alert && <Icon size={16} aria-hidden style={{ flexShrink: 0 }} />}
+          <Text c={display.alert ? color : summary && summary.status !== 'not_required' ? undefined : 'dimmed'} fw={display.alert ? 700 : undefined}
+            td={explanation ? 'underline dotted' : undefined}>
+            {display.info}
+          </Text>
+        </Group>
+      </Tooltip>
     </Group>
   )
 }

@@ -643,11 +643,14 @@ def technical_control_summary(controls, rule, today, config):
         return {
             'id': None, 'date': None, 'kind': None, 'result': None, 'expiry_date': None,
             'status': status, 'immobilized_reason': None, 'counter_visit_deadline': None,
+            'original_date': None, 'expiry_date_read': False,
         }
     return {
         'id': reference.id, 'date': reference.date, 'kind': reference.kind, 'result': reference.result,
         'expiry_date': effective_ct_expiry(reference, rule), 'status': status, 'immobilized_reason': reason,
         'counter_visit_deadline': _counter_visit_deadline(reference),
+        'original_date': reference.original.date if reference.original_id else None,
+        'expiry_date_read': reference.result == 'favorable' and reference.expiry_date_source == 'read',
     }
 
 

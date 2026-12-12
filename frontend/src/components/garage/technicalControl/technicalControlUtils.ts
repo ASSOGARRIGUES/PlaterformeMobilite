@@ -139,6 +139,25 @@ export type CtStatusDisplay = {
 const shortDate = (iso: string | null | undefined) => (iso ? dayjs(iso).format('DD/MM') : '—')
 
 /**
+ * Explication courte du statut (info-bulle, revue epic 4) : le CT de référence, puis la date qui en découle.
+ * Ex. « Dernier contrôle : contre-visite favorable du 30/04/2026 (CT d'origine du 24/04/2026). Valable jusqu'au 23/04/2028. »
+ */
+export function ctStatusExplanation(summary: VehicleTechnicalControl | null | undefined): string | null {
+  if (!summary?.date || !summary.result) return null
+  const what = summary.kind === 'counter_visit' ? 'contre-visite' : 'CT'
+  const verdict = summary.result === 'favorable' ? 'favorable'
+    : summary.result === 'major_defects' ? 'défavorable (défaillances majeures)' : 'défavorable (défaillances critiques)'
+  const origin = summary.original_date ? ` (CT d'origine du ${fullDate(summary.original_date)})` : ''
+  const first = `Dernier contrôle : ${what} ${verdict} du ${fullDate(summary.date)}${origin}.`
+  if (summary.result !== 'favorable') {
+    return `${first} Contre-visite à faire avant le ${fullDate(summary.counter_visit_deadline)} (2 mois après le contrôle).`
+  }
+  if (!summary.expiry_date) return first
+  const source = summary.expiry_date_read ? 'date lue sur le PV' : 'calculée'
+  return `${first} Valable jusqu'au ${fullDate(summary.expiry_date)} (${source}).`
+}
+
+/**
  * Statut du CT (calculé par le backend) → couleur, icône et libellés. Aucune comparaison de date ici :
  * le statut, la raison et les dates viennent de `vehicle.technical_control`.
  */

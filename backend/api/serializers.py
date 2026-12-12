@@ -54,6 +54,9 @@ class VehicleTechnicalControlSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=STATUS_CHOICES)
     immobilized_reason = serializers.ChoiceField(choices=REASON_CHOICES, allow_null=True)
     counter_visit_deadline = serializers.DateField(allow_null=True)
+    # Explication du calcul (info-bulle, revue epic 4) : date du CT d'origine d'une contre-visite, validité lue ou calculée
+    original_date = serializers.DateField(allow_null=True)
+    expiry_date_read = serializers.BooleanField()
 
 
 class VehicleSerializer(DynamicDepthSerializer):

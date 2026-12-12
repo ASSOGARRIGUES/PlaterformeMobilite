@@ -171,7 +171,7 @@ class TechnicalControlSummaryTestCase(SimpleTestCase):
         self.assertEqual(summary, {
             'id': 7, 'date': D(2026, 5, 14), 'kind': 'periodic', 'result': 'major_defects',
             'expiry_date': D(2026, 7, 13), 'status': 'counter_visit_pending', 'immobilized_reason': None,
-            'counter_visit_deadline': D(2026, 7, 13),
+            'counter_visit_deadline': D(2026, 7, 13), 'original_date': None, 'expiry_date_read': False,
         })
 
     def test_counter_visit_deadline_of_critical_defects(self):
