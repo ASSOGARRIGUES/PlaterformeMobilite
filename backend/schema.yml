@@ -5118,6 +5118,11 @@ components:
           format: int64
           description: Nombre de jours avant la date limite de validité du contrôle
             technique à partir duquel le CT est signalé « expire bientôt »
+        ct_major_defects_block:
+          type: boolean
+          description: 'Un CT défavorable pour défaillances majeures (S) bloque le
+            véhicule pendant le délai de contre-visite (outrepassable par un responsable).
+            Décoché : simple alerte.'
         ct_rules:
           type: array
           items:

@@ -1666,6 +1666,8 @@ export interface components {
              * @description Nombre de jours avant la date limite de validité du contrôle technique à partir duquel le CT est signalé « expire bientôt »
              */
             ct_alert_days?: number;
+            /** @description Un CT défavorable pour défaillances majeures (S) bloque le véhicule pendant le délai de contre-visite (outrepassable par un responsable). Décoché : simple alerte. */
+            ct_major_defects_block?: boolean;
             readonly ct_rules: components["schemas"]["TechnicalControlRule"][];
         };
         MaintenanceCounts: {

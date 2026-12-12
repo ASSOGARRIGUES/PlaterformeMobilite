@@ -2187,7 +2187,11 @@ class WearMeasurementStatusTestCase(SimpleTestCase):
         row = self._row([], [
             _measurement(5, 9, date=datetime.date(2026, 4, 1)), _measurement(3, 1, date=datetime.date(2026, 2, 1)),
         ])
-        self.assertEqual(row['status'], 'up_to_date')
+        # FR-8.6 (story 4.3) : la mesure critique du 01/02 reste en vigueur malgré la mesure à 9/10 qui a suivi,
+        # tant qu'aucune pose ne l'a levée ; la dernière mesure reste celle affichée
+        self.assertEqual(row['status'], 'overdue')
+        self.assertTrue(row['measure_critical'])
+        self.assertEqual(row['critical_measurement']['sheet_id'], 3)
         self.assertEqual(row['last_measurement']['level'], 9)
         row = self._row([], [
             _measurement(3, 1, date=datetime.date(2026, 4, 1)), _measurement(5, 9, date=datetime.date(2026, 4, 1)),
@@ -2969,6 +2973,7 @@ class InspectionSheetAPITestCase(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data, {
             'wear_alert_threshold': 5, 'wear_critical_threshold': 2, 'inspection_edit_days': 3, 'ct_alert_days': 14,
+            'ct_major_defects_block': True,
             'ct_rules': [
                 {'vehicle_type': 'scouter', 'required': True, 'periodicity_months': 36},
                 {'vehicle_type': 'voiture', 'required': True, 'periodicity_months': 24},

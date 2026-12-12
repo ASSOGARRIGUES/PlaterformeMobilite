@@ -350,7 +350,9 @@ class ContractSerializer(serializers.ModelSerializer):
         return contract
 
     def validate_vehicle(self, value):
-        if value.status != 'available':
+        # Story 4.3 : un véhicule en maintenance passe ici ; la vue le bloque (condition « status_maintenance »,
+        # outrepassable par un responsable). Un véhicule loué reste refusé.
+        if value.status not in ('available', 'maintenance'):
             raise serializers.ValidationError("Le véhicule n'est pas disponible")
         return value
 

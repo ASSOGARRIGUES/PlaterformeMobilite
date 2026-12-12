@@ -668,7 +668,8 @@ class MaintenanceConfigSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = MaintenanceConfig
-        fields = ['wear_alert_threshold', 'wear_critical_threshold', 'inspection_edit_days', 'ct_alert_days', 'ct_rules']
+        fields = ['wear_alert_threshold', 'wear_critical_threshold', 'inspection_edit_days', 'ct_alert_days',
+                  'ct_major_defects_block', 'ct_rules']
 
 
 # ── Synthèse d'entretien (story 2.10) — sérialiseurs de réponse uniquement ────
@@ -1215,3 +1216,13 @@ class MutationTechnicalControlSerializer(serializers.ModelSerializer):
             raise
         self.warnings = []
         return control
+
+
+# ── Outrepassement d'un blocage (story 4.3) ──────────────────────────────────
+
+class BlockingConditionSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    code = serializers.CharField()
+    label = serializers.CharField()
+    action = serializers.CharField()
+    overridable = serializers.BooleanField()

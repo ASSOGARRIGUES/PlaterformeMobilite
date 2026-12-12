@@ -17,7 +17,8 @@ from api.views import MUTATION_ACTION
 from api.models import Vehicle, Contract
 from .models import (
     TaskCatalog, MileageEntry, InterventionSheet, InterventionTask, GaragePhoto,
-    InspectionSheet, InspectionTask, InspectionDamage, TechnicalControl, TechnicalControlDefect, TechnicalControlSignalement,
+    InspectionSheet, InspectionTask, InspectionDamage, TechnicalControl, TechnicalControlDefect,
+    TechnicalControlSignalement,
 )
 from .serializers import (
     TaskCatalogSerializer, MileageEntrySerializer, MileageCorrectionSerializer,
