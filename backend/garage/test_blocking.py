@@ -377,6 +377,33 @@ class GuardsTestCase(BlockingBase):
         contract.refresh_from_db()
         self.assertEqual(contract.status, 'pending')  # rien n'a été clôturé
 
+    def test_extension_and_renewal_overridden_with_reason(self):
+        self.measure(self.today - 2 * DAY, 1)  # usure critique : outrepassable
+        contract = Contract.objects.create(
+            vehicle=self.vehicle, beneficiary=self.beneficiary, start_date=self.today, end_date=self.today + 20 * DAY,
+            price=500, deposit=100, start_kilometer=10000, referent=self.referent, action=self.action_a,
+            status='pending',
+        )
+        self.vehicle.status = 'rented'
+        self.vehicle.save()
+        self.client.force_authenticate(user=self.manager)
+        url = f'/api/contract/{contract.id}/'
+        self.assertEqual(self.client.patch(url, {'end_date': str(self.today + 30 * DAY)}, format='json').status_code, 400)
+        response = self.client.patch(url, {'end_date': str(self.today + 30 * DAY), 'override_reason': self.REASON}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        extension = MaintenanceOverride.objects.get()
+        self.assertEqual((extension.contract_id, extension.vehicle_status), (contract.id, 'rented'))
+
+        payload = self.contract_payload()
+        payload.update(start_date=str(self.today + 30 * DAY), end_date=str(self.today + 60 * DAY),
+                       closing={'end_kilometer': 10500, 'price': 500, 'deposit': 100, 'discount': 0})
+        self.assertEqual(self.client.post(f'{url}renew/', payload, format='json').status_code, 400)
+        payload['override_reason'] = self.REASON
+        response = self.client.post(f'{url}renew/', payload, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        renewal = MaintenanceOverride.objects.exclude(pk=extension.pk).get()
+        self.assertEqual(renewal.contract_id, response.data['id'])
+
     # ── remise en disponible et outrepassement ──
 
     def test_set_available_blocked_then_overridden_then_blocked_again(self):

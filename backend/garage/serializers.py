@@ -9,7 +9,7 @@ from api.serializers import VehicleSerializer, UserSerializer
 from .models import (
     TaskCatalog, MileageEntry, InterventionSheet, InterventionTask, InterventionTaskPart, GaragePhoto, AuditLog,
     InspectionSheet, InspectionTask, InspectionDamage, InspectionWearMeasurement, MaintenanceConfig,
-    TechnicalControl, TechnicalControlDefect, TechnicalControlRule, MaintenanceOverride, TechnicalControlSignalement,
+    TechnicalControl, TechnicalControlDefect, TechnicalControlRule, TechnicalControlSignalement,
 )
 from .fields import Base64ScanField
 from .sheet_rules import (

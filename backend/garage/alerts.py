@@ -864,7 +864,7 @@ def _today():
 
 
 def get_blocking_conditions(vehicle, today=None) -> list:
-    """Conditions bloquantes actives (toutes, outrepassées ou non : voir uncovered())."""
+    """Conditions bloquantes actives (un outrepassement ne vaut que pour l'action qui l'envoie : resolve_blocking)."""
     return compute_blocking_conditions(load_alert_data([vehicle]), vehicle, today or _today(), get_config())
 
 
@@ -936,11 +936,6 @@ def get_fleet_alerts(vehicles, today=None) -> list:
         level = compute_alert_level(data, vehicle, today, config, conditions, rows)
         result.append({'vehicle_id': vehicle.id, **level, 'blocking_conditions': conditions})
     return result
-
-
-def uncovered(conditions, covered_keys) -> list:
-    """Conditions qui bloquent encore : non outrepassables, ou dont la clé n'est pas couverte."""
-    return [c for c in conditions if not c['overridable'] or c['key'] not in covered_keys]
 
 
 def apply_automatic_maintenance(vehicle) -> bool:
