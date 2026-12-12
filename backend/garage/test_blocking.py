@@ -2,6 +2,8 @@
 import datetime
 import time
 
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -16,6 +18,8 @@ from .models import (
     TaskCatalog, TechnicalControl, TechnicalControlRule,
 )
 from .test_technical_control import TechnicalControlAPIBase
+
+User = get_user_model()
 
 D = datetime.date
 DAY = datetime.timedelta(days=1)
@@ -244,6 +248,15 @@ class GuardsTestCase(BlockingBase):
             first_name='Jean', last_name='Dupont', phone='0600000000', address='1 rue Test', email='j@test.com',
             city='Paris', postal_code='75001', action=self.action_a,
         )
+        # Outrepasse en faisant l'action elle-même : il faut aussi le droit de l'action (contrat, véhicule)
+        self.manager = User.objects.create_user(
+            username='rr@test.com', email='rr@test.com', password='pass', phone='0600000106', first_name='rr', last_name='Test',
+        )
+        self.manager.actions.set([self.action_a])
+        self.manager.current_action = self.action_a
+        self.manager.save()
+        for group in ('Référents', 'Responsable référents'):
+            self.manager.groups.add(Group.objects.get(name=group))
 
     def contract_payload(self, end_in_days=30, vehicle=None):
         return {
@@ -252,19 +265,22 @@ class GuardsTestCase(BlockingBase):
             'price': 500, 'deposit': 100, 'depositPaymentMode': 'cash', 'status': 'pending',
         }
 
-    def create_contract(self, **kwargs):
-        self.client.force_authenticate(user=self.referent)
-        return self.client.post('/api/contract/', self.contract_payload(**kwargs), format='json')
+    REASON = 'Pièce commandée, trajet court validé'
 
-    def override(self, context='set_available', user=None, **extra):
-        self.client.force_authenticate(user=user or self.responsable)
-        return self.client.post(f'/api/garage/vehicle/{self.vehicle.id}/override/',
-                                {'reason': 'Pièce commandée, trajet court validé', 'context': context, **extra},
-                                format='json')
+    def create_contract(self, reason=None, user=None, **kwargs):
+        """reason : outrepassement envoyé avec l'action (par défaut par un responsable)."""
+        self.client.force_authenticate(user=user or (self.manager if reason else self.referent))
+        payload = self.contract_payload(**kwargs)
+        if reason is not None:
+            payload['override_reason'] = reason
+        return self.client.post('/api/contract/', payload, format='json')
 
-    def set_available(self):
-        self.client.force_authenticate(user=self.referent)
-        return self.client.patch(f'/api/vehicle/{self.vehicle.id}/', {'status': 'available'}, format='json')
+    def set_available(self, reason=None, user=None):
+        self.client.force_authenticate(user=user or (self.manager if reason else self.referent))
+        data = {'status': 'available'}
+        if reason is not None:
+            data['override_reason'] = reason
+        return self.client.patch(f'/api/vehicle/{self.vehicle.id}/', data, format='json')
 
     # ── création de contrat ──
 
@@ -316,13 +332,17 @@ class GuardsTestCase(BlockingBase):
         [condition] = response.data['blocking_conditions']
         self.assertEqual((condition['key'], condition['overridable']), (f'ct_before_contract_end:{control.id}', False))
         self.assertIn('avant la fin du contrat prévue le', condition['label'])
-        self.assertEqual(self.override('contract_create', end_date=str(self.today + 30 * DAY)).status_code, 403)
+        response = self.create_contract(self.REASON, end_in_days=30)
+        self.assertEqual(response.status_code, 400)
         self.assertFalse(MaintenanceOverride.objects.exists())
         # Contrat plus court : seulement « expire bientôt », outrepassable
         response = self.create_contract(end_in_days=5)
         self.assertEqual(response.data['blocking_conditions'][0]['code'], 'ct_expiring_soon')
-        self.assertEqual(self.override('contract_create', end_date=str(self.today + 5 * DAY)).status_code, 201)
-        self.assertEqual(self.create_contract(end_in_days=5).status_code, 201)
+        response = self.create_contract(self.REASON, end_in_days=5)
+        self.assertEqual(response.status_code, 201, response.data)
+        override = MaintenanceOverride.objects.get()
+        self.assertEqual((override.context, override.contract_id, override.vehicle_status),
+                         ('contract_create', response.data['id'], 'available'))
 
     def test_contract_created_without_condition(self):
         response = self.create_contract()
@@ -364,67 +384,50 @@ class GuardsTestCase(BlockingBase):
         self.vehicle.save()
         self.measure(self.today - 5 * DAY, 1)
         self.assertEqual(self.set_available().status_code, 400)
-        response = self.override()
-        self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(response.data['condition_keys'], [get_blocking_conditions(self.vehicle)[0]['key']])
-        self.assertEqual(self.set_available().status_code, 200)
-        # Nouvelle mesure critique sur une autre tâche : les deux bloquent (l'outrepassement a été consommé)
-        other = TaskCatalog.objects.create(name='Disques', vehicle_types=['voiture'], is_wear_task=True)
+        response = self.set_available(self.REASON)
+        self.assertEqual(response.status_code, 200, response.data)
+        override = MaintenanceOverride.objects.get()
+        self.assertEqual(override.condition_keys, [get_blocking_conditions(self.vehicle)[0]['key']])
+        self.assertEqual((override.context, override.reason, override.vehicle_status, override.created_by),
+                         ('set_available', self.REASON, 'maintenance', self.manager))
+        # L'outrepassement ne servait qu'à cette action : même condition, nouveau blocage
         self.vehicle.status = 'maintenance'
         self.vehicle.save()
-        self.measure(self.today - 1 * DAY, 2, task=other)
-        response = self.set_available()
-        self.assertEqual([c['code'] for c in response.data['blocking_conditions']], ['wear_critical', 'wear_critical'])
+        self.assertEqual(self.set_available().status_code, 400)
 
-    def test_override_refused_for_legal_immobilization_without_permission_or_out_of_scope(self):
+    def test_override_refused_for_legal_immobilization_or_without_permission(self):
+        self.vehicle.status = 'maintenance'
+        self.vehicle.save()
         self.ct(add_months(self.today, -30))
-        response = self.override()
-        self.assertEqual(response.status_code, 403)
+        response = self.set_available(self.REASON)
+        self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data['blocking_conditions'][0]['code'], 'ct_immobilized')
         self.assertFalse(MaintenanceOverride.objects.exists())
         TechnicalControl.objects.all().delete()
         self.measure(self.today - 2 * DAY, 1)
-        self.assertEqual(self.override(user=self.garagiste).status_code, 403)
-        self.client.force_authenticate(user=self.responsable)
-        response = self.client.post(f'/api/garage/vehicle/{self.vehicle_c.id}/override/',
-                                    {'reason': 'x', 'context': 'set_available'}, format='json')
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(self.override(reason='   ').status_code, 400)
-        self.assertEqual(self.override('contract_create').status_code, 400)  # end_date obligatoire
+        self.assertEqual(self.set_available(self.REASON, user=self.referent).status_code, 403)
+        self.assertEqual(self.set_available('   ').status_code, 400)  # raison vide : pas d'outrepassement
+        self.assertFalse(MaintenanceOverride.objects.exists())
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.status, 'maintenance')
 
-    def test_unused_override_expires_after_one_hour(self):
+    def test_override_reason_without_condition_records_nothing(self):
         self.vehicle.status = 'maintenance'
         self.vehicle.save()
-        self.measure(self.today - 5 * DAY, 1)
-        self.assertEqual(self.override().status_code, 201)
-        MaintenanceOverride.objects.update(created_at=timezone.now() - datetime.timedelta(minutes=61))
-        self.assertEqual(self.set_available().status_code, 400)
+        self.assertEqual(self.set_available(self.REASON, user=self.referent).status_code, 200)
+        self.assertFalse(MaintenanceOverride.objects.exists())
 
-    def test_override_is_single_use(self):
-        self.vehicle.status = 'maintenance'
-        self.vehicle.save()
+    def test_contract_override_covers_all_overridable_conditions(self):
         self.measure(self.today - 5 * DAY, 1)
-        self.assertEqual(self.override().status_code, 201)
-        self.assertEqual(self.set_available().status_code, 200)
-        override = MaintenanceOverride.objects.get()
-        self.assertIsNotNone(override.consumed_at)
-        self.assertEqual(override.vehicle_status, 'maintenance')
-        # Même condition, même clé : l'outrepassement déjà utilisé ne couvre plus rien
-        self.vehicle.status = 'maintenance'
-        self.vehicle.save()
-        self.assertEqual(self.set_available().status_code, 400)
-
-    def test_refused_action_does_not_consume_override(self):
-        self.measure(self.today - 5 * DAY, 1)
-        self.assertEqual(self.override('contract_create', end_date=str(self.today + 30 * DAY)).status_code, 201)
         self.entry(5000, self.today - 100 * DAY)
         payload = self.contract_payload()
-        payload['start_kilometer'] = 14000  # ajoute la condition des 8 000 km, non couverte
-        self.client.force_authenticate(user=self.referent)
-        self.assertEqual(self.client.post('/api/contract/', payload, format='json').status_code, 400)
-        self.assertIsNone(MaintenanceOverride.objects.get().consumed_at)
-        self.assertEqual(self.create_contract().status_code, 201)
-        self.assertIsNotNone(MaintenanceOverride.objects.get().consumed_at)
+        payload.update(start_kilometer=14000, override_reason=self.REASON)
+        payload['vehicle'] = self.vehicle.pk
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.post('/api/contract/', payload, format='json')
+        self.assertEqual(response.status_code, 201, response.data)  # usure et 8 000 km : tous deux outrepassables
+        self.assertEqual(sorted(c.split(':')[0] for c in MaintenanceOverride.objects.get().condition_keys),
+                         ['km_since_intervention', 'wear_critical'])
 
     def test_set_available_checked_with_sent_kilometer(self):
         self.vehicle.status = 'maintenance'
@@ -434,9 +437,6 @@ class GuardsTestCase(BlockingBase):
         response = self.client.patch(f'/api/vehicle/{self.vehicle.id}/', {'status': 'available', 'kilometer': 14000}, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.data['blocking_conditions'][0]['code'], 'km_since_last_intervention')
-
-    def test_override_without_condition_is_400(self):
-        self.assertEqual(self.override().status_code, 400)
 
     # ── fin et suppression de contrat ──
 
@@ -479,8 +479,7 @@ class GuardsTestCase(BlockingBase):
         self.vehicle.status = 'maintenance'
         self.vehicle.save()
         self.measure(self.today - 2 * DAY, 1)
-        self.assertEqual(self.override('contract_create', end_date=str(self.today + 30 * DAY)).status_code, 201)
-        response = self.create_contract()
+        response = self.create_contract(self.REASON)
         self.assertEqual(response.status_code, 201, response.data)
         override = MaintenanceOverride.objects.get()
         self.assertEqual((override.contract_id, override.vehicle_status), (response.data['id'], 'maintenance'))

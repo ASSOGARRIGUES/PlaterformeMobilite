@@ -213,8 +213,8 @@ class MaintenanceOverrideAdmin(admin.ModelAdmin):
     list_display = ('vehicle', 'context', 'created_by', 'created_at')
     list_filter = ('context',)
     search_fields = ('vehicle__imat', 'reason')
-    readonly_fields = ('vehicle', 'created_by', 'created_at', 'reason', 'context', 'condition_keys', 'consumed_at',
-                       'contract', 'vehicle_status')
+    readonly_fields = ('vehicle', 'created_by', 'created_at', 'reason', 'context', 'condition_keys', 'contract',
+                       'vehicle_status')
 
     def has_add_permission(self, request):
         return False

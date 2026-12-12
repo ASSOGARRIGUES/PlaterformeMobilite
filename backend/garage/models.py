@@ -543,8 +543,7 @@ class MaintenanceOverride(models.Model):
     reason = models.TextField()
     context = models.CharField(max_length=20, choices=CONTEXT_CHOICES)
     condition_keys = models.JSONField(default=list, help_text="Clés des conditions couvertes")
-    # Usage unique (décision de Simon du 2026-12-12) : consommé par l'action qu'il débloque
-    consumed_at = models.DateTimeField(null=True, blank=True)
+    # Enregistré avec l'action qu'il débloque, dans la même transaction (décision de Simon du 2026-12-12)
     contract = models.ForeignKey(
         'api.Contract', null=True, blank=True, on_delete=models.SET_NULL, related_name='maintenance_overrides',
         help_text="Contrat créé, prolongé ou renouvelé grâce à l'outrepassement",

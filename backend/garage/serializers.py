@@ -1226,25 +1226,3 @@ class BlockingConditionSerializer(serializers.Serializer):
     label = serializers.CharField()
     action = serializers.CharField()
     overridable = serializers.BooleanField()
-
-
-class MaintenanceOverrideRequestSerializer(serializers.Serializer):
-    reason = serializers.CharField(trim_whitespace=True)
-    context = serializers.ChoiceField(choices=MaintenanceOverride.CONTEXT_CHOICES)
-    end_date = serializers.DateField(required=False, allow_null=True,
-                                     help_text="Fin du contrat prévue (obligatoire pour contract_create)")
-
-    def validate(self, attrs):
-        if attrs['context'] == 'contract_create' and not attrs.get('end_date'):
-            raise serializers.ValidationError({'end_date': "La date de fin du contrat est obligatoire pour ce contexte."})
-        return attrs
-
-
-class MaintenanceOverrideSerializer(serializers.ModelSerializer):
-    created_by = UserSerializer(read_only=True)
-
-    class Meta:
-        model = MaintenanceOverride
-        fields = ['id', 'vehicle', 'created_by', 'created_at', 'reason', 'context', 'condition_keys', 'consumed_at',
-                  'contract', 'vehicle_status']
-        read_only_fields = ['consumed_at', 'contract', 'vehicle_status']

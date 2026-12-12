@@ -30,7 +30,6 @@ from .serializers import (
     MutationInspectionDamageSerializer, UpdateInspectionDamageSerializer, MeasurableTaskSerializer,
     MaintenanceConfigSerializer, get_measurable_tasks, check_measurements,
     TechnicalControlSerializer, MutationTechnicalControlSerializer, can_edit_technical_control,
-    MaintenanceOverrideRequestSerializer, MaintenanceOverrideSerializer,
 )
 from .filters import TaskCatalogFilter, InterventionSheetFilter, InspectionSheetFilter
 from .mixins import GarageMultiActionMixin
@@ -650,34 +649,3 @@ class MaintenanceViewSet(viewsets.ViewSet):
         data = load_maintenance_data([vehicle])
         summary = compute_maintenance_summary(data, vehicle, timezone.localdate(), get_config())
         return Response(MaintenanceSummarySerializer(summary, context={'request': request}).data)
-
-
-class VehicleOverrideView(APIView):
-    """Outrepassement motivé d'un blocage (story 4.3, FR-7.3) : POST /api/garage/vehicle/{id}/override/.
-
-    Couvre les clés des conditions outrepassables actives pour le contexte. Une condition non outrepassable
-    (immobilisation légale, CT expirant avant la fin du contrat) → 403 sans rien enregistrer.
-    """
-    permission_classes = [IsAuthenticated]
-
-    @extend_schema(request=MaintenanceOverrideRequestSerializer, responses={201: MaintenanceOverrideSerializer})
-    def post(self, request, pk):
-        from .alerts import override_candidates
-        if not request.user.has_perm('garage.override_maintenance_block'):
-            raise PermissionDenied("Seul un responsable peut outrepasser un blocage.")
-        vehicle = get_object_or_404(Vehicle, pk=pk)
-        if not _vehicle_in_scope(request.user, vehicle):
-            raise NotFound()
-        payload = MaintenanceOverrideRequestSerializer(data=request.data)
-        payload.is_valid(raise_exception=True)
-        context = payload.validated_data['context']
-        locked, keys = override_candidates(vehicle, context, payload.validated_data.get('end_date'))
-        if locked:
-            return Response({'blocking_conditions': locked}, status=status.HTTP_403_FORBIDDEN)
-        if not keys:
-            raise serializers.ValidationError("Aucune condition bloquante à outrepasser.")
-        override = MaintenanceOverride.objects.create(
-            vehicle=vehicle, created_by=request.user, reason=payload.validated_data['reason'],
-            context=context, condition_keys=keys,
-        )
-        return Response(MaintenanceOverrideSerializer(override).data, status=status.HTTP_201_CREATED)
