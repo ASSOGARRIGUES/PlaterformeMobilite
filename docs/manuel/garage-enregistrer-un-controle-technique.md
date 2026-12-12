@@ -59,19 +59,21 @@ Pendant la lecture, je peux déjà remplir des champs : **ce que je saisis n'est
 
 ## 2 ter. Je crée les signalements
 
-Si le PV a des défaillances **majeures** ou **critiques**, une étape **Créer des signalements** s'ajoute après les défaillances. Chaque défaillance cochée deviendra un **signalement « à prévoir »** dans l'onglet **Entretien**, comme ceux des fiches de contrôle.
+Si le PV a des défaillances **majeures** ou **critiques**, une étape **Créer des signalements** s'ajoute après les défaillances. Chaque tâche que je choisis deviendra un **signalement « à prévoir »** dans l'onglet **Entretien**, comme ceux des fiches de contrôle.
 
-![Étape 5 « Créer des signalements » : « Chaque défaillance cochée devient un signalement « à prévoir » dans l'onglet Entretien », une défaillance majeure cochée.](img/ct-signalements-mobile.png)
+![Étape 5 « Créer des signalements » : une défaillance majeure cochée, avec le choix des tâches du catalogue.](img/ct-signalements-mobile.png)
 
 - Les défaillances majeures et critiques sont **cochées d'office** ; je décoche celles déjà réparées.
-- Je peux reformuler le **libellé**.
-- **Tâche du catalogue** (facultatif) : si je choisis la tâche qui répare la défaillance (par exemple « Disques et plaquettes »), l'**intervention qui réalise cette tâche clôt le signalement** toute seule. Sans tâche, le signalement reste ouvert jusqu'à ce qu'un responsable l'**écarte**.
+- **Tâches du catalogue** : je choisis la ou les tâches qui réparent la défaillance (par exemple « Disques et plaquettes » et « Étriers »). Chaque tâche devient **son propre signalement**, et l'**intervention qui réalise la tâche clôt ce signalement** toute seule.
+- **Ajouter un signalement libre (hors catalogue)** : seulement si aucune tâche du catalogue ne convient. Je saisis le **nom de la tâche** (prérempli avec le libellé de la défaillance). Un signalement libre reste ouvert jusqu'à ce qu'un responsable l'**écarte**.
+- Une défaillance cochée **sans tâche ni signalement libre** bloque l'enregistrement : soit je choisis, soit je la décoche.
+- **Contre-visite** : une défaillance déjà signalée sur le CT d'origine, dont le signalement est encore ouvert, est **décochée d'office**, avec la note « Déjà signalée sur le CT du … ». Pas de doublon ; je peux la recocher si besoin.
 
 Dans l'onglet **Entretien**, le signalement indique son origine : **CT du 24/04 →** (le lien ouvre le CT si j'ai le droit de voir les CT).
 
 ![Onglet Entretien, section « À prévoir » : signalement « Biellettes » issu du CT, avec la défaillance et son code, et le lien « CT du 24/04 ».](img/ct-signalement-entretien-mobile.png)
 
-*Un signalement créé ne se décoche plus quand je modifie le CT : s'il est en trop, un responsable l'écarte depuis l'onglet Entretien (voir [J'écarte un signalement](garage-ecarter-un-signalement.md)). Sur le détail du CT, les défaillances concernées portent un badge **Signalement**.*
+*Un signalement créé ne se retire plus quand je modifie le CT (je peux seulement ajouter des tâches) : s'il est en trop, un responsable l'écarte depuis l'onglet Entretien (voir [J'écarte un signalement](garage-ecarter-un-signalement.md)). Si je supprime la défaillance elle-même, ses signalements disparaissent avec elle. Sur le détail du CT, chaque signalement de la défaillance a son badge **Signalement · nom de la tâche**.*
 
 *Le kilométrage du PV entre dans l'historique kilométrique du véhicule. S'il est plus bas que le dernier relevé connu à cette date, l'enregistrement est refusé. Pour corriger un kilométrage déjà enregistré, je passe par l'historique kilométrique (responsables).*
 

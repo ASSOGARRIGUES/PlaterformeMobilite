@@ -60,7 +60,7 @@ describe('useDismissSignalement', () => {
 
   it("posts to the technical control endpoint for a CT defect (story 4.2) and reloads the CT resource", async () => {
     await confirm('technical_control')
-    expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ url: 'http://api/garage/technical-control/7/defects/42/dismiss/' }))
+    expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ url: 'http://api/garage/technical-control/7/signalements/42/dismiss/' }))
     expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ resource: 'garage/technical-control' }))
   })
 

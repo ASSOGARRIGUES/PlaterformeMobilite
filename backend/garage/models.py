@@ -520,17 +520,6 @@ class TechnicalControlDefect(models.Model):
     severity = models.CharField(max_length=10, choices=SEVERITY_CHOICES)
     label = models.CharField(max_length=500)
     code = models.CharField(max_length=50, blank=True)
-    # Story 4.2 : une défaillance majeure ou critique peut devenir un signalement « à prévoir » (FR-4.9),
-    # clos par une intervention qui réalise catalog_task, ou écarté (dismissed_at / dismissed_by).
-    signalement = models.BooleanField(default=False)
-    catalog_task = models.ForeignKey(
-        TaskCatalog, null=True, blank=True, on_delete=models.PROTECT, related_name='technical_control_defects',
-    )
-    dismissed_at = models.DateTimeField(null=True, blank=True)
-    dismissed_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, blank=True,
-        on_delete=models.PROTECT, related_name='dismissed_technical_control_defects',
-    )
 
     class Meta:
         verbose_name = "Défaillance"
@@ -562,3 +551,38 @@ class MaintenanceOverride(models.Model):
 
     def __str__(self):
         return f"{self.vehicle} — {self.get_context_display()} — {self.created_at:%d/%m/%Y}"
+
+
+class TechnicalControlSignalement(models.Model):
+    """Story 4.2 : signalement « à prévoir » issu d'une défaillance majeure ou critique (FR-4.9). Une défaillance peut en
+    porter plusieurs, un par tâche. Avec une tâche du catalogue, l'intervention qui la réalise le clôt ; un signalement
+    libre (nom saisi, choix explicite) n'est clos que par un écartement."""
+    defect = models.ForeignKey(TechnicalControlDefect, on_delete=models.CASCADE, related_name='signalements')
+    catalog_task = models.ForeignKey(
+        TaskCatalog, null=True, blank=True, on_delete=models.PROTECT, related_name='technical_control_signalements',
+    )
+    name = models.CharField(max_length=255, blank=True, help_text="Nom de la tâche libre — vide si catalog_task est renseigné")
+    dismissed_at = models.DateTimeField(null=True, blank=True)
+    dismissed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.PROTECT, related_name='dismissed_technical_control_signalements',
+    )
+
+    class Meta:
+        verbose_name = "Signalement de contrôle technique"
+        verbose_name_plural = "Signalements de contrôle technique"
+        ordering = ['id']
+        constraints = [
+            models.CheckConstraint(
+                check=(models.Q(catalog_task__isnull=False) & models.Q(name=''))
+                | (models.Q(catalog_task__isnull=True) & ~models.Q(name='')),
+                name='technical_control_signalement_task_xor_name',
+            ),
+            models.UniqueConstraint(
+                fields=['defect', 'catalog_task'], condition=models.Q(catalog_task__isnull=False),
+                name='unique_technical_control_signalement_task',
+            ),
+        ]
+
+    def __str__(self):
+        return f"À prévoir — {self.catalog_task or self.name}"

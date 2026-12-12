@@ -31,12 +31,15 @@ import { useGarageConfig } from '../../../hooks/garage/useGarageConfig'
 import { usePvReader } from '../../../hooks/garage/usePvReader'
 import { PvReadingBanner } from '../../../components/garage/technicalControl/PvReadingBanner'
 import { SignalementStep } from '../../../components/garage/technicalControl/SignalementStep'
+import {
+  NEW_SIGNALEMENT, SignalementDefect, defectMatchKey, signalementError, signalementsPayload,
+} from '../../../components/garage/technicalControl/signalementUtils'
 import { buildPrefill, type CtFormField, type Prefill } from '../../../components/garage/technicalControl/pvPrefill'
 import type { PvReading } from '../../../components/garage/technicalControl/pvParser'
 import useAccessControl from '../../../hooks/useAccessControl'
-import { MileageEntry, TechnicalControl, TechnicalControlPayload, TechnicalControlSaveResponse } from '../../../types/garage'
+import { MaintenanceSummary, MileageEntry, TechnicalControl, TechnicalControlPayload, TechnicalControlSaveResponse } from '../../../types/garage'
 import { Vehicle } from '../../../types/vehicle'
-import { DefectSeverityEnum, TechnicalControlKindEnum, TechnicalControlResultEnum } from '../../../types/schema.d'
+import { DefectSeverityEnum, MaintenanceSheetKindEnum, TechnicalControlKindEnum, TechnicalControlResultEnum } from '../../../types/schema.d'
 
 const RESOURCE = 'garage/technical-control'
 const RESULT_HINT: Record<TechnicalControlResultEnum, string> = {
@@ -47,19 +50,16 @@ const RESULT_HINT: Record<TechnicalControlResultEnum, string> = {
 const SEVERITIES = [DefectSeverityEnum.minor, DefectSeverityEnum.major, DefectSeverityEnum.critical]
 
 type Scan = { dataUrl?: string; previewUrl: string; kind: 'pdf' | 'image'; size: number | null; name?: string }
-type LocalDefect = {
-  key: number; id?: number; severity: DefectSeverityEnum; label: string; code: string
-  // Story 4.2 : signalement « à prévoir » (coché par défaut pour une majeure ou une critique)
-  signalement: boolean; catalogTaskId: number | null; saved: boolean; catalogTaskName?: string | null; dismissedAt?: string | null
-}
+// Story 4.2 : signalements « à prévoir » (case cochée par défaut pour une majeure ou une critique, une tâche par signalement)
+type LocalDefect = SignalementDefect & { id?: number; code: string }
 /**
  * Règle de la 4.2 : une défaillance nouvelle qui devient majeure ou critique est proposée en signalement ; repasser en
  * mineure retire la proposition. Un choix fait entre majeure et critique est gardé, et une défaillance déjà enregistrée
  * (id) n'est jamais cochée d'office.
  */
 const withSeverity = (defect: LocalDefect, severity: DefectSeverityEnum): LocalDefect => {
-  if (defect.saved) return { ...defect, severity }
-  if (severity === DefectSeverityEnum.minor) return { ...defect, severity, signalement: false, catalogTaskId: null }
+  if (defect.saved.length) return { ...defect, severity }
+  if (severity === DefectSeverityEnum.minor) return { ...defect, severity, signalement: false, taskIds: [], free: false, freeName: '' }
   const wasMinor = defect.severity === DefectSeverityEnum.minor
   return { ...defect, severity, signalement: wasMinor && defect.id == null ? true : defect.signalement }
 }
@@ -175,11 +175,14 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   const nextKey = useRef(0)
   const [defects, setDefects] = useState<LocalDefect[]>(() => (control?.defects ?? []).map((d) => ({
     key: nextKey.current++, id: d.id, severity: d.severity, label: d.label, code: d.code ?? '',
-    signalement: !!d.signalement, catalogTaskId: d.catalog_task ?? null, saved: !!d.signalement,
-    catalogTaskName: d.catalog_task_name, dismissedAt: d.dismissed_at,
+    ...NEW_SIGNALEMENT,
+    saved: (d.signalements ?? []).map((s) => ({
+      id: s.id as number, catalogTaskId: s.catalog_task ?? null, name: s.catalog_task_name || s.name || '', dismissedAt: s.dismissed_at,
+    })),
   })))
   const [errors, setErrors] = useState<FieldErrors>({})
   const [defectLabelErrors, setDefectLabelErrors] = useState(false)
+  const [signalementErrors, setSignalementErrors] = useState(false)
 
   // ── Lecture du PV (story 4.2) : création seulement ; une saisie de la personne n'est jamais écrasée (D6)
   const reader = usePvReader()
@@ -223,7 +226,7 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     if (v.defects) {
       setDefects(v.defects.map((d) => ({
         key: nextKey.current++, severity: d.severity as DefectSeverityEnum, label: d.label, code: d.code,
-        signalement: d.signalement, catalogTaskId: null, saved: false,
+        ...NEW_SIGNALEMENT, signalement: d.signalement,
       })))
     }
     setToCheck(new Set(p.toCheck))
@@ -238,6 +241,29 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   }, [kind, originalId, origins, controlsData])
 
   const original = kind === TechnicalControlKindEnum.counter_visit ? origins.find((o) => o.id === originalId) : undefined
+
+  // Contre-visite (story 4.2) : une défaillance déjà signalée sur le CT d'origine, signalement encore ouvert (ni clos
+  // par une intervention ni écarté, d'où la synthèse d'entretien), n'est pas proposée : décochée une fois, avec une note.
+  const { data: maintenanceData } = useOne<MaintenanceSummary>({
+    resource: 'garage/maintenance', id: vehicle.id, queryOptions: { enabled: !!original && !!isAuthorized('garage.view_vehicle') },
+  })
+  const openOnOriginal = useMemo(() => {
+    const summary = maintenanceData?.data
+    if (!original || !summary) return new Set<string>()
+    const all = [...summary.signalements, ...summary.tasks.flatMap((t) => t.signalements)]
+    const openIds = new Set(all.filter((sig) => sig.sheet_kind === MaintenanceSheetKindEnum.technical_control && sig.sheet_id === original.id).map((sig) => sig.task_id))
+    return new Set(original.defects.filter((d) => (d.signalements ?? []).some((sig) => openIds.has(sig.id as number))).map(defectMatchKey))
+  }, [maintenanceData, original])
+  const dedupeDone = useRef(new Set<number>())
+  useEffect(() => {
+    if (!original || openOnOriginal.size === 0) return
+    const keys = new Set(defects
+      .filter((d) => d.id == null && !dedupeDone.current.has(d.key) && openOnOriginal.has(defectMatchKey(d)))
+      .map((d) => d.key))
+    if (keys.size === 0) return
+    keys.forEach((key) => dedupeDone.current.add(key))
+    setDefects((prev) => prev.map((d) => (keys.has(d.key) ? { ...d, signalement: false, alreadySignaledOn: original.date } : d)))
+  }, [defects, original, openOnOriginal])
   const computedExpiry = defaultCtExpiry({ kind, date: toIso(date), result, originalDate: original?.date, rule })
   // S et R : délai légal, toujours calculé ; seule la validité d'un A se corrige d'après le PV
   const expiryEditable = result === TechnicalControlResultEnum.favorable
@@ -312,6 +338,8 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     if (!isoDate || !result) return
     if (defects.some((d) => !d.label.trim())) { setDefectLabelErrors(true); return }
     setDefectLabelErrors(false)
+    if (defects.some((d) => signalementError(d))) { setSignalementErrors(true); return }
+    setSignalementErrors(false)
     const payload: Partial<TechnicalControlPayload> = {
       kind,
       original: kind === TechnicalControlKindEnum.counter_visit ? originalId : null,
@@ -321,14 +349,10 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
       plate_read: plate.trim(),
       center: center.trim(),
       report_number: reportNumber.trim(),
-      defects: defects.map((d) => {
-        const signalement = d.saved || (d.signalement && d.severity !== DefectSeverityEnum.minor)
-        return {
-          ...(editing && d.id != null ? { id: d.id } : {}),
-          severity: d.severity, label: d.label.trim(), code: d.code.trim(),
-          signalement, catalog_task: signalement ? d.catalogTaskId : null,
-        }
-      }),
+      defects: defects.map((d) => ({
+        ...(editing && d.id != null ? { id: d.id } : {}),
+        severity: d.severity, label: d.label.trim(), code: d.code.trim(), signalements: signalementsPayload(d),
+      })),
     }
     if (scan?.dataUrl) payload.scan = scan.dataUrl
     const onSuccess = ({ data }: { data: TechnicalControlSaveResponse }) => {
@@ -493,15 +517,15 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
         ))}
         {errors.defects && <Text c="red.8" fz={13} fw={600}>{errors.defects}</Text>}
         <Button variant="default" fullWidth mih={48} leftSection={<IconPlus size={18} />} style={{ borderStyle: 'dashed' }}
-          onClick={() => { touch('defects'); setDefects([...defects, { key: nextKey.current++, severity: DefectSeverityEnum.major, label: '', code: '', signalement: true, catalogTaskId: null, saved: false }]) }}>
+          onClick={() => { touch('defects'); setDefects([...defects, { key: nextKey.current++, severity: DefectSeverityEnum.major, label: '', code: '', ...NEW_SIGNALEMENT, signalement: true }]) }}>
           Ajouter une défaillance
         </Button>
       </FormSection>
 
       {defects.some((d) => d.severity !== DefectSeverityEnum.minor) && (
-        <FormSection n={5} title="Créer des signalements" hint={`${defects.filter((d) => d.signalement && d.severity !== DefectSeverityEnum.minor).length} coché(s)`}>
+        <FormSection n={5} title="Créer des signalements" hint={`${defects.filter((d) => (d.signalement || d.saved.length > 0) && d.severity !== DefectSeverityEnum.minor).length} coché(s)`}>
           <SignalementStep
-            defects={defects} vehicleType={vehicle.type ?? ''}
+            defects={defects} vehicleType={vehicle.type ?? ''} showErrors={signalementErrors}
             onChange={(key, patch) => { touch('defects'); setDefects(defects.map((d) => (d.key === key ? { ...d, ...patch } : d))) }}
           />
         </FormSection>
@@ -749,7 +773,7 @@ function DefectEditor({ index, defect, isMobile, labelError, onChange, onRemove 
       <Stack gap={8}>
         <Group justify="space-between">
           <Text fz={13} fw={700}>Défaillance {index + 1}</Text>
-          {defect.dismissedAt
+          {defect.saved.some((s) => s.dismissedAt)
             ? <Badge variant="outline" color="gray" tt="none" size="sm">Signalement écarté</Badge>
             : <ActionIcon variant="subtle" color="red" size={44} aria-label={`Supprimer la défaillance ${index + 1}`} onClick={onRemove}><IconTrash size={18} /></ActionIcon>}
         </Group>
@@ -759,7 +783,7 @@ function DefectEditor({ index, defect, isMobile, labelError, onChange, onRemove 
           data={SEVERITIES.map((severity) => {
             const Icon = SEVERITY_ICON[severity]
             return {
-              value: severity, disabled: defect.saved && severity === DefectSeverityEnum.minor,
+              value: severity, disabled: defect.saved.length > 0 && severity === DefectSeverityEnum.minor,
               label: <Group gap={4} justify="center" wrap="nowrap" mih={40}><Icon size={15} />{defectSeverityLabelMap[severity]}</Group>,
             }
           })}

@@ -9,7 +9,7 @@ from api.serializers import VehicleSerializer, UserSerializer
 from .models import (
     TaskCatalog, MileageEntry, InterventionSheet, InterventionTask, InterventionTaskPart, GaragePhoto, AuditLog,
     InspectionSheet, InspectionTask, InspectionDamage, InspectionWearMeasurement, MaintenanceConfig,
-    TechnicalControl, TechnicalControlDefect, TechnicalControlRule, MaintenanceOverride,
+    TechnicalControl, TechnicalControlDefect, TechnicalControlRule, MaintenanceOverride, TechnicalControlSignalement,
 )
 from .fields import Base64ScanField
 from .sheet_rules import (
@@ -798,18 +798,30 @@ def can_edit_technical_control(user, control):
     return control.created_by_id == user.id and user.has_perm('garage.add_technicalcontrol')
 
 
+class TechnicalControlSignalementSerializer(serializers.ModelSerializer):
+    # id facultatif en écriture : un signalement envoyé avec son id est conservé tel quel (il ne change plus)
+    id = serializers.IntegerField(required=False)
+    # Toutes les tâches : une tâche archivée depuis reste acceptée sur un signalement déjà enregistré (sinon le CT ne
+    # se modifierait plus) ; un nouveau signalement est contrôlé dans _check_defects (non archivée, applicable).
+    catalog_task = serializers.PrimaryKeyRelatedField(queryset=TaskCatalog.objects.all(), required=False, allow_null=True)
+    catalog_task_name = serializers.CharField(source='catalog_task.name', read_only=True, default=None)
+    name = serializers.CharField(required=False, allow_blank=True, max_length=255)
+
+    class Meta:
+        model = TechnicalControlSignalement
+        fields = ['id', 'catalog_task', 'catalog_task_name', 'name', 'dismissed_at']
+        read_only_fields = ['dismissed_at']
+
+
 class TechnicalControlDefectSerializer(serializers.ModelSerializer):
     # id facultatif en écriture : une défaillance envoyée avec son id est mise à jour (story 4.2, D7)
     id = serializers.IntegerField(required=False)
-    # Toutes les tâches : une tâche archivée depuis reste acceptée sur un signalement déjà enregistré (sinon le CT ne
-    # se modifierait plus) ; une nouvelle attribution est contrôlée dans _check_defects (non archivée, applicable).
-    catalog_task = serializers.PrimaryKeyRelatedField(queryset=TaskCatalog.objects.all(), required=False, allow_null=True)
-    catalog_task_name = serializers.CharField(source='catalog_task.name', read_only=True, default=None)
+    # Absent d'une défaillance existante : ses signalements restent inchangés
+    signalements = TechnicalControlSignalementSerializer(many=True, required=False)
 
     class Meta:
         model = TechnicalControlDefect
-        fields = ['id', 'severity', 'label', 'code', 'signalement', 'catalog_task', 'catalog_task_name', 'dismissed_at']
-        read_only_fields = ['dismissed_at']
+        fields = ['id', 'severity', 'label', 'code', 'signalements']
 
     # Règles qui dépendent de la défaillance existante (PATCH partiel) : MutationTechnicalControlSerializer._check_defects
 
@@ -1053,9 +1065,10 @@ class MutationTechnicalControlSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _check_defects(defects, instance, vehicle):
-        """Défaillances en PATCH (D7) : ids de ce CT seulement ; un signalement créé ne se décoche pas ; une
-        défaillance dont le signalement a été écarté ne se supprime pas (dismissed_at est la trace de l'écartement)."""
-        existing = {d.id: d for d in instance.defects.all()} if instance is not None else {}
+        """Défaillances en PATCH (D7) : ids de ce CT seulement ; un signalement créé ne change plus et ne se retire pas
+        (il s'écarte) ; une défaillance dont un signalement a été écarté ne se supprime pas (dismissed_at en est la
+        trace). Un signalement porte une tâche du catalogue ou, par choix explicite, un nom de tâche libre."""
+        existing = {d.id: d for d in instance.defects.prefetch_related('signalements')} if instance is not None else {}
         sent_ids = set()
         for defect in defects:
             defect_id = defect.get('id')
@@ -1071,46 +1084,67 @@ class MutationTechnicalControlSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({'defects': "Une nouvelle défaillance doit avoir une gravité et un libellé."})
             # Valeurs effectives : un PATCH partiel peut omettre des champs d'une défaillance existante
             severity = defect.get('severity', getattr(current, 'severity', None))
-            signalement = defect.get('signalement', getattr(current, 'signalement', False))
-            task = defect['catalog_task'] if 'catalog_task' in defect else getattr(current, 'catalog_task', None)
-            if current is not None and current.signalement:
-                if not signalement:
-                    raise serializers.ValidationError({
-                        'defects': "Un signalement déjà créé ne peut pas être retiré : écartez-le depuis l'onglet Entretien."
-                    })
-                if task != current.catalog_task:
-                    # Changer la tâche clôturerait ou rouvrirait le signalement après coup
-                    raise serializers.ValidationError({
-                        'defects': "La tâche du catalogue d'un signalement déjà créé ne peut pas être changée."
-                    })
-            if signalement and severity == 'minor':
+            saved = {sig.id: sig for sig in current.signalements.all()} if current is not None else {}
+            sent = defect.get('signalements')
+            if sent is None:
+                sent = [{'id': sig_id} for sig_id in saved]
+            if sent and severity == 'minor':
                 raise serializers.ValidationError({
-                    'defects': "Seule une défaillance majeure ou critique peut devenir un signalement."
+                    'defects': "Seule une défaillance majeure ou critique peut porter un signalement."
                 })
-            if task is not None and not signalement:
-                raise serializers.ValidationError({'defects': "Une tâche du catalogue ne se rattache qu'à un signalement."})
-            newly_assigned = task is not None and (current is None or task != current.catalog_task)
-            if newly_assigned and task.archived:
-                raise serializers.ValidationError({'defects': f"La tâche « {task.name} » est archivée."})
-            if newly_assigned and vehicle.type not in (task.vehicle_types or []):
+            kept, tasks = set(), set()
+            for sig in sent:
+                sig_id = sig.get('id')
+                if sig_id is not None:
+                    if sig_id not in saved or sig_id in kept:
+                        raise serializers.ValidationError({'defects': f"Le signalement {sig_id} n'appartient pas à cette défaillance."})
+                    kept.add(sig_id)
+                    task = saved[sig_id].catalog_task
+                    if ('catalog_task' in sig and sig['catalog_task'] != task) \
+                            or ('name' in sig and (sig['name'] or '').strip() != saved[sig_id].name):
+                        # Changer la tâche clôturerait ou rouvrirait le signalement après coup
+                        raise serializers.ValidationError({'defects': "Un signalement déjà créé ne peut pas être modifié."})
+                else:
+                    task, name = sig.get('catalog_task'), (sig.get('name') or '').strip()
+                    if task is None and not name:
+                        raise serializers.ValidationError({
+                            'defects': "Choisissez une tâche du catalogue, ou nommez la tâche d'un signalement libre."
+                        })
+                    if task is not None and name:
+                        raise serializers.ValidationError({
+                            'defects': "Un signalement porte une tâche du catalogue ou un nom de tâche libre, pas les deux."
+                        })
+                    if task is not None and task.archived:
+                        raise serializers.ValidationError({'defects': f"La tâche « {task.name} » est archivée."})
+                    if task is not None and vehicle.type not in (task.vehicle_types or []):
+                        raise serializers.ValidationError({
+                            'defects': f"La tâche « {task.name} » ne s'applique pas à ce type de véhicule."
+                        })
+                if task is not None:
+                    if task.id in tasks:
+                        raise serializers.ValidationError({'defects': f"La tâche « {task.name} » est choisie deux fois."})
+                    tasks.add(task.id)
+            if set(saved) - kept:
                 raise serializers.ValidationError({
-                    'defects': f"La tâche « {task.name} » ne s'applique pas à ce type de véhicule."
+                    'defects': "Un signalement déjà créé ne peut pas être retiré : écartez-le depuis l'onglet Entretien."
                 })
         for defect_id, defect in existing.items():
-            if defect_id not in sent_ids and defect.dismissed_at is not None:
+            if defect_id not in sent_ids and any(sig.dismissed_at is not None for sig in defect.signalements.all()):
                 raise serializers.ValidationError({
-                    'defects': "Ce signalement a été écarté : la défaillance ne peut plus être supprimée."
+                    'defects': "Un signalement de cette défaillance a été écarté : elle ne peut plus être supprimée."
                 })
 
     @staticmethod
     def _sync_defects(control, defects):
-        """Met à jour par id, crée les nouvelles, supprime les absentes (ids et écartements conservés)."""
+        """Met à jour par id, crée les nouvelles, supprime les absentes (ids et écartements conservés) ; crée les
+        nouveaux signalements (ceux qui ont un id ne changent pas, voir _check_defects)."""
         existing = {d.id: d for d in control.defects.all()}
         kept = set()
-        fields = ['severity', 'label', 'code', 'signalement', 'catalog_task']
+        fields = ['severity', 'label', 'code']
         for data in defects:
             data = dict(data)
             defect_id = data.pop('id', None)
+            signalements = data.pop('signalements', None) or []
             if defect_id is not None and defect_id in existing:
                 defect = existing[defect_id]
                 for field in fields:
@@ -1119,7 +1153,13 @@ class MutationTechnicalControlSerializer(serializers.ModelSerializer):
                 defect.save(update_fields=fields)
                 kept.add(defect_id)
             else:
-                TechnicalControlDefect.objects.create(technical_control=control, **data)
+                defect = TechnicalControlDefect.objects.create(technical_control=control, **data)
+            for sig in signalements:
+                if sig.get('id') is None:
+                    task = sig.get('catalog_task')
+                    TechnicalControlSignalement.objects.create(
+                        defect=defect, catalog_task=task, name='' if task else (sig.get('name') or '').strip(),
+                    )
         control.defects.exclude(id__in=kept).filter(id__in=existing.keys()).delete()
 
     def create(self, validated_data):

@@ -106,10 +106,10 @@ type TechnicalControlRule = components["schemas"]["TechnicalControlRule"];
 type VehicleTechnicalControl = components["schemas"]["VehicleTechnicalControl"];
 type TechnicalControlPayload = Omit<components["schemas"]["MutationTechnicalControl"], "id" | "scan" | "defects"> & {
     scan?: string;  // data URL base64, envoyé seulement à la création ou pour remplacer le scan
-    // id : défaillance existante mise à jour (story 4.2) ; signalement / catalog_task : signalement « à prévoir »
+    // id : défaillance existante mise à jour (story 4.2) ; signalements : enregistrés (id) puis nouveaux (tâche ou nom libre)
     defects: {
         id?: number; severity: components["schemas"]["DefectSeverityEnum"]; label: string; code?: string;
-        signalement?: boolean; catalog_task?: number | null;
+        signalements?: { id?: number; catalog_task?: number; name?: string }[];
     }[];
 };
 // Le schéma OpenAPI ne reflète pas la clé "warnings" ajoutée aux réponses de création et de modification

@@ -3194,23 +3194,23 @@ paths:
               schema:
                 $ref: '#/components/schemas/TechnicalControl'
           description: ''
-  /api/garage/technical-control/{id}/defects/{defect_pk}/dismiss/:
+  /api/garage/technical-control/{id}/signalements/{signalement_pk}/dismiss/:
     post:
-      operationId: api_garage_technical_control_defects_dismiss_create
-      description: 'Écarte le signalement issu d''une défaillance de CT (story 4.2).
+      operationId: api_garage_technical_control_signalements_dismiss_create
+      description: 'Écarte un signalement issu d''une défaillance de CT (story 4.2).
         Pas d''AuditLog : dismissed_at/by font trace.'
       parameters:
-      - in: path
-        name: defect_pk
-        schema:
-          type: string
-          pattern: ^\d+$
-        required: true
       - in: path
         name: id
         schema:
           type: integer
         description: A unique integer value identifying this Contrôle technique.
+        required: true
+      - in: path
+        name: signalement_pk
+        schema:
+          type: string
+          pattern: ^\d+$
         required: true
       tags:
       - api
@@ -7404,22 +7404,11 @@ components:
         code:
           type: string
           maxLength: 50
-        signalement:
-          type: boolean
-        catalog_task:
-          type: integer
-          nullable: true
-        catalog_task_name:
-          type: string
-          readOnly: true
-        dismissed_at:
-          type: string
-          format: date-time
-          readOnly: true
-          nullable: true
+        signalements:
+          type: array
+          items:
+            $ref: '#/components/schemas/TechnicalControlSignalement'
       required:
-      - catalog_task_name
-      - dismissed_at
       - label
       - severity
     TechnicalControlDefectCounts:
@@ -7515,6 +7504,28 @@ components:
       description: |-
         * `pdf` - PDF
         * `image` - Photo
+    TechnicalControlSignalement:
+      type: object
+      properties:
+        id:
+          type: integer
+        catalog_task:
+          type: integer
+          nullable: true
+        catalog_task_name:
+          type: string
+          readOnly: true
+        name:
+          type: string
+          maxLength: 255
+        dismissed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+      required:
+      - catalog_task_name
+      - dismissed_at
     TokenObtainPair:
       type: object
       properties:

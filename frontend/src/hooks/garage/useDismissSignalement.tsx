@@ -8,7 +8,7 @@ import { MaintenanceSheetKindEnum } from '../../types/schema.d'
 /** « Écarter » un signalement (story 2.13 ; intervention, contrôle ou CT selon sheet_kind, story 4.2) : confirmation, POST …/dismiss/, puis rechargement de la synthèse d'entretien (et de la ressource d'origine). */
 export function dismissUrl(apiUrl: string, signalement: Pick<MaintenanceSignalement, 'sheet_kind' | 'sheet_id' | 'task_id'>): string {
   if (signalement.sheet_kind === MaintenanceSheetKindEnum.technical_control) {
-    return `${apiUrl}/garage/technical-control/${signalement.sheet_id}/defects/${signalement.task_id}/dismiss/`
+    return `${apiUrl}/garage/technical-control/${signalement.sheet_id}/signalements/${signalement.task_id}/dismiss/`
   }
   return `${apiUrl}/garage/${signalement.sheet_kind}/${signalement.sheet_id}/tasks/${signalement.task_id}/dismiss/`
 }

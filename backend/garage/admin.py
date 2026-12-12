@@ -11,6 +11,7 @@ from .models import (
     MileageEntry, TaskCatalog, MaintenanceConfig, InterventionSheet, InterventionTask, InspectionSheet,
     InspectionTask, InspectionDamage, AuditLog, TechnicalControlRule, TechnicalControl, TechnicalControlDefect,
     MaintenanceOverride,
+    TechnicalControlSignalement,
 )
 
 
@@ -222,3 +223,9 @@ class MaintenanceOverrideAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False  # trace de l'outrepassement (NFR-4)
+
+
+@admin.register(TechnicalControlSignalement)
+class TechnicalControlSignalementAdmin(admin.ModelAdmin):
+    list_display = ('defect', 'catalog_task', 'name', 'dismissed_at')
+    raw_id_fields = ('defect', 'catalog_task', 'dismissed_by')

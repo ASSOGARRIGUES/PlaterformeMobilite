@@ -77,7 +77,7 @@ class TaskOccurrence:
     catalog_icon: str | None = None  # icône de la tâche du catalogue, None pour une tâche libre
     photo_urls: tuple = ()  # chemins des photos (GaragePhoto.image.url), chargés pour les tâches « à prévoir »
     dismissed: bool = False  # signalement écarté (dismissed_at renseigné) : n'est plus ouvert
-    sheet_kind: str = 'intervention'  # 'intervention' | 'inspection' | 'technical_control' (défaillance signalée d'un CT)
+    sheet_kind: str = 'intervention'  # 'intervention' | 'inspection' | 'technical_control' (signalement d'une défaillance de CT)
     author_display: str = ''  # auteur de la fiche de contrôle (les fiches d'intervention : voir SheetSummary)
 
 
@@ -128,7 +128,7 @@ def load_maintenance_data(vehicles) -> dict:
     """Charge en un nombre constant de requêtes les données nécessaires au calcul pur."""
     from .models import (
         TaskCatalog, InterventionTask, InterventionSheet, GaragePhoto, InspectionTask, InspectionWearMeasurement,
-        TechnicalControlDefect,
+        TechnicalControlSignalement,
     )
 
     vehicle_ids = [vehicle.id for vehicle in vehicles]
@@ -196,23 +196,25 @@ def load_maintenance_data(vehicles) -> dict:
             author_display=f"{task.sheet.created_by.first_name} {task.sheet.created_by.last_name}".strip(),
         ))
 
-    # Défaillances de CT transformées en signalement (story 4.2) : sheet_id = id du CT, task_id = id de la défaillance
-    defects = (
-        TechnicalControlDefect.objects
-        .filter(technical_control__vehicle_id__in=vehicle_ids, signalement=True)
-        .select_related('technical_control__created_by', 'catalog_task')
+    # Signalements de CT (story 4.2) : sheet_id = id du CT, task_id = id du signalement (plusieurs par défaillance)
+    ct_signalements = (
+        TechnicalControlSignalement.objects
+        .filter(defect__technical_control__vehicle_id__in=vehicle_ids)
+        .select_related('defect__technical_control__created_by', 'catalog_task')
     )
-    for defect in defects:
+    for signalement in ct_signalements:
+        defect = signalement.defect
         control = defect.technical_control
         severity = 'Défaillance ' + defect.get_severity_display().lower() + (f' ({defect.code})' if defect.code else '')
+        task = signalement.catalog_task
         occurrences_by_vehicle[control.vehicle_id].append(TaskOccurrence(
-            task_id=defect.id, sheet_id=control.id, vehicle_id=control.vehicle_id, type='planned',
-            catalog_task_id=defect.catalog_task_id,
-            name=defect.catalog_task.name if defect.catalog_task else defect.label,
-            description=f'{defect.label} — {severity}' if defect.catalog_task else severity,
+            task_id=signalement.id, sheet_id=control.id, vehicle_id=control.vehicle_id, type='planned',
+            catalog_task_id=signalement.catalog_task_id,
+            name=task.name if task else signalement.name,
+            description=f'{defect.label} — {severity}',
             wear_level=None, sheet_start_date=control.date, sheet_start_mileage=control.mileage,
-            catalog_icon=defect.catalog_task.icon if defect.catalog_task else None,
-            dismissed=defect.dismissed_at is not None, sheet_kind='technical_control',
+            catalog_icon=task.icon if task else None,
+            dismissed=signalement.dismissed_at is not None, sheet_kind='technical_control',
             author_display=f"{control.created_by.first_name} {control.created_by.last_name}".strip(),
         ))
 
