@@ -80,7 +80,7 @@ describe('TechnicalControlForm — nouveau PV en modification', () => {
   it("sans l'immatriculation lue, l'enregistrement est impossible et la raison est donnée", () => {
     renderEdit()
     expect((screen.getByRole('button', { name: /Enregistrer les modifications/ }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getAllByText("Saisissez l'immatriculation lue sur le PV pour enregistrer.").length).toBeGreaterThan(0)
+    expect(screen.getAllByText("Pour enregistrer : saisissez l'immatriculation lue sur le PV.").length).toBeGreaterThan(0)
   })
 
   it('remplacer le scan propose de lire le nouveau PV', async () => {

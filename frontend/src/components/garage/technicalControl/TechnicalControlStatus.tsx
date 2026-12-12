@@ -15,10 +15,10 @@ export function TechnicalControlInfoLine({ summary }: SummaryProps) {
     <Group gap={6} wrap="nowrap" align="center">
       <Text fw="bold" style={{ whiteSpace: 'nowrap' }}>Contrôle technique :</Text>
       <Tooltip label={explanation} disabled={!explanation} multiline w={320} withArrow events={{ hover: true, focus: true, touch: true }}>
-        <Group gap={4} wrap="nowrap" c={color} tabIndex={explanation ? 0 : undefined} style={{ cursor: 'help' }}>
+        <Group gap={4} wrap="nowrap" c={color} tabIndex={explanation ? 0 : undefined}>
           {display.alert && <Icon size={16} aria-hidden style={{ flexShrink: 0 }} />}
           <Text c={display.alert ? color : summary && summary.status !== 'not_required' ? undefined : 'dimmed'} fw={display.alert ? 700 : undefined}
-            td={explanation ? 'underline dotted' : undefined}>
+>
             {display.info}
           </Text>
         </Group>

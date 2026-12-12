@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { ActionIcon, Group, Image, Text } from '@mantine/core'
 import { IconX, IconChevronLeft, IconChevronRight, IconZoomIn, IconZoomOut, IconZoomReset } from '@tabler/icons-react'
@@ -55,7 +55,24 @@ export function PhotoLightbox({ photos, index, onIndexChange, onClose, itemLabel
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [index, photos.length, onClose, onIndexChange, scale])
 
-  const onWheel = (e: ReactWheelEvent) => zoomTo(scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2))
+  // Molette : écouteur natif non passif, pour empêcher la page derrière de défiler (React les rend passifs)
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      setScale((s) => {
+        const next = clamp(s * (e.deltaY < 0 ? 1.2 : 1 / 1.2))
+        if (next === 1) setOffset({ x: 0, y: 0 })
+        return next
+      })
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    // Et rien ne défile derrière la visionneuse tant qu'elle est ouverte
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { el.removeEventListener('wheel', onWheel); document.body.style.overflow = overflow }
+  }, [])
 
   const startGesture = () => {
     const points = [...pointers.current.values()]
@@ -93,7 +110,6 @@ export function PhotoLightbox({ photos, index, onIndexChange, onClose, itemLabel
       aria-modal="true"
       tabIndex={-1}
       onClick={onClose}
-      onWheel={onWheel}
       style={{
         position: 'fixed',
         inset: 0,

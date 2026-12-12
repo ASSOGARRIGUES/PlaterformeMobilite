@@ -600,23 +600,33 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   )
 
   const generalError = errors._ || errors.vehicle
-  const blockHint = !scan ? 'Ajoutez le scan du PV pour enregistrer.'
-    : plateWrong ? "L'immatriculation du PV ne correspond pas au véhicule : enregistrement impossible."
-    : plateMissing ? "Saisissez l'immatriculation lue sur le PV pour enregistrer."
-    : checkCount ? 'Validez ou corrigez les champs « à vérifier » pour enregistrer.'
+  // Ce qui empêche d'enregistrer, dit en clair à côté du bouton (revue epic 4) : toutes les raisons, pas seulement la première
+  const blockReasons = [
+    !scan && 'ajoutez le scan du PV',
+    !date && 'saisissez la date du contrôle',
+    mileage === '' && 'saisissez le kilométrage',
+    !result && 'choisissez le résultat',
+    counterVisitInvalid && "choisissez le CT d'origine",
+    expiryIncoherent && 'corrigez la date limite de validité',
+    plateMissing && "saisissez l'immatriculation lue sur le PV",
+    plateWrong && "l'immatriculation du PV ne correspond pas au véhicule",
+    checkCount > 0 && `validez ${checkCount > 1 ? `les ${checkCount} champs` : 'le champ'} « à vérifier »`,
+  ].filter(Boolean) as string[]
+  const blockHint = blockReasons.length
+    ? `Pour enregistrer : ${blockReasons.join(' ; ')}.`
     : null
   const saveBar = (
     <Stack gap={6}>
       {generalError && <Alert color="red" variant="light" icon={<IconFileAlert size={18} />}>{generalError}</Alert>}
       <Group justify="flex-end" wrap="nowrap">
-        {!isMobile && blockHint && <Text fz={12.5} c="dimmed" mr="auto">{blockHint}</Text>}
+        {!isMobile && blockHint && <Text fz={13} c="orange.8" fw={600} mr="auto">{blockHint}</Text>}
         {!isMobile && <Button variant="default" onClick={back}>Annuler</Button>}
         <Button color="cyan" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving} disabled={!canSave}
           leftSection={<IconDeviceFloppy size={18} />} onClick={save}>
           {saveLabel}{checkCount ? ` (${checkCount} champ${checkCount > 1 ? 's' : ''} à vérifier)` : ''}
         </Button>
       </Group>
-      {isMobile && blockHint && <Text fz={12.5} c="dimmed" ta="center">{blockHint}</Text>}
+      {isMobile && blockHint && <Text fz={13} c="orange.8" fw={600} ta="center">{blockHint}</Text>}
     </Stack>
   )
 
