@@ -1,4 +1,5 @@
 import { DefectSeverityEnum } from '../../../types/schema.d'
+import type { TechnicalControl } from '../../../types/garage'
 
 /** Signalement déjà enregistré d'une défaillance : il ne change plus (on l'écarte depuis l'onglet Entretien). */
 export interface SavedSignalement {
@@ -52,3 +53,27 @@ export function signalementsPayload(d: SignalementDefect): { id?: number; catalo
 /** Clé de rapprochement d'une défaillance entre un CT et sa contre-visite : le code, sinon le libellé. */
 export const defectMatchKey = (d: { code?: string | null; label: string }) =>
   (d.code?.trim() || d.label).trim().toLowerCase().replace(/\s+/g, ' ')
+
+// ── Étape « suivi d'entretien » (revue epic 4) : après l'enregistrement du CT ──
+export type StepDefect = SignalementDefect & { id: number; code: string }
+
+/** Défaillances du CT enregistré, prêtes pour l'étape : une majeure ou critique sans signalement est cochée. */
+export const toStepDefects = (control: TechnicalControl): StepDefect[] => control.defects.map((d) => {
+  const saved = (d.signalements ?? []).map((s) => ({
+    id: s.id as number, catalogTaskId: s.catalog_task ?? null, name: s.catalog_task_name || s.name || '', dismissedAt: s.dismissed_at,
+  }))
+  return {
+    key: d.id as number, id: d.id as number, severity: d.severity, label: d.label, code: d.code ?? '', ...NEW_SIGNALEMENT, saved,
+    signalement: d.severity !== DefectSeverityEnum.minor && saved.length === 0,
+  }
+})
+
+/** Envoi : toutes les défaillances par id (une défaillance omise serait supprimée), avec leurs signalements. */
+export const stepPayload = (defects: StepDefect[]) => defects.map((d) => ({
+  id: d.id, severity: d.severity, label: d.label, code: d.code, signalements: signalementsPayload(d),
+}))
+
+export const newSignalementCount = (defects: StepDefect[]) => defects.reduce((n, d) => {
+  const sent = signalementsPayload(d)
+  return n + sent.filter((s) => s.id == null).length
+}, 0)

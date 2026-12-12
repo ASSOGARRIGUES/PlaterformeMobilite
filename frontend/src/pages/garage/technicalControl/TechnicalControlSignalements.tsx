@@ -1,0 +1,170 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { useInvalidate, useOne, useUpdate } from '@refinedev/core'
+import { ActionIcon, Alert, Box, Button, Center, Group, Loader, Paper, Stack, Text, useMantineTheme } from '@mantine/core'
+import { useMediaQuery } from '@mantine/hooks'
+import { IconArrowLeft, IconCertificate, IconChevronRight, IconCircleCheck, IconFileAlert, IconListCheck } from '@tabler/icons-react'
+import { ErrorComponent } from '../../../components/ErrorComponent'
+import { SignalementStep } from '../../../components/garage/technicalControl/SignalementStep'
+import {
+  StepDefect, defectMatchKey, newSignalementCount, signalementError, stepPayload, toStepDefects,
+} from '../../../components/garage/technicalControl/signalementUtils'
+import { ctDate, ctTitle, technicalControlRoute } from '../../../components/garage/technicalControl/technicalControlUtils'
+import useAccessControl from '../../../hooks/useAccessControl'
+import { useReturnTo } from '../../../hooks/useReturnTo'
+import { MaintenanceSummary, TechnicalControl } from '../../../types/garage'
+import { Vehicle } from '../../../types/vehicle'
+import { DefectSeverityEnum, MaintenanceSheetKindEnum } from '../../../types/schema.d'
+
+const RESOURCE = 'garage/technical-control'
+/**
+ * Étape 2 de l'enregistrement d'un CT (revue epic 4, maquette « formulaire v2 », écrans D) : impacter le suivi
+ * d'entretien. Ouverte après l'enregistrement d'un CT qui a des défaillances majeures ou critiques, et depuis le
+ * détail du CT (« Gérer les signalements »). « Passer » n'envoie rien.
+ */
+const TechnicalControlSignalements = () => {
+  const { id: vehicleId, ctId } = useParams<{ id: string; ctId: string }>()
+  const theme = useMantineTheme()
+  const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
+  const navigate = useNavigate()
+  const returnTo = useReturnTo()
+  const invalidate = useInvalidate()
+  const { isAuthorized } = useAccessControl()
+  const { data: controlData, isError } = useOne<TechnicalControl>({ resource: RESOURCE, id: ctId })
+  const { data: vehicleData } = useOne<Vehicle>({ resource: 'vehicle', id: vehicleId })
+  const control = controlData?.data
+  const vehicle = vehicleData?.data
+  const originalId = control?.original?.id
+
+  // Contre-visite : une défaillance déjà signalée sur le CT d'origine, signalement encore ouvert, arrive décochée
+  const { data: originalData } = useOne<TechnicalControl>({ resource: RESOURCE, id: originalId, queryOptions: { enabled: !!originalId } })
+  const { data: maintenanceData } = useOne<MaintenanceSummary>({
+    resource: 'garage/maintenance', id: vehicleId, queryOptions: { enabled: !!originalId && !!isAuthorized('garage.view_vehicle') },
+  })
+  const original = originalData?.data
+  const openOnOriginal = useMemo(() => {
+    const summary = maintenanceData?.data
+    if (!original || !summary) return null
+    const all = [...summary.signalements, ...summary.tasks.flatMap((t) => t.signalements)]
+    const openIds = new Set(all.filter((sig) => sig.sheet_kind === MaintenanceSheetKindEnum.technical_control && sig.sheet_id === original.id).map((sig) => sig.task_id))
+    return new Set(original.defects.filter((d) => (d.signalements ?? []).some((sig) => openIds.has(sig.id as number))).map(defectMatchKey))
+  }, [maintenanceData, original])
+
+  const [defects, setDefects] = useState<StepDefect[] | null>(null)
+  useEffect(() => {
+    if (!control || defects) return
+    if (originalId && (openOnOriginal === null) && isAuthorized('garage.view_vehicle')) return  // attendre de quoi dédoublonner
+    setDefects(toStepDefects(control).map((d) => (
+      d.signalement && openOnOriginal?.has(defectMatchKey(d)) ? { ...d, signalement: false, alreadySignaledOn: original?.date } : d
+    )))
+  }, [control, defects, originalId, openOnOriginal, original, isAuthorized])
+
+  const [showErrors, setShowErrors] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const { mutate: update, isLoading: saving } = useUpdate<TechnicalControl>()
+
+  if (controlData && control && String(control.vehicle) !== vehicleId) return <ErrorComponent errorMessage="Le contrôle technique n'existe pas ou n'est pas accessible" />
+  if (isError) return <ErrorComponent errorMessage="Le contrôle technique n'existe pas ou n'est pas accessible" />
+  if (!control || !defects) return <Center h="60vh"><Loader /></Center>
+  if (!control.can_edit) return <ErrorComponent errorMessage="Vous n'avez pas la permission de modifier ce contrôle technique" />
+
+  const finish = () => returnTo(`/vehicle/${vehicleId}?tab=technical-controls`)
+  const eligible = defects.filter((d) => d.severity !== DefectSeverityEnum.minor)
+  const created = newSignalementCount(defects)
+  const removed = control.defects.reduce((n, d) => n + (d.signalements?.length ?? 0), 0) - defects.reduce((n, d) => n + d.saved.length, 0)
+  const changed = created > 0 || removed > 0
+  const saveLabel = created > 0 ? `Créer ${created} signalement${created > 1 ? 's' : ''}` : 'Enregistrer'
+
+  const save = () => {
+    if (defects.some((d) => signalementError(d))) { setShowErrors(true); return }
+    if (!changed) { finish(); return }
+    setError(null)
+    update({
+      resource: RESOURCE, id: control.id, values: { defects: stepPayload(defects) }, mutationMode: 'pessimistic',
+      successNotification: () => ({ type: 'success' as const, message: created > 0 ? `${created} signalement${created > 1 ? 's' : ''} créé${created > 1 ? 's' : ''}` : 'Signalements mis à jour' }),
+      errorNotification: false,
+    }, {
+      onSuccess: () => {
+        invalidate({ resource: 'vehicle', invalidates: ['list', 'detail'], id: control.vehicle })
+        invalidate({ resource: 'garage/maintenance', invalidates: ['detail'], id: control.vehicle })
+        invalidate({ resource: RESOURCE, invalidates: ['all'] })
+        finish()
+      },
+      onError: (e: unknown) => {
+        const data = (e as { response?: { data?: Record<string, unknown> } })?.response?.data
+        const first = data && Object.values(data)[0]
+        setError(typeof first === 'string' ? first : Array.isArray(first) && typeof first[0] === 'string' ? first[0] : "L'enregistrement a échoué. Vérifiez la connexion et réessayez.")
+      },
+    })
+  }
+
+  const steps = (
+    <Group gap={6} fz={12.5} fw={700}>
+      <Group gap={4} c="teal.8"><IconCircleCheck size={15} aria-hidden />CT enregistré</Group>
+      <IconChevronRight size={14} color="var(--mantine-color-dimmed)" aria-hidden />
+      <Text fz={12.5} fw={700} c="cyan.8">2 · Suivi d'entretien</Text>
+    </Group>
+  )
+  const intro = (
+    <Alert color="teal" variant="light" icon={<IconCertificate size={20} />}>
+      <Text fz={13.5} fw={700}>{ctTitle(control)} enregistré{control.kind === 'counter_visit' ? 'e' : ''}.</Text>
+      <Text fz={13.5}>
+        {eligible.length
+          ? `${eligible.length} défaillance${eligible.length > 1 ? 's' : ''} majeure${eligible.length > 1 ? 's' : ''} ou critique${eligible.length > 1 ? 's' : ''} : chaque tâche choisie devient un signalement dans l'onglet Entretien.`
+          : "Aucune défaillance majeure ni critique : rien à signaler dans l'onglet Entretien."}
+      </Text>
+    </Alert>
+  )
+  const actions = (
+    <Stack gap={6}>
+      {error && <Alert color="red" variant="light" icon={<IconFileAlert size={18} />}>{error}</Alert>}
+      <Group justify="flex-end" wrap="nowrap" gap="sm" style={isMobile ? { flexDirection: 'column-reverse', alignItems: 'stretch' } : undefined}>
+        {!isMobile && <Text fz={12.5} c="dimmed" mr="auto">Les défaillances mineures ne créent pas de signalement.</Text>}
+        <Button variant="default" mih={isMobile ? 48 : undefined} onClick={finish} disabled={saving}>Passer</Button>
+        <Button color="cyan" mih={isMobile ? 48 : undefined} loading={saving} leftSection={<IconListCheck size={18} />} onClick={save}>{saveLabel}</Button>
+      </Group>
+    </Stack>
+  )
+  const header = (
+    <Paper shadow={isMobile ? undefined : 'sm'} p={isMobile ? 'xs' : 'md'} style={isMobile ? { borderBottom: '1px solid var(--mantine-color-default-border)' } : undefined}>
+      <Group gap="sm" wrap="nowrap">
+        <ActionIcon variant="subtle" size={isMobile ? 48 : 44} aria-label="Retour au CT" onClick={() => navigate(technicalControlRoute(Number(vehicleId), control.id), { replace: true })}>
+          <IconArrowLeft size={22} />
+        </ActionIcon>
+        <Box style={{ minWidth: 0 }}>
+          <Text fz={isMobile ? 17 : 20} fw={700}>Suivi d'entretien</Text>
+          <Text fz={12.5} c="dimmed">
+            {vehicle ? <>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" fz={12.5} className="sentry-mask">{vehicle.imat}</Text> · </> : null}
+            {ctTitle(control)}{control.original ? ` (CT d'origine du ${ctDate(control.original.date)})` : ''}
+          </Text>
+        </Box>
+      </Group>
+    </Paper>
+  )
+  const body = (
+    <Stack gap="md">
+      {steps}
+      {intro}
+      <SignalementStep defects={defects} vehicleType={vehicle?.type ?? ''} showErrors={showErrors}
+        onChange={(key, patch) => setDefects(defects.map((d) => (d.key === key ? { ...d, ...patch } : d)))} />
+    </Stack>
+  )
+
+  if (isMobile) {
+    return (
+      <Stack gap={0} style={{ minWidth: 0 }}>
+        {header}
+        <Box p="sm" pb={24}>{body}</Box>
+        <Paper p="sm" shadow="md" style={{ position: 'sticky', bottom: 0, zIndex: 5, borderTop: '1px solid var(--mantine-color-default-border)' }}>{actions}</Paper>
+      </Stack>
+    )
+  }
+  return (
+    <Stack gap="md">
+      {header}
+      <Paper shadow="sm" p="md" maw={900}><Stack gap="lg">{body}{actions}</Stack></Paper>
+    </Stack>
+  )
+}
+
+export default TechnicalControlSignalements

@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useCreate, useGo, useInvalidate, useList, useOne, useUpdate } from '@refinedev/core'
 import {
   ActionIcon, Alert, Anchor, Box, Button, Center, FileButton, Group, Image, Loader, Modal, NumberInput, Paper, Radio, SegmentedControl,
@@ -23,7 +23,7 @@ import { MileageNotAppliedAlert } from '../../../components/garage/stepper/Milea
 import { readAsBase64 } from '../../../components/garage/taskCardUtils'
 import { SEVERITY_ICON } from '../../../components/garage/technicalControl/technicalControlIcons'
 import {
-  SCAN_PDF_MAX_BYTES, SEVERITY_COLOR, ctDate, defaultCtExpiry, expiryTooSoon, formatBytes, platesDiffer,
+  SCAN_PDF_MAX_BYTES, SEVERITY_COLOR, ctDate, defaultCtExpiry, expiryTooSoon, formatBytes, platesDiffer, technicalControlRoute,
 } from '../../../components/garage/technicalControl/technicalControlUtils'
 import {
   defectSeverityLabelMap, humanizeNumber, technicalControlResultCodeMap, technicalControlResultColorMap, technicalControlResultLabelMap,
@@ -31,16 +31,15 @@ import {
 import { useGarageConfig } from '../../../hooks/garage/useGarageConfig'
 import { usePvReader } from '../../../hooks/garage/usePvReader'
 import { PvReadingBanner } from '../../../components/garage/technicalControl/PvReadingBanner'
-import { SignalementStep } from '../../../components/garage/technicalControl/SignalementStep'
 import {
-  NEW_SIGNALEMENT, SignalementDefect, defectMatchKey, signalementError, signalementsPayload,
+  NEW_SIGNALEMENT, SignalementDefect, signalementsPayload,
 } from '../../../components/garage/technicalControl/signalementUtils'
 import { buildPrefill, type CtFormField, type Prefill } from '../../../components/garage/technicalControl/pvPrefill'
 import type { PvReading } from '../../../components/garage/technicalControl/pvParser'
 import useAccessControl from '../../../hooks/useAccessControl'
-import { MaintenanceSummary, MileageEntry, TechnicalControl, TechnicalControlPayload, TechnicalControlSaveResponse } from '../../../types/garage'
+import { MileageEntry, TechnicalControl, TechnicalControlPayload, TechnicalControlSaveResponse } from '../../../types/garage'
 import { Vehicle } from '../../../types/vehicle'
-import { DefectSeverityEnum, MaintenanceSheetKindEnum, TechnicalControlKindEnum, TechnicalControlResultEnum } from '../../../types/schema.d'
+import { DefectSeverityEnum, TechnicalControlKindEnum, TechnicalControlResultEnum } from '../../../types/schema.d'
 import { useReturnTo } from '../../../hooks/useReturnTo'
 
 const RESOURCE = 'garage/technical-control'
@@ -184,7 +183,6 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   })))
   const [errors, setErrors] = useState<FieldErrors>({})
   const [defectLabelErrors, setDefectLabelErrors] = useState(false)
-  const [signalementErrors, setSignalementErrors] = useState(false)
 
   // ── Lecture du PV (story 4.2) : à la création ; en modification, proposée par une modale quand le scan est remplacé
   // (décision de Simon du 2026-12-12). Une saisie de la personne n'est jamais écrasée (D6)
@@ -247,28 +245,6 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
 
   const original = kind === TechnicalControlKindEnum.counter_visit ? origins.find((o) => o.id === originalId) : undefined
 
-  // Contre-visite (story 4.2) : une défaillance déjà signalée sur le CT d'origine, signalement encore ouvert (ni clos
-  // par une intervention ni écarté, d'où la synthèse d'entretien), n'est pas proposée : décochée une fois, avec une note.
-  const { data: maintenanceData } = useOne<MaintenanceSummary>({
-    resource: 'garage/maintenance', id: vehicle.id, queryOptions: { enabled: !!original && !!isAuthorized('garage.view_vehicle') },
-  })
-  const openOnOriginal = useMemo(() => {
-    const summary = maintenanceData?.data
-    if (!original || !summary) return new Set<string>()
-    const all = [...summary.signalements, ...summary.tasks.flatMap((t) => t.signalements)]
-    const openIds = new Set(all.filter((sig) => sig.sheet_kind === MaintenanceSheetKindEnum.technical_control && sig.sheet_id === original.id).map((sig) => sig.task_id))
-    return new Set(original.defects.filter((d) => (d.signalements ?? []).some((sig) => openIds.has(sig.id as number))).map(defectMatchKey))
-  }, [maintenanceData, original])
-  const dedupeDone = useRef(new Set<number>())
-  useEffect(() => {
-    if (!original || openOnOriginal.size === 0) return
-    const keys = new Set(defects
-      .filter((d) => d.id == null && !dedupeDone.current.has(d.key) && openOnOriginal.has(defectMatchKey(d)))
-      .map((d) => d.key))
-    if (keys.size === 0) return
-    keys.forEach((key) => dedupeDone.current.add(key))
-    setDefects((prev) => prev.map((d) => (keys.has(d.key) ? { ...d, signalement: false, alreadySignaledOn: original.date } : d)))
-  }, [defects, original, openOnOriginal])
   const computedExpiry = defaultCtExpiry({ kind, date: toIso(date), result, originalDate: original?.date, rule })
   // S et R : délai légal, toujours calculé ; seule la validité d'un A se corrige d'après le PV
   const expiryEditable = result === TechnicalControlResultEnum.favorable
@@ -279,6 +255,7 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   const saving = creating || updating
 
   const returnTo = useReturnTo()
+  const navigate = useNavigate()
   const back = () => returnTo(`/vehicle/${vehicle.id}?tab=technical-controls`)
 
   const pickScan = async (file: File | null, expected: 'image' | 'pdf') => {
@@ -365,8 +342,6 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     if (!isoDate || !result) return
     if (defects.some((d) => !d.label.trim())) { setDefectLabelErrors(true); return }
     setDefectLabelErrors(false)
-    if (defects.some((d) => signalementError(d))) { setSignalementErrors(true); return }
-    setSignalementErrors(false)
     const payload: Partial<TechnicalControlPayload> = {
       kind,
       original: kind === TechnicalControlKindEnum.counter_visit ? originalId : null,
@@ -388,7 +363,11 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
       invalidate({ resource: RESOURCE, invalidates: ['all'] })
       const warning = data.warnings?.find((w) => w.code === 'mileage_not_applied')
       if (warning) showNotification({ color: 'orange', title: 'Kilométrage du véhicule non mis à jour', message: warning.message, autoClose: 10000 })
-      back()
+      // Étape 2 (revue epic 4) : impacter le suivi d'entretien, s'il y a une défaillance majeure ou critique sans
+      // signalement. Remplace le formulaire dans l'historique : le retour arrière ne ramène pas au formulaire rempli.
+      const toSignal = data.defects.some((d) => d.severity !== DefectSeverityEnum.minor && !(d.signalements ?? []).length)
+      if (toSignal) navigate(`${technicalControlRoute(vehicle.id, data.id)}/signalements`, { replace: true })
+      else back()
     }
     const onError = (error: unknown) => setErrors(apiFieldErrors(error))
     const notifications = {
@@ -574,16 +553,7 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
         </Button>
       </FormSection>
 
-      {defects.some((d) => d.severity !== DefectSeverityEnum.minor) && (
-        <FormSection n={5} title="Créer des signalements" hint={`${defects.filter((d) => (d.signalement || d.saved.length > 0) && d.severity !== DefectSeverityEnum.minor).length} coché(s)`}>
-          <SignalementStep
-            defects={defects} vehicleType={vehicle.type ?? ''} showErrors={signalementErrors}
-            onChange={(key, patch) => { touch('defects'); setDefects(defects.map((d) => (d.key === key ? { ...d, ...patch } : d))) }}
-          />
-        </FormSection>
-      )}
-
-      <FormSection n={defects.some((d) => d.severity !== DefectSeverityEnum.minor) ? 6 : 5} title="Informations du PV">
+      <FormSection n={5} title="Informations du PV">
         <TextInput label={checkLabel('Immatriculation lue sur le PV', 'plate')} required size="md" placeholder="Ex. AB-123-CD" value={plate}
           onChange={(e) => { touch('plate'); setPlate(e.currentTarget.value) }}
           error={errors.plate_read || (plateDiffers ? 'Différente de celle du véhicule' : undefined)} styles={toCheckStyles(MONO_FIELD_48, checking('plate'))} className="sentry-mask" />

@@ -8,7 +8,7 @@ import {
 import { useMediaQuery } from '@mantine/hooks'
 import {
   IconAlertTriangle, IconArrowLeft, IconChevronRight, IconCircleCheck, IconCornerDownRight, IconFileTypePdf,
-  IconPencil, IconRotateClockwise2,
+  IconListCheck, IconPencil, IconRotateClockwise2,
 } from '@tabler/icons-react'
 import { ErrorComponent } from '../../../components/ErrorComponent'
 import { ScanViewer } from '../../../components/garage/technicalControl/ScanViewer'
@@ -21,7 +21,7 @@ import {
 } from '../../../components/garage/technicalControl/technicalControlUtils'
 import { TechnicalControl } from '../../../types/garage'
 import { Vehicle } from '../../../types/vehicle'
-import { TechnicalControlResultEnum } from '../../../types/schema.d'
+import { DefectSeverityEnum, TechnicalControlResultEnum } from '../../../types/schema.d'
 import { useReturnTo } from '../../../hooks/useReturnTo'
 
 const RESULT_HINT: Record<TechnicalControlResultEnum, string> = {
@@ -98,7 +98,7 @@ const TechnicalControlShow = () => {
   )
 
   const result = <ResultSection control={control} onOpen={openOther} />
-  const defects = <DefectsSection control={control} />
+  const defects = <DefectsSection control={control} onSignalements={() => go({ to: `${technicalControlRoute(Number(vehicleId), control.id)}/signalements` })} />
   const report = <ReportSection control={control} vehicleImat={vehicle?.imat} />
 
   if (isMobile) {
@@ -198,8 +198,9 @@ function ResultSection({ control, onOpen }: { control: TechnicalControl; onOpen:
   )
 }
 
-function DefectsSection({ control }: { control: TechnicalControl }) {
+function DefectsSection({ control, onSignalements }: { control: TechnicalControl; onSignalements: () => void }) {
   const defects = sortDefectsBySeverity(control.defects)
+  const signalable = control.can_edit && defects.some((d) => d.severity !== DefectSeverityEnum.minor)
   return (
     <Section title={`Défaillances${defects.length ? ` (${defects.length})` : ''}`}>
       {defects.length ? (
@@ -231,6 +232,12 @@ function DefectsSection({ control }: { control: TechnicalControl }) {
         </Stack>
       ) : (
         <Group gap={6} c="teal.8"><IconCircleCheck size={18} aria-hidden /><Text fz={14}>Aucune défaillance relevée.</Text></Group>
+      )}
+      {signalable && (
+        // Étape « suivi d'entretien » (revue epic 4) : ajouter ou retirer des signalements après coup
+        <Button variant="default" mih={44} leftSection={<IconListCheck size={18} />} style={{ alignSelf: 'flex-start' }} onClick={onSignalements}>
+          Gérer les signalements
+        </Button>
       )}
     </Section>
   )
