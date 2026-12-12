@@ -461,6 +461,29 @@ class EndContractSerializer(serializers.ModelSerializer):
         return value
 
 
+class BlockingConditionSerializer(serializers.Serializer):
+    """Condition bloquante calculée par garage/alerts.py (stories 4.3 et 4.4)."""
+    key = serializers.CharField()
+    code = serializers.CharField()
+    label = serializers.CharField()
+    action = serializers.CharField()
+    overridable = serializers.BooleanField()
+
+
+class ContractOverrideSerializer(serializers.Serializer):
+    reason = serializers.CharField()
+    created_at = serializers.DateTimeField()
+    created_by = serializers.SerializerMethodField()
+
+    def get_created_by(self, obj) -> str:
+        return f"{obj.created_by.first_name} {obj.created_by.last_name}".strip() or obj.created_by.email
+
+
+class ContractReturnCheckSerializer(serializers.Serializer):
+    blocking_conditions = BlockingConditionSerializer(many=True)
+    overrides = ContractOverrideSerializer(many=True)
+
+
 # WhoAmISerializer is used to get the current user information in the frontend --> it should return {'id', 'username', 'email', 'first_name', 'last_name'}
 class WhoAmISerializer(serializers.ModelSerializer):
     permissions = serializers.SerializerMethodField()

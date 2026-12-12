@@ -26,7 +26,7 @@ def _setup_garage_groups(sender, **kwargs):
     GROUPS_PERMISSIONS = {
         'Garagiste': [
             'view_dashboard', 'view_vehicle', 'manage_intervention', 'manage_inspection',
-            'add_technicalcontrol', 'view_technicalcontrol',
+            'add_technicalcontrol', 'view_technicalcontrol', 'change_vehicle_status',
         ],
         'Responsable garagiste': [
             'correct_mileage', 'override_maintenance_block', 'edit_validated_inspection', 'dismiss_signalement',

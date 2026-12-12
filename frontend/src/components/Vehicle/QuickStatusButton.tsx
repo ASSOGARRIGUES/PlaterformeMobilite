@@ -2,12 +2,20 @@ import {Vehicle} from "../../types/vehicle";
 import {MouseEventHandler, useEffect, useState} from "react";
 import {Button, ButtonProps, Loader, useMantineTheme} from "@mantine/core";
 import {VehicleStatusEnum} from "../../types/schema.d";
-import {useUpdate} from "@refinedev/core";
+import {useApiUrl, useCustomMutation, useInvalidate} from "@refinedev/core";
 import {useTimeout} from "@mantine/hooks";
+import {showNotification} from "@mantine/notifications";
+import useAccessControl from "../../hooks/useAccessControl";
+import {useBlockingPanel} from "../../hooks/garage/useBlockingPanel";
+import {extractStepError} from "../../hooks/garage/interventionStepperUtils";
 
 const QuickStatusButton = ({ vehicle, disabled: disabledProps, ...otherProps}: {vehicle: Vehicle | undefined} & ButtonProps) => {
 
-    const {mutate, isLoading} = useUpdate();
+    const apiUrl = useApiUrl();
+    const {mutateAsync, isLoading} = useCustomMutation();
+    const invalidate = useInvalidate();
+    const {isAuthorized} = useAccessControl();
+    const {openIfBlocked} = useBlockingPanel();
 
     //Add a delay to the loading state to prevent flickering
     const [debouncedLoading, setDebouncedLoading] = useState(false);
@@ -35,19 +43,28 @@ const QuickStatusButton = ({ vehicle, disabled: disabledProps, ...otherProps}: {
     const handleClick: MouseEventHandler<HTMLButtonElement> = (e) => {
         e.stopPropagation();
         if(!vehicle) return;
-        mutate({
-            resource: "vehicle",
-            id: vehicle.id,
-            values: {
-                status: vehicle.status === VehicleStatusEnum.maintenance ? VehicleStatusEnum.available : VehicleStatusEnum.maintenance
-            },
-            successNotification: (data, values, resource) => ({
-                message: `Le véhicule a été ${vehicle.status === VehicleStatusEnum.maintenance ? "remis en service" : "placé en maintenance"}`,
-                type: "success",
-                undoableTimeout: 0,
-            })
-        })
+        const status = vehicle.status === VehicleStatusEnum.maintenance ? VehicleStatusEnum.available : VehicleStatusEnum.maintenance;
+
+        const send = async (override_reason?: string) => {
+            await mutateAsync({
+                url: `${apiUrl}/garage/vehicle/${vehicle.id}/status/`,
+                method: "post",
+                values: {status, override_reason},
+                successNotification: {
+                    message: `Le véhicule a été ${status === VehicleStatusEnum.available ? "remis en service" : "placé en maintenance"}`,
+                    type: "success",
+                },
+                errorNotification: false,
+            });
+            invalidate({resource: "vehicle", id: vehicle.id, invalidates: ["list", "many", "detail"]});
+        };
+
+        send().catch((error) => {
+            if(!openIfBlocked(error, "set_available", send, vehicle.imat)) showNotification({color: "red", message: extractStepError(error)});
+        });
     }
+
+    if(!isAuthorized("garage.change_vehicle_status") && !isAuthorized("api.change_vehicle")) return null;
 
     const loader = <Loader size="xs" color={textColor}/>;
 

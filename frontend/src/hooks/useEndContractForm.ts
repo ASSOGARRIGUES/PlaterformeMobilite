@@ -8,6 +8,7 @@ import {EndContract, EndContractWritableFields} from "../types/contract";
 export type UseEndContractFormType = {
     getInputProps:  GetInputProps<EndContractWritableFields>,
     errors: FormErrors,
+    contractId: BaseKey | undefined,
     isFormValid: IsValid<EndContractWritableFields>,
     modal:  {
         submit: (event?: React.FormEvent<HTMLFormElement>) => void
@@ -22,7 +23,7 @@ const useEndContractForm = (): UseEndContractFormType => {
     const[modaVisible, setModalVisible] = useState(false);
     const modalTitle = "Clôturer un contrat";
 
-    const {onFinish, queryResult, setId} = useRefineForm({
+    const {onFinish, queryResult, id, setId} = useRefineForm({
         resource: "contract",
         action:"edit",
         meta:{
@@ -111,7 +112,7 @@ const useEndContractForm = (): UseEndContractFormType => {
 
     const modal = {visible: modaVisible, title: modalTitle, close: closeModal, show: showModal, submit: formSubmit};
 
-    return {getInputProps: form.getInputProps, errors: form.errors, modal, isFormValid: form.isValid};
+    return {getInputProps: form.getInputProps, errors: form.errors, contractId: id, modal, isFormValid: form.isValid};
 
 }
 

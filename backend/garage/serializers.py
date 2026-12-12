@@ -462,6 +462,13 @@ class InspectionMileageEntrySerializer(serializers.Serializer):
     value = serializers.IntegerField()
 
 
+class VehicleStatusSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=[('available', 'Disponible'), ('maintenance', 'En maintenance')])
+    override_reason = serializers.CharField(
+        required=False, allow_blank=True, write_only=True, help_text="Raison de l'outrepassement d'un blocage (responsables)",
+    )
+
+
 class InspectionSheetSerializer(serializers.ModelSerializer):
     vehicle = VehicleSerializer(read_only=True)
     created_by = UserSerializer(read_only=True)

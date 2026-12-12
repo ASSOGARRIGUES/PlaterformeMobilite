@@ -394,6 +394,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contract/{id}/return-check/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Story 4.4 : ce qui fera passer le véhicule en maintenance à la clôture, avec le kilométrage de retour saisi. */
+        get: operations["api_contract_return_check_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contract/{id}/unarchive/": {
         parameters: {
             query?: never;
@@ -1021,6 +1038,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/garage/vehicle/{id}/status/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Remise en disponible ou mise en maintenance d'un véhicule (story 4.4), sans donner le droit de modifier le reste de
+         *     sa fiche : `garage.change_vehicle_status` (garagistes) ou `api.change_vehicle`. Véhicules de toutes ses Actions.
+         */
+        post: operations["api_garage_vehicle_status_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/parking/": {
         parameters: {
             query?: never;
@@ -1338,6 +1375,14 @@ export interface components {
         };
         /** @enum {unknown} */
         BlankEnum: BlankEnum;
+        /** @description Condition bloquante calculée par garage/alerts.py (stories 4.3 et 4.4). */
+        BlockingCondition: {
+            key: string;
+            code: string;
+            label: string;
+            action: string;
+            overridable: boolean;
+        };
         BroadcastViewed: {
             broadcast_id: number;
         };
@@ -1439,6 +1484,12 @@ export interface components {
             archived?: boolean;
             renewed_from?: number | null;
         };
+        ContractOverride: {
+            reason: string;
+            /** Format: date-time */
+            created_at: string;
+            readonly created_by: string;
+        };
         ContractPaymentSummary: {
             readonly payments_sum: number;
             readonly total_due: number;
@@ -1446,6 +1497,10 @@ export interface components {
             readonly discount: number;
             readonly nb_payments: number;
             readonly is_payed: boolean;
+        };
+        ContractReturnCheck: {
+            blocking_conditions: components["schemas"]["BlockingCondition"][];
+            overrides: components["schemas"]["ContractOverride"][];
         };
         /**
          * @description * `waiting` - En attente d'EDL
@@ -2752,6 +2807,11 @@ export interface components {
             parking?: number;
             action: number;
         };
+        VehicleStatus: {
+            status: components["schemas"]["VehicleStatusStatusEnum"];
+            /** @description Raison de l'outrepassement d'un blocage (responsables) */
+            override_reason?: string;
+        };
         /**
          * @description * `available` - Disponible
          *     * `rented` - A dispo
@@ -2759,6 +2819,12 @@ export interface components {
          * @enum {string}
          */
         VehicleStatusEnum: VehicleStatusEnum;
+        /**
+         * @description * `available` - Disponible
+         *     * `maintenance` - En maintenance
+         * @enum {string}
+         */
+        VehicleStatusStatusEnum: VehicleStatusStatusEnum;
         /** @description Statut du CT d'un véhicule, calculé par garage.alerts (choix identiques, vérifiés par un test). */
         VehicleTechnicalControl: {
             id: number | null;
@@ -4083,6 +4149,30 @@ export interface operations {
             };
         };
     };
+    api_contract_return_check_retrieve: {
+        parameters: {
+            query?: {
+                end_kilometer?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this contract. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractReturnCheck"];
+                };
+            };
+        };
+    };
     api_contract_unarchive_partial_update: {
         parameters: {
             query?: never;
@@ -5211,6 +5301,33 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    api_garage_vehicle_status_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VehicleStatus"];
+                "application/x-www-form-urlencoded": components["schemas"]["VehicleStatus"];
+                "multipart/form-data": components["schemas"]["VehicleStatus"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VehicleStatus"];
+                };
             };
         };
     };
@@ -6358,6 +6475,10 @@ export enum TransmissionEnum {
 export enum VehicleStatusEnum {
     available = "available",
     rented = "rented",
+    maintenance = "maintenance"
+}
+export enum VehicleStatusStatusEnum {
+    available = "available",
     maintenance = "maintenance"
 }
 export enum VehicleTypeEnum {

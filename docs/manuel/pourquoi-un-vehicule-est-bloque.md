@@ -1,0 +1,73 @@
+# Pourquoi un véhicule est bloqué
+
+**Pour qui ?** Les **garagistes** et les **référents** ; la dernière partie concerne les **responsables** (Responsable garagiste, Responsable référents).
+**À quoi ça sert ?** Comprendre pourquoi l'application refuse de remettre un véhicule en service ou de le louer, savoir quoi faire, et ce qui se passe au retour d'un contrat.
+
+## 1. Ce qui bloque un véhicule
+
+Un véhicule est **bloqué** tant qu'une de ces conditions est active :
+
+- contrôle technique expiré, défaillances critiques ou contre-visite non faite (**immobilisation légale**) ;
+- contre-visite à faire ;
+- usure **en dessous du seuil critique** mesurée sur une pièce ;
+- tâche d'entretien critique en retard ;
+- trop de kilomètres parcourus depuis la dernière intervention ;
+- pour un contrat : contrôle technique qui expire **avant la fin du contrat** prévue, ou bientôt ; véhicule en maintenance.
+
+Le blocage disparaît de lui-même dès que la cause est réglée (intervention validée, nouveau CT enregistré…).
+
+## 2. Ce qui est refusé
+
+Tant qu'un véhicule est bloqué, l'application refuse :
+
+- de le **remettre en service** (bouton **Remettre en service**) ;
+- de **créer un contrat** avec ce véhicule ;
+- de **reporter la date de fin** d'un contrat en cours ;
+- de **renouveler** un contrat.
+
+Au lieu d'enregistrer, une fenêtre s'ouvre, par exemple « Remise en disponible impossible » ou « Report de la date de fin impossible ». Elle liste **chaque raison** (en rouge) et, sous chacune, **ce qu'il faut faire** (flèche). J'appuie sur **Fermer** : ce que j'avais saisi dans le formulaire est conservé.
+
+*Capture à ajouter : fenêtre « Remise en disponible impossible » vue par un garagiste.*
+
+En bas de la fenêtre, une phrase dit si le blocage peut être outrepassé :
+
+- « Seul un responsable garagiste ou un responsable référents peut outrepasser ce blocage. » : je règle la cause, ou je demande à un responsable ;
+- « Ce blocage ne peut pas être outrepassé, même par un responsable. » : il faut régler la cause. Pour un **renouvellement**, la fenêtre invite à **clôturer le contrat** pour récupérer le véhicule.
+
+## 3. Le bouton de statut
+
+Les garagistes et les référents changent le statut d'un véhicule avec le bouton **Placer en maintenance** / **Remettre en service**, sur la fiche du véhicule et dans la revue des véhicules au parking. Un garagiste peut le faire pour les véhicules de **toutes ses Actions**. Un référent, pour ceux de l'**Action active** (choisie dans le sélecteur d'Action). Le bouton n'agit pas sur un véhicule **loué** : son statut change au retour du contrat.
+
+## 4. Au retour d'un contrat
+
+Quand je **clôture** un contrat, la fenêtre de clôture vérifie le véhicule avec le **kilométrage de retour** que je saisis. Si une condition est active, elle annonce :
+
+> **À la clôture, ce véhicule passera en maintenance**
+
+avec la liste des raisons. Si le contrat avait été créé (ou renouvelé) malgré ce blocage, elle rappelle **la raison donnée, son auteur et la date**.
+
+Il n'y a **rien à choisir** : à la clôture, le véhicule passe en maintenance. Pour le remettre en service ensuite, je passe par le bouton de statut (section 3), une fois la cause réglée.
+
+L'annonce suit le kilométrage : si je corrige le kilométrage saisi, elle peut apparaître ou disparaître.
+
+*Capture à ajouter : fenêtre de clôture avec l'annonce du passage en maintenance.*
+
+Un **renouvellement** n'est pas un retour : le véhicule reste loué et aucune annonce n'apparaît.
+
+## 5. Pour les responsables : outrepasser un blocage
+
+**Pour qui ?** Responsable garagiste et Responsable référents (permission `garage.override_maintenance_block`, voir [les permissions](permissions.md)).
+
+Quand toutes les raisons peuvent être outrepassées, la fenêtre affiche « En tant que responsable, vous pouvez outrepasser ce blocage en donnant une raison. » et un bouton rouge : **Forcer la disponibilité**, **Créer le contrat malgré tout**, **Reporter malgré tout** ou **Renouveler malgré tout**.
+
+1. J'appuie sur le bouton rouge.
+2. J'écris la **raison** (obligatoire). Elle est enregistrée avec mon nom et la date.
+3. J'appuie de nouveau sur le bouton rouge : l'action est refaite avec ma raison.
+
+**Retour** revient à la liste des raisons. Si l'enregistrement échoue pour une autre raison, le message s'affiche dans la fenêtre et ma raison reste saisie.
+
+L'outrepassement ne vaut **que pour cette action** : rien ne reste couvert ensuite. Au retour du contrat, le véhicule passe en maintenance si la cause n'est pas réglée, et la fenêtre de clôture rappelle ma raison.
+
+**Ne s'outrepassent jamais**, même par un responsable : l'immobilisation légale (CT expiré, défaillances critiques, contre-visite non faite) et un CT qui expire avant la fin du contrat. Le bouton rouge n'est alors pas affiché.
+
+*Capture à ajouter : saisie de la raison de l'outrepassement.*

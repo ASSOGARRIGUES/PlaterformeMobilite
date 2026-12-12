@@ -7,7 +7,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema_field, extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema_field, extend_schema
 from rest_framework import viewsets, permissions, serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -21,7 +21,7 @@ from .serializers import VehicleSerializer, BeneficiarySerializer, ContractSeria
     EndContractSerializer, ParkingSerializer, MutationContractSerializer, MutationVehicleSerializer, PaymentSerializer, \
     ContractPaymentSummarySerializer, WhoAmISerializer, WhoAmIPreferencesSerializer, UserActionSerializer, UserActionUpdateSerializer, \
     ShortVehicleSerializer, VehicleActionTransferSerializer, ContractGroupByRefStatsSerializer, ReferentGroupSerializer, \
-    RenewContractSerializer
+    RenewContractSerializer, ContractReturnCheckSerializer
 from core.models import Action
 
 
@@ -53,6 +53,18 @@ def record_contract_override(request, vehicle, checked, vehicle_status, contract
     from garage.alerts import OVERRIDE_CONTEXT_CONTRACT, record_override
     reason, keys = checked
     record_override(vehicle, request.user, reason, OVERRIDE_CONTEXT_CONTRACT, keys, vehicle_status, contract)
+
+
+def set_available_checked(request, vehicle, save, **sent_values):
+    """Remise en disponible (FR-7.3) : refusée tant qu'une condition bloquante n'est pas couverte, `save` sinon. Évaluée
+    avec les valeurs envoyées en même temps (kilométrage, type). Commune à la fiche véhicule et au module garage."""
+    from garage.alerts import OVERRIDE_CONTEXT_SET_AVAILABLE, blocking_for_set_available, record_override
+    reason, keys = check_blocking(request, blocking_for_set_available(vehicle, **sent_values))
+    previous_status = vehicle.status
+    with transaction.atomic():
+        save()
+        record_override(vehicle, request.user, reason, OVERRIDE_CONTEXT_SET_AVAILABLE, keys, previous_status)
+
 
 MUTATION_ACTION = ['create', 'update', 'partial_update']
 RETRIEVE_ACTION = ['retrieve', 'list']
@@ -175,15 +187,9 @@ class VehicleViewSet(ArchivableModelViewSet):
         instance = serializer.instance
         data = serializer.validated_data
         if data.get('status') == 'available' and instance.status != 'available':
-            from garage.alerts import OVERRIDE_CONTEXT_SET_AVAILABLE, blocking_for_set_available, record_override
-            # Évalué avec les valeurs envoyées en même temps (kilométrage, type)
-            reason, keys = check_blocking(
-                self.request, blocking_for_set_available(instance, kilometer=data.get('kilometer'), type=data.get('type')),
-            )
-            previous_status = instance.status
-            with transaction.atomic():
-                super().perform_update(serializer)
-                record_override(instance, self.request.user, reason, OVERRIDE_CONTEXT_SET_AVAILABLE, keys, previous_status)
+            save = super().perform_update
+            set_available_checked(self.request, instance, lambda: save(serializer),
+                                  kilometer=data.get('kilometer'), type=data.get('type'))
             return
         super().perform_update(serializer)
 
@@ -441,6 +447,21 @@ class ContractViewSet(ArchivableModelViewSet):
             ContractSerializer(new_contract, context={'request': request}).data,
             status=201,
         )
+
+    @extend_schema(
+        parameters=[OpenApiParameter('end_kilometer', int, OpenApiParameter.QUERY, required=False)],
+        responses=ContractReturnCheckSerializer,
+    )
+    @action(detail=True, methods=['get'], url_path='return-check')
+    def return_check(self, request, pk=None):
+        """Story 4.4 : ce qui fera passer le véhicule en maintenance à la clôture, avec le kilométrage de retour saisi."""
+        from garage.alerts import get_return_check
+        try:
+            kilometer = int(request.query_params['end_kilometer'])
+        except (KeyError, ValueError):
+            kilometer = None
+        check = get_return_check(self.get_object(), kilometer)
+        return Response(ContractReturnCheckSerializer(check).data)
 
     @action(detail=True, methods=['get', 'patch'], serializer_class=EndContractSerializer)
     def end(self, request, pk=None):

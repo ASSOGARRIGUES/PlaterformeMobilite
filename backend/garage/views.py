@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema, OpenApiParameter
-from api.views import MUTATION_ACTION
+from api.views import MUTATION_ACTION, set_available_checked
 from api.models import Vehicle, Contract
 from .models import (
     TaskCatalog, MileageEntry, InterventionSheet, InterventionTask, GaragePhoto,
@@ -28,7 +28,7 @@ from .serializers import (
     InspectionSheetSerializer, MutationInspectionSheetSerializer, InspectionTaskSerializer,
     MutationInspectionTaskSerializer, UpdateInspectionTaskSerializer, InspectionDamageSerializer,
     MutationInspectionDamageSerializer, UpdateInspectionDamageSerializer, MeasurableTaskSerializer,
-    MaintenanceConfigSerializer, get_measurable_tasks, check_measurements,
+    MaintenanceConfigSerializer, get_measurable_tasks, check_measurements, VehicleStatusSerializer,
     TechnicalControlSerializer, MutationTechnicalControlSerializer, can_edit_technical_control,
 )
 from .filters import TaskCatalogFilter, InterventionSheetFilter, InspectionSheetFilter
@@ -626,6 +626,39 @@ class GarageConfigView(APIView):
     @extend_schema(responses=MaintenanceConfigSerializer)
     def get(self, request):
         return Response(MaintenanceConfigSerializer(get_config()).data)
+
+
+class VehicleStatusView(APIView):
+    """Remise en disponible ou mise en maintenance d'un véhicule (story 4.4), sans donner le droit de modifier le reste de
+    sa fiche : `garage.change_vehicle_status` (garagistes) ou `api.change_vehicle`. Véhicules de toutes ses Actions."""
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=VehicleStatusSerializer, responses=VehicleStatusSerializer)
+    @transaction.atomic
+    def post(self, request, pk):
+        user = request.user
+        if not (user.has_perm('garage.change_vehicle_status') or user.has_perm('api.change_vehicle')):
+            raise PermissionDenied()
+        vehicle = get_object_or_404(Vehicle.objects.select_for_update(), pk=pk)
+        if not _vehicle_in_scope(user, vehicle):
+            raise NotFound()
+        serializer = VehicleStatusSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        if vehicle.archived:
+            raise serializers.ValidationError("Ce véhicule est archivé.")
+        if vehicle.status == 'rented':
+            raise serializers.ValidationError("Ce véhicule est loué : son statut changera au retour du contrat.")
+        new_status = serializer.validated_data['status']
+
+        def save():
+            vehicle.status = new_status
+            vehicle.save(update_fields=['status'])
+
+        if new_status == 'available' and vehicle.status != 'available':
+            set_available_checked(request, vehicle, save)
+        else:
+            save()
+        return Response({'status': vehicle.status})
 
 
 class MaintenanceViewSet(viewsets.ViewSet):

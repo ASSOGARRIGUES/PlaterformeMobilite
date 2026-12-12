@@ -240,7 +240,7 @@ class AlertLevelTestCase(BlockingBase):
         self.assertLess(elapsed, 2)  # cible 100 ms en production ; marge pour la base de test
 
 
-class GuardsTestCase(BlockingBase):
+class GuardsBase(BlockingBase):
 
     def setUp(self):
         super().setUp()
@@ -281,6 +281,9 @@ class GuardsTestCase(BlockingBase):
         if reason is not None:
             data['override_reason'] = reason
         return self.client.patch(f'/api/vehicle/{self.vehicle.id}/', data, format='json')
+
+
+class GuardsTestCase(GuardsBase):
 
     # ── création de contrat ──
 
@@ -514,3 +517,115 @@ class GuardsTestCase(BlockingBase):
         self.assertEqual(self.client.delete(f"/api/contract/{response.data['id']}/").status_code, 204)
         self.vehicle.refresh_from_db()
         self.assertEqual(self.vehicle.status, 'maintenance')
+
+
+class VehicleStatusAPITestCase(GuardsBase):
+    """Story 4.4 : changement de statut depuis le garage, sans droit sur le reste de la fiche véhicule."""
+
+    def post_status(self, user, status='available', reason=None, vehicle=None):
+        self.client.force_authenticate(user=user)
+        data = {'status': status, **({'override_reason': reason} if reason is not None else {})}
+        return self.client.post(f'/api/garage/vehicle/{(vehicle or self.vehicle).id}/status/', data, format='json')
+
+    def status_of(self, vehicle=None):
+        vehicle = vehicle or self.vehicle
+        vehicle.refresh_from_db()
+        return vehicle.status
+
+    def test_garagiste_changes_status_but_not_the_vehicle(self):
+        self.assertEqual(self.post_status(self.garagiste, 'maintenance').status_code, 200)
+        self.assertEqual(self.status_of(), 'maintenance')
+        self.assertEqual(self.post_status(self.garagiste).status_code, 200)
+        self.assertEqual(self.status_of(), 'available')
+        response = self.client.patch(f'/api/vehicle/{self.vehicle.id}/', {'color': 'rouge'}, format='json')
+        self.assertEqual(response.status_code, 403)
+
+    def test_scope_and_permission(self):
+        self.assertEqual(self.post_status(self.garagiste, 'maintenance', vehicle=self.vehicle_b).status_code, 200)  # autre Action du garagiste
+        self.assertEqual(self.post_status(self.garagiste, 'maintenance', vehicle=self.vehicle_c).status_code, 404)
+        self.assertEqual(self.post_status(self.nobody, 'maintenance').status_code, 403)
+        self.assertEqual(self.post_status(self.referent, 'maintenance').status_code, 200)  # api.change_vehicle
+
+    def test_rented_status_is_never_set_nor_left(self):
+        self.assertEqual(self.post_status(self.garagiste, 'rented').status_code, 400)
+        self.vehicle.status = 'rented'
+        self.vehicle.save()
+        self.assertEqual(self.post_status(self.garagiste).status_code, 400)
+        self.assertEqual(self.status_of(), 'rented')
+
+    def test_archived_vehicle_is_refused(self):
+        self.vehicle.status = 'maintenance'
+        self.vehicle.archived = True
+        self.vehicle.save()
+        self.assertEqual(self.post_status(self.garagiste).status_code, 400)
+        self.assertEqual(self.status_of(), 'maintenance')
+
+    def test_status_permission_given_to_garagiste_group(self):
+        self.assertTrue(Group.objects.get(name='Garagiste').permissions.filter(codename='change_vehicle_status').exists())
+        for group in ('Responsable garagiste', 'Responsable référents'):
+            self.assertTrue(Group.objects.get(name=group).permissions.filter(codename='override_maintenance_block').exists())
+
+    def test_blocked_vehicle_needs_a_manager_override(self):
+        self.measure(self.today - 5 * DAY, 1)
+        self.post_status(self.garagiste, 'maintenance')
+        response = self.post_status(self.garagiste)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['blocking_conditions'][0]['code'], 'wear_critical')
+        self.assertEqual(self.post_status(self.garagiste, reason=self.REASON).status_code, 403)
+        self.assertEqual(self.status_of(), 'maintenance')
+        self.assertEqual(self.post_status(self.responsable, reason=self.REASON).status_code, 200)
+        self.assertEqual(self.status_of(), 'available')
+        override = MaintenanceOverride.objects.get()
+        self.assertEqual((override.context, override.created_by, override.vehicle_status),
+                         ('set_available', self.responsable, 'maintenance'))
+
+
+class ReturnCheckTestCase(GuardsBase):
+    """Story 4.4 : raisons du passage en maintenance affichées avant la clôture."""
+
+    def check(self, contract_id, **params):
+        self.client.force_authenticate(user=self.referent)
+        return self.client.get(f'/api/contract/{contract_id}/return-check/', params)
+
+    def test_reasons_and_override_of_the_contract(self):
+        self.measure(self.today - 5 * DAY, 1)
+        contract_id = self.create_contract(self.REASON).data['id']
+        response = self.check(contract_id)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([c['code'] for c in response.data['blocking_conditions']], ['wear_critical'])
+        self.assertEqual([o['reason'] for o in response.data['overrides']], [self.REASON])
+        self.assertEqual(response.data['overrides'][0]['created_by'], 'rr Test')
+
+    def test_override_found_through_the_renewed_contract(self):
+        self.measure(self.today - 5 * DAY, 1)
+        first = Contract.objects.get(pk=self.create_contract(self.REASON).data['id'])
+        renewal = Contract.objects.create(
+            vehicle=self.vehicle, beneficiary=self.beneficiary, start_date=self.today, end_date=self.today + 30 * DAY,
+            price=500, deposit=100, start_kilometer=10000, referent=self.referent, action=self.action_a,
+            status='pending', renewed_from=first,
+        )
+        self.assertEqual([o['reason'] for o in self.check(renewal.id).data['overrides']], [self.REASON])
+
+    def test_return_kilometer_can_add_a_condition(self):
+        self.entry(5000, self.today - 100 * DAY)
+        contract_id = self.create_contract().data['id']
+        self.assertEqual(self.check(contract_id).data, {'blocking_conditions': [], 'overrides': []})
+        self.vehicle.refresh_from_db()
+        before = self.vehicle.kilometer
+        response = self.check(contract_id, end_kilometer=14000)
+        self.assertEqual([c['code'] for c in response.data['blocking_conditions']], ['km_since_last_intervention'])
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.kilometer, before)  # simple aperçu
+
+    def test_renewal_keeps_the_vehicle_rented(self):
+        self.measure(self.today - 5 * DAY, 1)
+        contract_id = self.create_contract(self.REASON).data['id']
+        self.client.force_authenticate(user=self.manager)
+        payload = {**self.contract_payload(end_in_days=60), 'start_date': str(self.today + 30 * DAY),
+                   'closing': {'end_kilometer': 10000, 'price': 500, 'deposit': 100, 'discount': 0}}
+        self.assertEqual(self.client.post(f'/api/contract/{contract_id}/renew/', payload, format='json').status_code, 400)
+        payload['override_reason'] = self.REASON
+        response = self.client.post(f'/api/contract/{contract_id}/renew/', payload, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.status, 'rented')

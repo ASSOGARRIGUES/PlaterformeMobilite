@@ -8,6 +8,7 @@ import {DEBOUNCE_TIME} from "../../constants";
 import {useEffect, useState} from "react";
 import {SelectProps} from "@mantine/core";
 import useAccessControl from "../useAccessControl";
+import {isRetry, silentIfBlocked, useBlockingPanel} from "../garage/useBlockingPanel";
 
 //Building a GetSelectProps function to get the selectProps of a specific field just as the getInputProps function does
 export type ContractGetSelectPropsFields<Values> = <Field extends LooseKeys<Values>>(path: Field) => Prettify<Omit<SelectProps, "data"> & {data: BaseOption[];}> & {isLoading: boolean};
@@ -22,6 +23,7 @@ export type ContractModalReturnType = UseModalFormReturnType<BaseRecord, HttpErr
 
 const useContractModalForm = ({action, redirect=false}: {action: FormAction | undefined, redirect?:RedirectAction | undefined}) => {
     const {isAuthorized} = useAccessControl();
+    const {openIfBlocked} = useBlockingPanel();
 
 
     const initialValues: ContractWritableFields = {
@@ -107,7 +109,11 @@ const useContractModalForm = ({action, redirect=false}: {action: FormAction | un
             resource:"contract",
             action: action,
             redirect: redirect,
-
+            errorNotification: silentIfBlocked,
+            // Un échec du réessai (avec la raison) est affiché par le panneau déjà ouvert
+            onMutationError: (error, variables) => isRetry(variables) || openIfBlocked(error, action === "edit" ? "extend" : "create", async (override_reason) => {
+                await modalForm.modal.submit({...(variables as object), override_reason} as unknown as ContractWritableFields);
+            }),
         },
         initialValues,
         validate: validate,

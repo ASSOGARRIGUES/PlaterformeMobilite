@@ -1728,6 +1728,34 @@ paths:
               schema:
                 $ref: '#/components/schemas/Contract'
           description: ''
+  /api/contract/{id}/return-check/:
+    get:
+      operationId: api_contract_return_check_retrieve
+      description: 'Story 4.4 : ce qui fera passer le véhicule en maintenance à la
+        clôture, avec le kilométrage de retour saisi.'
+      parameters:
+      - in: query
+        name: end_kilometer
+        schema:
+          type: integer
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this contract.
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContractReturnCheck'
+          description: ''
   /api/contract/{id}/unarchive/:
     patch:
       operationId: api_contract_unarchive_partial_update
@@ -3220,6 +3248,42 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/garage/vehicle/{id}/status/:
+    post:
+      operationId: api_garage_vehicle_status_create
+      description: |-
+        Remise en disponible ou mise en maintenance d'un véhicule (story 4.4), sans donner le droit de modifier le reste de
+        sa fiche : `garage.change_vehicle_status` (garagistes) ou `api.change_vehicle`. Véhicules de toutes ses Actions.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VehicleStatus'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VehicleStatus'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VehicleStatus'
+        required: true
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleStatus'
+          description: ''
   /api/parking/:
     get:
       operationId: api_parking_list
@@ -4309,6 +4373,27 @@ components:
     BlankEnum:
       enum:
       - ''
+    BlockingCondition:
+      type: object
+      description: Condition bloquante calculée par garage/alerts.py (stories 4.3
+        et 4.4).
+      properties:
+        key:
+          type: string
+        code:
+          type: string
+        label:
+          type: string
+        action:
+          type: string
+        overridable:
+          type: boolean
+      required:
+      - action
+      - code
+      - key
+      - label
+      - overridable
     BroadcastViewed:
       type: object
       properties:
@@ -4552,6 +4637,21 @@ components:
       - root_contract_id
       - start_date
       - vehicle
+    ContractOverride:
+      type: object
+      properties:
+        reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+          readOnly: true
+      required:
+      - created_at
+      - created_by
+      - reason
     ContractPaymentSummary:
       type: object
       properties:
@@ -4580,6 +4680,20 @@ components:
       - payments_sum
       - price
       - total_due
+    ContractReturnCheck:
+      type: object
+      properties:
+        blocking_conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/BlockingCondition'
+        overrides:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContractOverride'
+      required:
+      - blocking_conditions
+      - overrides
     ContractStatusEnum:
       enum:
       - waiting
@@ -7609,6 +7723,17 @@ components:
           type: integer
       required:
       - action
+    VehicleStatus:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/VehicleStatusStatusEnum'
+        override_reason:
+          type: string
+          writeOnly: true
+          description: Raison de l'outrepassement d'un blocage (responsables)
+      required:
+      - status
     VehicleStatusEnum:
       enum:
       - available
@@ -7618,6 +7743,14 @@ components:
       description: |-
         * `available` - Disponible
         * `rented` - A dispo
+        * `maintenance` - En maintenance
+    VehicleStatusStatusEnum:
+      enum:
+      - available
+      - maintenance
+      type: string
+      description: |-
+        * `available` - Disponible
         * `maintenance` - En maintenance
     VehicleTechnicalControl:
       type: object

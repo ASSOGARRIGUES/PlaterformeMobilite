@@ -50,6 +50,7 @@ import {DatePickerInput} from "@mantine/dates";
 import {DatesRangeValue} from "@mantine/dates/lib/types/DatePickerValue";
 import {Create} from "@refinedev/mantine";
 import BeneficiaryBadge from "../../components/beneficiary/BeneficiaryBadge";
+import {isRetry, silentIfBlocked, useBlockingPanel} from "../../hooks/garage/useBlockingPanel";
 
 // ---------------------------------------------------------------------------
 // ContractForm — handles both creation and renewal in a single component.
@@ -62,9 +63,10 @@ const ContractForm = () => {
     const isRenew = id !== undefined;
 
     const apiUrl = useApiUrl();
-    const {mutate: renewMutate, isLoading: isRenewSaving} = useCustomMutation<Contract>();
+    const {mutateAsync: renewMutate, isLoading: isRenewSaving} = useCustomMutation<Contract>();
     const invalidate = useInvalidate();
     const go = useGo();
+    const {openIfBlocked} = useBlockingPanel();
 
     // Load source contract only in renew mode
     const {queryResult: sourceResult} = useShow<Contract>({
@@ -203,11 +205,21 @@ const ContractForm = () => {
         errors,
         steps: {currentStep, gotoStep},
         setValues,
+        refineCore: {onFinish},
     } = useStepsForm({
         initialValues,
         validate: (values) => validate(values as ContractWritableFields, currentStepRef.current),
         validateInputOnBlur: true,
-        refineCoreProps: {action: "create", redirect: "show"},
+        refineCoreProps: {
+            action: "create",
+            redirect: "show",
+            errorNotification: silentIfBlocked,
+            // Un échec du réessai (avec la raison) est affiché par le panneau déjà ouvert
+            onMutationError: (error, variables): void => {
+                if (!isRetry(variables)) openIfBlocked(error, "create", (override_reason) =>
+                    onFinish({...(variables as object), override_reason} as typeof variables));
+            },
+        },
         transformValues: (values) => ({
             ...values,
             start_kilometer: startKilometerDirty ? values.start_kilometer : undefined,
@@ -322,23 +334,23 @@ const ContractForm = () => {
     // -------------------------------------------------------------------------
     const handleRenewSave = () => {
         if (endForm.validate().hasErrors) return;
-        renewMutate(
-            {
+        const send = async (override_reason?: string) => {
+            const data = await renewMutate({
                 url: `${apiUrl}/contract/${id}/renew/`,
                 method: "post",
                 values: {
                     ...values,
                     start_kilometer: startKilometerDirty ? values.start_kilometer : undefined,
                     closing: endForm.values,
+                    override_reason,
                 },
-            },
-            {
-                onSuccess: (data) => {
-                    invalidate({resource: "contract", invalidates: ["list", "detail"]});
-                    go({to: `/contract/${data.data.id}`});
-                },
-            }
-        );
+                // useCustomMutation ne transmet pas les valeurs à errorNotification : le réessai se reconnaît ici
+                errorNotification: override_reason ? false : silentIfBlocked,
+            });
+            invalidate({resource: "contract", invalidates: ["list", "detail"]});
+            go({to: `/contract/${data.data.id}`});
+        };
+        send().catch((error) => openIfBlocked(error, "renew", send, sourceVehicle?.imat));
     };
 
     // -------------------------------------------------------------------------
