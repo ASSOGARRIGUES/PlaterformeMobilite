@@ -58,15 +58,13 @@ export function BlockingDialog({ action, initial, canOverride, retry, vehicleLab
   )
 }
 
-/** Panneau des blocages (story 4.4). `openIfBlocked` l'ouvre si l'erreur est un blocage ; `retry` renvoie la même requête avec la raison ;
+/** Panneau des blocages (story 4.4). `openPanel` l'ouvre ; `openIfBlocked` seulement si l'erreur est un blocage ; `retry` refait l'action avec la raison ;
  * `vehicleLabel` (immatriculation), s'il est connu, complète « Un problème à régler sur … ». */
 export function useBlockingPanel() {
   const { isAuthorized } = useAccessControl()
   const canOverride = !!isAuthorized('garage.override_maintenance_block')
 
-  const openIfBlocked = (error: unknown, action: BlockedAction, retry: Retry, vehicleLabel?: string): boolean => {
-    const conditions = getBlockingConditions(error)
-    if (!conditions) return false
+  const openPanel = (conditions: BlockingCondition[], action: BlockedAction, retry: Retry, vehicleLabel?: string) => {
     openModal({
       modalId: MODAL_ID,
       // Sans titre de modale : le panneau affiche le sien, qui change à l'étape de la raison (maquettes A2/A3)
@@ -78,8 +76,14 @@ export function useBlockingPanel() {
       closeOnEscape: false,
       children: <BlockingDialog action={action} initial={conditions} canOverride={canOverride} retry={retry} vehicleLabel={vehicleLabel} />,
     })
+  }
+
+  const openIfBlocked = (error: unknown, action: BlockedAction, retry: Retry, vehicleLabel?: string): boolean => {
+    const conditions = getBlockingConditions(error)
+    if (!conditions) return false
+    openPanel(conditions, action, retry, vehicleLabel)
     return true
   }
 
-  return { openIfBlocked }
+  return { openPanel, openIfBlocked }
 }

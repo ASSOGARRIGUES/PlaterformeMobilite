@@ -484,6 +484,23 @@ class ContractReturnCheckSerializer(serializers.Serializer):
     overrides = ContractOverrideSerializer(many=True)
 
 
+class ContractBlockingCheckQuerySerializer(serializers.Serializer):
+    """`vehicle` pour une création, `renewed_from` (contrat renouvelé) pour un renouvellement."""
+    vehicle = serializers.IntegerField(required=False)
+    renewed_from = serializers.IntegerField(required=False)
+    kilometer = serializers.IntegerField(required=False, help_text="Kilométrage initial, ou final du contrat renouvelé")
+    end_date = serializers.DateField(required=False)
+
+    def validate(self, attrs):
+        if 'vehicle' not in attrs and 'renewed_from' not in attrs:
+            raise serializers.ValidationError({'vehicle': "Le véhicule est requis."})
+        return attrs
+
+
+class ContractBlockingCheckSerializer(serializers.Serializer):
+    blocking_conditions = BlockingConditionSerializer(many=True)
+
+
 # WhoAmISerializer is used to get the current user information in the frontend --> it should return {'id', 'username', 'email', 'first_name', 'last_name'}
 class WhoAmISerializer(serializers.ModelSerializer):
     permissions = serializers.SerializerMethodField()

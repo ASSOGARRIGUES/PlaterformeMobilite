@@ -32,7 +32,7 @@ const QuickStatusButton = ({ vehicle, disabled: disabledProps, ...otherProps}: {
 
     const theme = useMantineTheme();
 
-    const label = vehicle?.status === VehicleStatusEnum.maintenance ?  "Remettre en service" : "Placer en maintenance";
+    const label = vehicle?.status === VehicleStatusEnum.maintenance ?  "Remettre en disponible" : "Placer en maintenance";
 
     const disabled = (vehicle?.status !== VehicleStatusEnum.maintenance && vehicle?.status !== VehicleStatusEnum.available) || isLoading || debouncedLoading || disabledProps;
 
@@ -51,7 +51,7 @@ const QuickStatusButton = ({ vehicle, disabled: disabledProps, ...otherProps}: {
                 method: "post",
                 values: {status, override_reason},
                 successNotification: {
-                    message: `Le véhicule a été ${status === VehicleStatusEnum.available ? "remis en service" : "placé en maintenance"}`,
+                    message: `Le véhicule a été ${status === VehicleStatusEnum.available ? "remis en disponible" : "placé en maintenance"}`,
                     type: "success",
                 },
                 errorNotification: false,

@@ -40,6 +40,6 @@ describe('QuickStatusButton (story 4.4, AC 5)', () => {
   it.each(['garage.change_vehicle_status', 'api.change_vehicle'])('est affiché avec %s', (perm) => {
     permissions = [perm]
     renderButton()
-    expect(screen.getByRole('button', { name: 'Remettre en service' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Remettre en disponible' })).toBeTruthy()
   })
 })

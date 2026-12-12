@@ -15,6 +15,9 @@ export const BLOCKED_ACTIONS: Record<BlockedAction, { title: string; force: stri
 // Échap ferme toutes les modales ouvertes : sans cet attribut, le formulaire de contrat dessous se fermerait aussi.
 const KEEP_FORM_OPEN = { 'data-mantine-stop-propagation': true }
 
+// À partir de xs : largeur du texte, sans rétrécir (le texte serait tronqué). px="md" : la paire la plus longue tient dans la modale de 440 px.
+const FOOTER_BUTTON = { ...KEEP_FORM_OPEN, flex: { base: 1, xs: 'none' }, px: 'md', size: 'lg', fz: 'md' }
+
 type Props = {
   action: BlockedAction
   conditions: BlockingCondition[]
@@ -50,8 +53,8 @@ export function BlockingReasonPanel({ action, conditions, canOverride, vehicleLa
         error={error}
       />
       <Footer>
-        <Button {...KEEP_FORM_OPEN} flex={1} size="lg" fz="md" variant="default" disabled={loading} onClick={() => setStep('reasons')}>Retour</Button>
-        <Button {...KEEP_FORM_OPEN} flex={1} size="lg" fz="md" color="red.8" loading={loading} disabled={!reason.trim()} onClick={() => onOverride(reason.trim())}>
+        <Button {...FOOTER_BUTTON} variant="default" disabled={loading} onClick={() => setStep('reasons')}>Retour</Button>
+        <Button {...FOOTER_BUTTON} color="red.8" loading={loading} disabled={!reason.trim()} onClick={() => onOverride(reason.trim())}>
           {BLOCKED_ACTIONS[action].force}
         </Button>
       </Footer>
@@ -91,9 +94,9 @@ export function BlockingReasonPanel({ action, conditions, canOverride, vehicleLa
         </Text>
       </Group>
       <Footer>
-        <Button {...KEEP_FORM_OPEN} data-autofocus flex={1} size="lg" fz="md" variant="default" onClick={onClose}>Fermer</Button>
+        <Button {...FOOTER_BUTTON} data-autofocus variant="default" onClick={onClose}>Fermer</Button>
         {overridable && canOverride && (
-          <Button {...KEEP_FORM_OPEN} flex={1} size="lg" fz="md" color="red.8" onClick={() => setStep('override')}>{BLOCKED_ACTIONS[action].force}</Button>
+          <Button {...FOOTER_BUTTON} color="red.8" onClick={() => setStep('override')}>{BLOCKED_ACTIONS[action].force}</Button>
         )}
       </Footer>
     </Stack>
@@ -108,7 +111,7 @@ const Header = ({ icon, title }: { icon: ReactNode; title: string }) => (
   </Group>
 )
 
-/** Boutons empilés en pleine largeur sur téléphone (l'action en haut), côte à côte au-delà. */
+/** Boutons empilés en pleine largeur sur téléphone (l'action en haut), alignés à droite au-delà. */
 const Footer = ({ children }: { children: ReactNode }) => (
-  <Flex direction={{ base: 'column-reverse', xs: 'row' }} gap="xs">{children}</Flex>
+  <Flex direction={{ base: 'column-reverse', xs: 'row' }} justify="flex-end" gap="xs">{children}</Flex>
 )
