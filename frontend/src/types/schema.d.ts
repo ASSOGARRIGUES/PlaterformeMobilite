@@ -1021,28 +1021,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/garage/vehicle/{id}/override/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @description Outrepassement motivé d'un blocage (story 4.3, FR-7.3) : POST /api/garage/vehicle/{id}/override/.
-         *
-         *     Couvre les clés des conditions outrepassables actives pour le contexte. Une condition non outrepassable
-         *     (immobilisation légale, CT expirant avant la fin du contrat) → 403 sans rien enregistrer.
-         */
-        post: operations["api_garage_vehicle_override_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/parking/": {
         parameters: {
             query?: never;
@@ -1419,12 +1397,6 @@ export interface components {
          * @enum {string}
          */
         CatalogTaskIconEnum: CatalogTaskIconEnum;
-        /**
-         * @description * `set_available` - Remise en disponible
-         *     * `contract_create` - Création ou prolongation de contrat
-         * @enum {string}
-         */
-        ContextEnum: ContextEnum;
         Contract: {
             readonly id: number;
             start_kilometer?: number;
@@ -1741,32 +1713,6 @@ export interface components {
             date: string;
             km: number | null;
             wear_level: number | null;
-        };
-        MaintenanceOverride: {
-            readonly id: number;
-            vehicle: number;
-            readonly created_by: components["schemas"]["User"];
-            /** Format: date-time */
-            readonly created_at: string;
-            reason: string;
-            context: components["schemas"]["ContextEnum"];
-            /** @description Clés des conditions couvertes */
-            condition_keys?: unknown;
-            /** Format: date-time */
-            readonly consumed_at: string | null;
-            /** @description Contrat créé, prolongé ou renouvelé grâce à l'outrepassement */
-            readonly contract: number | null;
-            /** @description Statut du véhicule juste avant l'action débloquée */
-            readonly vehicle_status: string;
-        };
-        MaintenanceOverrideRequest: {
-            reason: string;
-            context: components["schemas"]["ContextEnum"];
-            /**
-             * Format: date
-             * @description Fin du contrat prévue (obligatoire pour contract_create)
-             */
-            end_date?: string | null;
         };
         MaintenancePeriodicity: {
             km: number | null;
@@ -5265,33 +5211,6 @@ export interface operations {
             };
         };
     };
-    api_garage_vehicle_override_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MaintenanceOverrideRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["MaintenanceOverrideRequest"];
-                "multipart/form-data": components["schemas"]["MaintenanceOverrideRequest"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MaintenanceOverride"];
-                };
-            };
-        };
-    };
     api_parking_list: {
         parameters: {
             query?: {
@@ -6308,10 +6227,6 @@ export enum CatalogTaskIconEnum {
     light = "light",
     engine = "engine",
     body = "body"
-}
-export enum ContextEnum {
-    set_available = "set_available",
-    contract_create = "contract_create"
 }
 export enum ContractStatusEnum {
     waiting = "waiting",
