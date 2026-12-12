@@ -1752,6 +1752,12 @@ export interface components {
             context: components["schemas"]["ContextEnum"];
             /** @description Clés des conditions couvertes */
             condition_keys?: unknown;
+            /** Format: date-time */
+            readonly consumed_at: string | null;
+            /** @description Contrat créé, prolongé ou renouvelé grâce à l'outrepassement */
+            readonly contract: number | null;
+            /** @description Statut du véhicule juste avant l'action débloquée */
+            readonly vehicle_status: string;
         };
         MaintenanceOverrideRequest: {
             reason: string;

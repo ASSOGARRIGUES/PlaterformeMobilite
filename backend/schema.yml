@@ -5319,13 +5319,30 @@ components:
           $ref: '#/components/schemas/ContextEnum'
         condition_keys:
           description: Clés des conditions couvertes
+        consumed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        contract:
+          type: integer
+          readOnly: true
+          nullable: true
+          description: Contrat créé, prolongé ou renouvelé grâce à l'outrepassement
+        vehicle_status:
+          type: string
+          readOnly: true
+          description: Statut du véhicule juste avant l'action débloquée
       required:
+      - consumed_at
       - context
+      - contract
       - created_at
       - created_by
       - id
       - reason
       - vehicle
+      - vehicle_status
     MaintenanceOverrideRequest:
       type: object
       properties:

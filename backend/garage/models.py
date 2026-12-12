@@ -530,7 +530,8 @@ class TechnicalControlDefect(models.Model):
 
 
 class MaintenanceOverride(models.Model):
-    """Outrepassement motivé d'un blocage (story 4.3, FR-7.3) : couvre les clés des conditions outrepassables actives."""
+    """Outrepassement motivé d'un blocage (story 4.3, FR-7.3) : couvre les clés des conditions outrepassables actives,
+    pour une seule action (remise en disponible, création, prolongation ou renouvellement de contrat)."""
     CONTEXT_CHOICES = [
         ('set_available', 'Remise en disponible'),
         ('contract_create', 'Création ou prolongation de contrat'),
@@ -542,6 +543,15 @@ class MaintenanceOverride(models.Model):
     reason = models.TextField()
     context = models.CharField(max_length=20, choices=CONTEXT_CHOICES)
     condition_keys = models.JSONField(default=list, help_text="Clés des conditions couvertes")
+    # Usage unique (décision de Simon du 2026-12-12) : consommé par l'action qu'il débloque
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    contract = models.ForeignKey(
+        'api.Contract', null=True, blank=True, on_delete=models.SET_NULL, related_name='maintenance_overrides',
+        help_text="Contrat créé, prolongé ou renouvelé grâce à l'outrepassement",
+    )
+    vehicle_status = models.CharField(
+        max_length=20, blank=True, help_text="Statut du véhicule juste avant l'action débloquée",
+    )
 
     class Meta:
         verbose_name = "Outrepassement de blocage"

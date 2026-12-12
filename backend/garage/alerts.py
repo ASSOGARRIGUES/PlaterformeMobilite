@@ -663,9 +663,9 @@ ALERT_LEVEL_CHOICES = [
 OVERRIDE_CONTEXT_SET_AVAILABLE = 'set_available'
 OVERRIDE_CONTEXT_CONTRACT = 'contract_create'
 KM_REFERENCE_SOURCES = ('contract', 'migration')  # dernier kilométrage connu à l'activation du module
-# Un outrepassement sert l'action qu'il débloque (remise en disponible, contrat) : au-delà, la situation a pu s'aggraver
-# (km, usure, nouvelle mise en maintenance) sans changer de clé. Valeur par défaut, à confirmer (question ouverte n° 1).
-OVERRIDE_VALIDITY = timedelta(hours=24)
+# Un outrepassement sert une seule action, qui le consomme (décision de Simon du 2026-12-12) : rien ne reste couvert
+# ensuite. Pas encore utilisé, il expire après OVERRIDE_PENDING (outrepassement demandé puis action abandonnée).
+OVERRIDE_PENDING = timedelta(hours=1)
 
 
 def _d(value):
@@ -937,16 +937,32 @@ def get_fleet_alerts(vehicles, today=None) -> list:
     return result
 
 
-def active_override_keys(vehicle, context, now=None) -> set:
-    """Clés couvertes par les outrepassements récents (OVERRIDE_VALIDITY) du véhicule pour ce contexte."""
+def pending_overrides(vehicle, context, now=None) -> list:
+    """Outrepassements du véhicule pour ce contexte, pas encore consommés et demandés depuis moins de OVERRIDE_PENDING."""
     from django.utils import timezone
     from .models import MaintenanceOverride
-    since = (now or timezone.now()) - OVERRIDE_VALIDITY
-    keys = set()
-    overrides = MaintenanceOverride.objects.filter(vehicle=vehicle, context=context, created_at__gte=since)
-    for condition_keys in overrides.values_list('condition_keys', flat=True):
-        keys.update(condition_keys or [])
-    return keys
+    since = (now or timezone.now()) - OVERRIDE_PENDING
+    return list(MaintenanceOverride.objects.filter(
+        vehicle=vehicle, context=context, consumed_at__isnull=True, created_at__gte=since,
+    ))
+
+
+def apply_overrides(conditions, overrides) -> tuple:
+    """(conditions qui bloquent encore, outrepassements utilisés) : un outrepassement est utilisé s'il couvre une
+    condition active ; il est consommé par l'action quand elle aboutit (consume_overrides)."""
+    covered = set().union(*(set(o.condition_keys or []) for o in overrides))
+    active = {c['key'] for c in conditions if c['overridable']}
+    return uncovered(conditions, covered), [o for o in overrides if active & set(o.condition_keys or [])]
+
+
+def consume_overrides(overrides, vehicle_status, contract=None) -> None:
+    """Marque les outrepassements utilisés : ils ne couvrent plus rien. vehicle_status : statut d'avant l'action."""
+    from django.utils import timezone
+    from .models import MaintenanceOverride
+    if overrides:
+        MaintenanceOverride.objects.filter(id__in=[o.id for o in overrides]).update(
+            consumed_at=timezone.now(), contract=contract, vehicle_status=vehicle_status,
+        )
 
 
 def uncovered(conditions, covered_keys) -> list:
@@ -977,7 +993,8 @@ def override_candidates(vehicle, context, end_date=None) -> tuple:
     return [c for c in conditions if not c['overridable']], [c['key'] for c in conditions if c['overridable']]
 
 
-def blocking_for_set_available(vehicle, **new_values) -> list:
-    """Conditions qui empêchent la remise en disponible, évaluées avec les valeurs envoyées (kilométrage, type)."""
+def blocking_for_set_available(vehicle, **new_values) -> tuple:
+    """(conditions qui empêchent la remise en disponible, outrepassements utilisés), évaluées avec les valeurs
+    envoyées (kilométrage, type)."""
     candidate = _with(vehicle, **new_values)
-    return uncovered(get_blocking_conditions(candidate), active_override_keys(vehicle, OVERRIDE_CONTEXT_SET_AVAILABLE))
+    return apply_overrides(get_blocking_conditions(candidate), pending_overrides(vehicle, OVERRIDE_CONTEXT_SET_AVAILABLE))

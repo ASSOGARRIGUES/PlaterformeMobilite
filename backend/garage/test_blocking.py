@@ -359,7 +359,7 @@ class GuardsTestCase(BlockingBase):
 
     # ── remise en disponible et outrepassement ──
 
-    def test_set_available_blocked_then_overridden_then_new_key_blocks(self):
+    def test_set_available_blocked_then_overridden_then_blocked_again(self):
         self.vehicle.status = 'maintenance'
         self.vehicle.save()
         self.measure(self.today - 5 * DAY, 1)
@@ -368,13 +368,13 @@ class GuardsTestCase(BlockingBase):
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data['condition_keys'], [get_blocking_conditions(self.vehicle)[0]['key']])
         self.assertEqual(self.set_available().status_code, 200)
-        # Nouvelle mesure critique sur une autre tâche : nouvelle clé, nouveau blocage
+        # Nouvelle mesure critique sur une autre tâche : les deux bloquent (l'outrepassement a été consommé)
         other = TaskCatalog.objects.create(name='Disques', vehicle_types=['voiture'], is_wear_task=True)
         self.vehicle.status = 'maintenance'
         self.vehicle.save()
         self.measure(self.today - 1 * DAY, 2, task=other)
         response = self.set_available()
-        self.assertEqual([c['code'] for c in response.data['blocking_conditions']], ['wear_critical'])
+        self.assertEqual([c['code'] for c in response.data['blocking_conditions']], ['wear_critical', 'wear_critical'])
 
     def test_override_refused_for_legal_immobilization_without_permission_or_out_of_scope(self):
         self.ct(add_months(self.today, -30))
@@ -392,13 +392,39 @@ class GuardsTestCase(BlockingBase):
         self.assertEqual(self.override(reason='   ').status_code, 400)
         self.assertEqual(self.override('contract_create').status_code, 400)  # end_date obligatoire
 
-    def test_override_expires_after_24_hours(self):
+    def test_unused_override_expires_after_one_hour(self):
         self.vehicle.status = 'maintenance'
         self.vehicle.save()
         self.measure(self.today - 5 * DAY, 1)
         self.assertEqual(self.override().status_code, 201)
-        MaintenanceOverride.objects.update(created_at=timezone.now() - datetime.timedelta(hours=25))
+        MaintenanceOverride.objects.update(created_at=timezone.now() - datetime.timedelta(minutes=61))
         self.assertEqual(self.set_available().status_code, 400)
+
+    def test_override_is_single_use(self):
+        self.vehicle.status = 'maintenance'
+        self.vehicle.save()
+        self.measure(self.today - 5 * DAY, 1)
+        self.assertEqual(self.override().status_code, 201)
+        self.assertEqual(self.set_available().status_code, 200)
+        override = MaintenanceOverride.objects.get()
+        self.assertIsNotNone(override.consumed_at)
+        self.assertEqual(override.vehicle_status, 'maintenance')
+        # Même condition, même clé : l'outrepassement déjà utilisé ne couvre plus rien
+        self.vehicle.status = 'maintenance'
+        self.vehicle.save()
+        self.assertEqual(self.set_available().status_code, 400)
+
+    def test_refused_action_does_not_consume_override(self):
+        self.measure(self.today - 5 * DAY, 1)
+        self.assertEqual(self.override('contract_create', end_date=str(self.today + 30 * DAY)).status_code, 201)
+        self.entry(5000, self.today - 100 * DAY)
+        payload = self.contract_payload()
+        payload['start_kilometer'] = 14000  # ajoute la condition des 8 000 km, non couverte
+        self.client.force_authenticate(user=self.referent)
+        self.assertEqual(self.client.post('/api/contract/', payload, format='json').status_code, 400)
+        self.assertIsNone(MaintenanceOverride.objects.get().consumed_at)
+        self.assertEqual(self.create_contract().status_code, 201)
+        self.assertIsNotNone(MaintenanceOverride.objects.get().consumed_at)
 
     def test_set_available_checked_with_sent_kilometer(self):
         self.vehicle.status = 'maintenance'
@@ -448,3 +474,17 @@ class GuardsTestCase(BlockingBase):
         self.assertEqual(self.client.delete(f"/api/contract/{response.data['id']}/").status_code, 204)
         self.vehicle.refresh_from_db()
         self.assertEqual(self.vehicle.status, 'available')
+
+    def test_destroy_within_15_minutes_restores_maintenance_of_overridden_contract(self):
+        self.vehicle.status = 'maintenance'
+        self.vehicle.save()
+        self.measure(self.today - 2 * DAY, 1)
+        self.assertEqual(self.override('contract_create', end_date=str(self.today + 30 * DAY)).status_code, 201)
+        response = self.create_contract()
+        self.assertEqual(response.status_code, 201, response.data)
+        override = MaintenanceOverride.objects.get()
+        self.assertEqual((override.contract_id, override.vehicle_status), (response.data['id'], 'maintenance'))
+        self.client.force_authenticate(user=self.referent)
+        self.assertEqual(self.client.delete(f"/api/contract/{response.data['id']}/").status_code, 204)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.status, 'maintenance')

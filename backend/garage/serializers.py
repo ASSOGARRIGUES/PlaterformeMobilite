@@ -1241,4 +1241,6 @@ class MaintenanceOverrideSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = MaintenanceOverride
-        fields = ['id', 'vehicle', 'created_by', 'created_at', 'reason', 'context', 'condition_keys']
+        fields = ['id', 'vehicle', 'created_by', 'created_at', 'reason', 'context', 'condition_keys', 'consumed_at',
+                  'contract', 'vehicle_status']
+        read_only_fields = ['consumed_at', 'contract', 'vehicle_status']
