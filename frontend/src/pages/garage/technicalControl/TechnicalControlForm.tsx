@@ -678,13 +678,16 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
             Vérifier {checkCount} champ{checkCount > 1 ? 's' : ''}
           </Button>
         ) : (
-          <Button color="cyan" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving} disabled={!canSave}
-            leftSection={<IconDeviceFloppy size={18} />} onClick={save}>
+          // Mobile : pas de texte sous le bouton (trop de place, revue epic 4) ; le bouton grisé reste touchable et dit
+          // pourquoi l'enregistrement est impossible
+          <Button color="cyan" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving}
+            disabled={!canSave && !(isMobile && blockHint)} data-disabled={!canSave || undefined} aria-disabled={!canSave}
+            leftSection={<IconDeviceFloppy size={18} />}
+            onClick={canSave ? save : () => showNotification({ color: 'orange', title: 'Enregistrement impossible', message: blockHint })}>
             {saveLabel}
           </Button>
         )}
       </Group>
-      {isMobile && blockHint && <Text fz={13} c="orange.8" fw={600} ta="center">{blockHint}</Text>}
     </Stack>
   )
 
@@ -782,11 +785,12 @@ function MobileScanStrip({ scan, top, reader, filled, toCheck, onNext, onReplace
   let title: ReactNode = scanName(scan)
   let sub: ReactNode = `${scan.kind === 'pdf' ? 'PDF' : 'Photo compressée'}${scan.size ? ` · ${formatBytes(scan.size)}` : ''}`
   if (reader?.status === 'done') {
-    title = <Group gap={6} wrap="nowrap"><IconCircleCheck size={16} color="var(--mantine-color-teal-8)" aria-hidden />PV lu · {filled} champ{filled > 1 ? 's' : ''} rempli{filled > 1 ? 's' : ''}</Group>
-    sub = toCheck ? <Text component="span" fz={12.5} fw={700} c="orange.9">{toCheck} à vérifier avant d'enregistrer</Text> : 'Tout est vérifié'
+    // Libellés courts : à 360 px, le bandeau porte aussi « Vérifier » et « Remplacer »
+    title = <Group gap={6} wrap="nowrap" component="span"><IconCircleCheck size={16} color="var(--mantine-color-teal-8)" aria-hidden />PV lu · {filled} champ{filled > 1 ? 's' : ''}</Group>
+    sub = toCheck ? <Text component="span" fz={12.5} fw={700} c="orange.9">{toCheck} à vérifier</Text> : 'Tout est vérifié'
   } else if (reader?.status === 'failed') {
-    title = 'PV non lu automatiquement'
-    sub = 'Saisissez les champs à la main'
+    title = 'PV non lu'
+    sub = 'Champs à saisir à la main'
   }
   return (
     <Paper px="sm" py={8} radius={0} shadow="xs" style={{ position: 'sticky', top, zIndex: 6, borderBottom: '1px solid var(--mantine-color-default-border)', transition: 'top 150ms' }}>
@@ -795,8 +799,8 @@ function MobileScanStrip({ scan, top, reader, filled, toCheck, onNext, onReplace
         <Box style={{ flex: 1, minWidth: 0 }}>
           {reading && reader ? <PvReadingProgress state={reader} onCancel={reader.cancel} /> : (
             <>
-              <Text fz={13.5} fw={700} truncate>{title}</Text>
-              <Text fz={12.5} c="dimmed" truncate>{sub}</Text>
+              <Text component="div" fz={13.5} fw={700} truncate>{title}</Text>
+              <Text component="div" fz={12.5} c="dimmed" truncate>{sub}</Text>
             </>
           )}
         </Box>
