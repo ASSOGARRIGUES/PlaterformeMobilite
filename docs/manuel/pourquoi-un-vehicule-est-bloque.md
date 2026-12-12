@@ -20,7 +20,7 @@ Le blocage disparaît de lui-même dès que la cause est réglée (intervention 
 
 Tant qu'un véhicule est bloqué, l'application refuse :
 
-- de le **remettre en disponible** (bouton **Remettre en service**) ;
+- de le **remettre en disponible** (bouton **Remettre en disponible**) ;
 - de **créer un contrat** avec ce véhicule ;
 - de **reporter la date de fin** d'un contrat en cours ;
 - de **renouveler** un contrat.
@@ -34,9 +34,25 @@ En bas de la fenêtre, une phrase dit si le blocage peut être outrepassé :
 - « Seul un responsable garagiste ou un responsable référents peut outrepasser ce blocage. » : je règle la cause, ou je demande à un responsable ;
 - « Ce blocage ne peut pas être outrepassé, même par un responsable. » : il faut régler la cause. Pour un **renouvellement**, la fenêtre invite à **clôturer le contrat** pour récupérer le véhicule.
 
+### Pour un contrat, le blocage est annoncé pendant la saisie
+
+Je n'ai pas à remplir tout le formulaire pour découvrir un blocage. L'application vérifie le véhicule quand j'appuie sur **Étape suivante** :
+
+| Moment | Ce qui est vérifié |
+|---|---|
+| Fin de l'étape 1 : **Cibles** (création) ou **Clôture** (renouvellement) | Le véhicule, avec le kilométrage saisi (initial pour une création, final pour un renouvellement) |
+| Fin de l'étape 2 : **Objet du contrat** | La même chose, plus la **date de fin** : c'est ici que peut apparaître « CT valable jusqu'au…, avant la fin du contrat » |
+| **Enregistrer** | Une dernière vérification, au cas où la situation aurait changé entre-temps |
+
+Si le véhicule est bloqué, la fenêtre s'ouvre et je **reste à l'étape** : je peux choisir un autre véhicule, corriger le kilométrage ou raccourcir le contrat.
+
+Si le message « Vérification du véhicule impossible » s'affiche (connexion coupée par exemple), ma saisie est gardée : j'appuie de nouveau sur **Étape suivante**.
+
+Le **report de la date de fin** d'un contrat en cours n'a pas d'étapes : il est vérifié à l'enregistrement.
+
 ## 3. Le bouton de statut
 
-Les garagistes et les référents changent le statut d'un véhicule avec le bouton **Placer en maintenance** / **Remettre en service**, sur la fiche du véhicule et dans la revue des véhicules au parking. Un garagiste peut le faire pour les véhicules de **toutes ses Actions**. Un référent, pour ceux de l'**Action active** (choisie dans le sélecteur d'Action). Le bouton n'agit pas sur un véhicule **loué** : son statut change au retour du contrat.
+Les garagistes et les référents changent le statut d'un véhicule avec le bouton **Placer en maintenance** / **Remettre en disponible**, sur la fiche du véhicule et dans la revue des véhicules au parking. Un garagiste peut le faire pour les véhicules de **toutes ses Actions**. Un référent, pour ceux de l'**Action active** (choisie dans le sélecteur d'Action). Le bouton n'agit pas sur un véhicule **loué** : son statut change au retour du contrat.
 
 ## 4. Au retour d'un contrat
 
@@ -70,9 +86,11 @@ Quand toutes les raisons peuvent être outrepassées, la fenêtre affiche « En 
 
 1. J'appuie sur le bouton rouge.
 2. J'écris la **raison** (obligatoire). Elle est enregistrée avec mon nom et la date.
-3. J'appuie de nouveau sur le bouton rouge : l'action est refaite avec ma raison.
+3. J'appuie de nouveau sur le bouton rouge : l'action est refaite avec ma raison (pour un contrat en cours de saisie, je passe à l'étape suivante).
 
 **Retour** revient à la liste des raisons. Si l'enregistrement échoue pour une autre raison, le message s'affiche dans la fenêtre et ma raison reste saisie.
+
+**Pour un contrat**, je donne la raison **dès que le blocage est annoncé**, puis je passe à l'étape suivante. Elle est gardée et enregistrée avec le contrat à la fin : la fenêtre ne se rouvre pas pour les mêmes raisons. Elle se rouvre seulement si une raison **que je n'ai pas encore vue** apparaît : je donne alors une nouvelle raison, qui remplace la première. Si je change de véhicule, ma raison est oubliée.
 
 L'outrepassement ne vaut **que pour cette action** : rien ne reste couvert ensuite. Au retour du contrat, le véhicule passe en maintenance si la cause n'est pas réglée, et la fenêtre de clôture rappelle ma raison.
 

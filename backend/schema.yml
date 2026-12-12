@@ -1789,6 +1789,43 @@ paths:
               schema:
                 $ref: '#/components/schemas/Contract'
           description: ''
+  /api/contract/blocking-check/:
+    get:
+      operationId: api_contract_blocking_check_retrieve
+      description: |-
+        Story 4.4 : conditions qui bloqueraient la création d'un contrat (`vehicle`) ou le renouvellement de
+        `renewed_from`, annoncées pendant la saisie. Même calcul que l'envoi final, sans rien écrire.
+      parameters:
+      - in: query
+        name: end_date
+        schema:
+          type: string
+          format: date
+      - in: query
+        name: kilometer
+        schema:
+          type: integer
+        description: Kilométrage initial, ou final du contrat renouvelé
+      - in: query
+        name: renewed_from
+        schema:
+          type: integer
+      - in: query
+        name: vehicle
+        schema:
+          type: integer
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContractBlockingCheck'
+          description: ''
   /api/contract/get_archived/:
     get:
       operationId: api_contract_get_archived_retrieve
@@ -4648,6 +4685,15 @@ components:
       - root_contract_id
       - start_date
       - vehicle
+    ContractBlockingCheck:
+      type: object
+      properties:
+        blocking_conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/BlockingCondition'
+      required:
+      - blocking_conditions
     ContractOverride:
       type: object
       properties:

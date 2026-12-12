@@ -15,13 +15,14 @@ from rest_framework.filters import SearchFilter, OrderingFilter
 from rest_framework.response import Response
 
 from .filters import VehicleFilter
-from .permissions import CanViewContract, ModelPermissionsWithView
+from .permissions import CanAddContract, CanViewContract, ModelPermissionsWithView
 from .models import Vehicle, Beneficiary, Contract, Parking, Payment
 from .serializers import VehicleSerializer, BeneficiarySerializer, ContractSerializer, UserSerializer, \
     EndContractSerializer, ParkingSerializer, MutationContractSerializer, MutationVehicleSerializer, PaymentSerializer, \
     ContractPaymentSummarySerializer, WhoAmISerializer, WhoAmIPreferencesSerializer, UserActionSerializer, UserActionUpdateSerializer, \
     ShortVehicleSerializer, VehicleActionTransferSerializer, ContractGroupByRefStatsSerializer, ReferentGroupSerializer, \
-    RenewContractSerializer, ContractReturnCheckSerializer
+    RenewContractSerializer, ContractReturnCheckSerializer, ContractBlockingCheckQuerySerializer, \
+    ContractBlockingCheckSerializer
 from core.models import Action
 
 
@@ -447,6 +448,26 @@ class ContractViewSet(ArchivableModelViewSet):
             ContractSerializer(new_contract, context={'request': request}).data,
             status=201,
         )
+
+    @extend_schema(parameters=[ContractBlockingCheckQuerySerializer], responses=ContractBlockingCheckSerializer)
+    @action(detail=False, methods=['get'], url_path='blocking-check', permission_classes=[CanAddContract],
+            pagination_class=None, filter_backends=[])
+    def blocking_check(self, request):
+        """Story 4.4 : conditions qui bloqueraient la création d'un contrat (`vehicle`) ou le renouvellement de
+        `renewed_from`, annoncées pendant la saisie. Même calcul que l'envoi final, sans rien écrire."""
+        from garage.alerts import get_contract_blocking_conditions
+        query = ContractBlockingCheckQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        params = query.validated_data
+        renewed_from = params.get('renewed_from')
+        if renewed_from is not None:
+            vehicle = get_object_or_404(self.get_queryset(), pk=renewed_from).vehicle
+        else:
+            vehicle = get_object_or_404(Vehicle, pk=params['vehicle'], action=request.user.current_action)
+        conditions = get_contract_blocking_conditions(
+            vehicle, params.get('end_date'), include_status=renewed_from is None, kilometer=params.get('kilometer'),
+        )
+        return Response(ContractBlockingCheckSerializer({'blocking_conditions': conditions}).data)
 
     @extend_schema(
         parameters=[OpenApiParameter('end_kilometer', int, OpenApiParameter.QUERY, required=False)],

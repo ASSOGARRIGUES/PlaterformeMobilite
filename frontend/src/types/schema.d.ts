@@ -427,6 +427,26 @@ export interface paths {
         patch: operations["api_contract_unarchive_partial_update"];
         trace?: never;
     };
+    "/api/contract/blocking-check/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Story 4.4 : conditions qui bloqueraient la création d'un contrat (`vehicle`) ou le renouvellement de
+         *     `renewed_from`, annoncées pendant la saisie. Même calcul que l'envoi final, sans rien écrire.
+         */
+        get: operations["api_contract_blocking_check_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contract/get_archived/": {
         parameters: {
             query?: never;
@@ -1483,6 +1503,9 @@ export interface components {
             ended_at?: string | null;
             archived?: boolean;
             renewed_from?: number | null;
+        };
+        ContractBlockingCheck: {
+            blocking_conditions: components["schemas"]["BlockingCondition"][];
         };
         ContractOverride: {
             reason: string;
@@ -4223,6 +4246,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Contract"];
+                };
+            };
+        };
+    };
+    api_contract_blocking_check_retrieve: {
+        parameters: {
+            query?: {
+                end_date?: string;
+                /** @description Kilométrage initial, ou final du contrat renouvelé */
+                kilometer?: number;
+                renewed_from?: number;
+                vehicle?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractBlockingCheck"];
                 };
             };
         };

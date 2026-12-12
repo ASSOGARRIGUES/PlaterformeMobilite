@@ -1,7 +1,7 @@
 import { Button, Stack, Text } from '@mantine/core'
 import { IconAlertTriangle } from '@tabler/icons-react'
 import { BlockingCondition } from '../../types/garage'
-import { BlockingConditionList, Footer, Header } from './BlockingReasonPanel'
+import { BlockingConditionList, Footer, FOOTER_BUTTON, Header } from './BlockingReasonPanel'
 
 type MaintenanceWarningModalProps = {
   conditions: BlockingCondition[]
@@ -30,8 +30,8 @@ export function MaintenanceWarningModal({ conditions, rented, vehicleImat, onCon
           : <>En validant, le véhicule {imat} passera en maintenance. Aucun contrat ne pourra être créé tant qu&apos;il n&apos;est pas remis en disponible.</>}
       </Text>
       <Footer>
-        <Button data-autofocus flex={1} size="lg" fz="md" variant="default" onClick={onCancel}>Modifier la saisie</Button>
-        <Button flex={1} size="lg" fz="md" color="orange.9" onClick={onConfirm}>Confirmer et valider</Button>
+        <Button {...FOOTER_BUTTON} data-autofocus variant="default" onClick={onCancel}>Modifier la saisie</Button>
+        <Button {...FOOTER_BUTTON} color="orange.9" onClick={onConfirm}>Confirmer et valider</Button>
       </Footer>
     </Stack>
   )

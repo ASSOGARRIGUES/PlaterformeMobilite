@@ -18,3 +18,10 @@ class CanViewContract(permissions.BasePermission):
 
     def has_permission(self, request, view):
         return bool(request.user and request.user.is_authenticated and request.user.has_perm('api.view_contract'))
+
+
+class CanAddContract(permissions.BasePermission):
+    """Aperçu des blocages d'un contrat : même droit que sa création ou son renouvellement (`api.add_contract`)."""
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated and request.user.has_perm('api.add_contract'))
