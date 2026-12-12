@@ -536,6 +536,18 @@ class TechnicalControlAPITestCase(TechnicalControlAPIBase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('incohérente', str(response.data['expiry_date']))
 
+    def test_patch_of_defects_only_skips_plate_duplicate_and_expiry_checks(self):
+        # CT enregistré avant les règles de la revue : sans immatriculation, validité lue trop courte, doublon de date
+        control = self.create_ct()
+        TechnicalControl.objects.filter(pk=control.pk).update(
+            plate_read='', expiry_date=control.date + datetime.timedelta(days=18), expiry_date_source='read',
+        )
+        twin = self.create_ct(date=(self.today - datetime.timedelta(days=1)).isoformat())
+        TechnicalControl.objects.filter(pk=twin.pk).update(date=control.date)
+        response = self.patch(control, {'defects': [{'severity': 'minor', 'label': 'Essuie-glace usé'}]})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(self.patch(control, {'plate_read': ''}).status_code, 400)
+
     def test_delete_is_not_allowed(self):
         control = self.create_ct()
         self.client.force_authenticate(user=self.responsable)

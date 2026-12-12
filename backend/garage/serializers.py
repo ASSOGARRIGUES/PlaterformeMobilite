@@ -995,9 +995,16 @@ class MutationTechnicalControlSerializer(serializers.ModelSerializer):
             attrs['original'] = None
         if instance is not None and instance.kind == 'periodic':
             self._check_counter_visits_kept(instance, kind, current('result'), control_date)
-        self._check_expiry_date(attrs, instance, current('result'), control_date)
-        self._check_plate(current('plate_read', ''), vehicle)
-        self._check_duplicate(instance, vehicle, kind, control_date, current('report_number', ''))
+        # En modification, chaque contrôle ne porte que sur les champs envoyés : l'étape « suivi d'entretien » n'envoie
+        # que les défaillances, et un CT enregistré avant ces règles ne doit pas devenir impossible à modifier.
+        def sent(*fields):
+            return instance is None or any(field in attrs for field in fields)
+        if sent('expiry_date', 'date', 'result'):
+            self._check_expiry_date(attrs, instance, current('result'), control_date)
+        if sent('plate_read'):
+            self._check_plate(current('plate_read', ''), vehicle)
+        if sent('kind', 'date', 'report_number'):
+            self._check_duplicate(instance, vehicle, kind, control_date, current('report_number', ''))
         if 'defects' in attrs:
             self._check_defects(attrs['defects'], instance, vehicle)
 
