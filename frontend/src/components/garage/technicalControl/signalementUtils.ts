@@ -44,7 +44,8 @@ export function signalementError(d: SignalementDefect): string | null {
 /** Signalements envoyés à l'API : les enregistrés (par id), puis les nouveaux. */
 export function signalementsPayload(d: SignalementDefect): { id?: number; catalog_task?: number; name?: string }[] {
   const kept = d.saved.map((s) => ({ id: s.id }))
-  if (!eligible(d) || !d.signalement) return kept
+  // Une défaillance qui a déjà des signalements reste cochée (case grisée) : les tâches ajoutées partent aussi
+  if (!eligible(d) || !(d.signalement || d.saved.length)) return kept
   const tasks = d.taskIds.map((id) => ({ catalog_task: id }))
   const free = d.free && d.freeName.trim() ? [{ name: d.freeName.trim() }] : []
   return [...kept, ...tasks, ...free]
