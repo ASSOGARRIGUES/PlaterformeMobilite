@@ -12,7 +12,7 @@ import { showNotification } from '@mantine/notifications'
 import {
   IconAlertTriangle, IconArrowLeft, IconCalculator, IconCamera, IconCertificate, IconDeviceFloppy, IconFileAlert,
   IconFileSearch, IconFileTypePdf, IconFileUpload, IconHistory, IconInfoCircle, IconLock, IconPencil, IconPlus, IconReplace,
-  IconRotateClockwise2, IconTrash, IconCheck,
+  IconRotateClockwise2, IconTrash, IconCheck, IconEyeExclamation, IconArrowDown, IconCircleCheck,
 } from '@tabler/icons-react'
 import Compressor from 'compressorjs'
 import dayjs from 'dayjs'
@@ -198,6 +198,8 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     setToCheck((prev) => { if (!prev.has(field)) return prev; const next = new Set(prev); next.delete(field); return next })
   }
   const checking = (field: CtFormField) => toCheck.has(field)
+  const [confirmed, setConfirmed] = useState<Set<CtFormField>>(new Set())
+  const confirmField = (field: CtFormField) => { touch(field); setConfirmed((prev) => new Set(prev).add(field)) }
   const preloadReader = reader.preload
   useEffect(() => { if (readerOn) preloadReader() }, [readerOn, preloadReader])
   const applied = useRef<PvReading | null>(null)
@@ -395,18 +397,36 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
       véhicule (<Text component="span" ff="monospace" fw={700} inherit className="sentry-mask">{vehicle.imat}</Text>). <b>Ce PV ne peut pas être enregistré pour ce véhicule</b> : vérifiez que c'est le bon PV, ou corrigez l'immatriculation si elle a été mal lue.
     </Alert>
   )
-  // En ligne (inline-flex) : l'astérisque reste sur la même ligne et le libellé garde la hauteur d'un libellé simple
-  const checkLabel = (text: string, field: CtFormField) => checking(field) ? (
-    <Group gap={6} component="span" wrap="nowrap" data-to-check style={{ display: 'inline-flex', verticalAlign: 'bottom' }}>
-      {text}
-      <Button component="span" role="button" tabIndex={0} size="compact-xs" color="orange" variant="filled" h={20} fz={12}
-        onClick={(e) => { e.preventDefault(); touch(field) }}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); touch(field) } }}
-        aria-label={`${text} : valider la valeur lue`} leftSection={<IconCheck size={12} />}>
-        Valider la valeur lue
-      </Button>
-    </Group>
-  ) : text
+  // Champ « à vérifier » (revue epic 4, maquette v2 B) : l'état est sur le champ, l'action « Confirmer » SOUS le champ,
+  // pour que deux libellés côte à côte restent alignés. Le bloc porte la cible du bouton « Suivant ».
+  const withCheck = (field: CtFormField, text: string, control: ReactNode) => (
+    <Box data-to-check={checking(field) || undefined} style={{ minWidth: 0 }}>
+      {control}
+      {checking(field) ? (
+        <Group gap={8} mt={6} wrap="wrap">
+          <Group gap={4} wrap="nowrap"><IconEyeExclamation size={15} color="var(--mantine-color-orange-8)" aria-hidden /><Text fz={12.5} fw={600} c="orange.9">Lu sur le PV, à vérifier</Text></Group>
+          <Button size="compact-sm" variant="outline" color="orange" leftSection={<IconCheck size={14} />} onClick={() => confirmField(field)}
+            aria-label={`${text} : confirmer la valeur lue`}>Confirmer</Button>
+        </Group>
+      ) : confirmed.has(field) && (
+        <Group gap={4} mt={6} wrap="nowrap"><IconCircleCheck size={14} color="var(--mantine-color-teal-8)" aria-hidden /><Text fz={12.5} fw={600} c="teal.8">Valeur lue confirmée</Text></Group>
+      )}
+    </Box>
+  )
+  const nextToCheck = () => document.querySelector('[data-to-check]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  const checkSummary = checkCount > 0 ? (
+    <Paper radius="md" p={8} pl={12} bg="orange.0" style={{ border: '1px solid var(--mantine-color-orange-6)' }}>
+      <Group gap={8} wrap="nowrap">
+        <IconEyeExclamation size={18} color="var(--mantine-color-orange-8)" aria-hidden />
+        <Text fz={13.5} fw={600} c="orange.9" style={{ flex: 1 }}>{checkCount} champ{checkCount > 1 ? 's' : ''} lu{checkCount > 1 ? 's' : ''} sur le PV à vérifier</Text>
+        <Button size="compact-md" variant="outline" color="orange" rightSection={<IconArrowDown size={16} />} onClick={nextToCheck}>Suivant</Button>
+      </Group>
+    </Paper>
+  ) : prefill && confirmed.size > 0 ? (
+    <Paper radius="md" p={8} pl={12} bg="teal.0" style={{ border: '1px solid var(--mantine-color-teal-3)' }}>
+      <Group gap={8} wrap="nowrap"><IconCircleCheck size={18} color="var(--mantine-color-teal-8)" aria-hidden /><Text fz={13.5} fw={600} c="teal.9">Tous les champs lus sont vérifiés.</Text></Group>
+    </Paper>
+  ) : null
   const showMileageWarning = !editing && !!latestEntry && !!date && dayjs(latestEntry.date).isAfter(dayjs(date), 'day')
 
   const scanSection = (
@@ -440,20 +460,20 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
 
   const fields = (
     <>
+      {checkSummary}
       {plateAlertOnTop && plateAlert}
       <FormSection n={2} title="Contrôle">
-        {checking('kind') && <Text fz={13} c="orange.8">{checkLabel('Genre du contrôle lu sur le PV', 'kind')}</Text>}
-        <SegmentedControl
+        {withCheck('kind', 'Genre du contrôle', <SegmentedControl
           fullWidth size="md" value={kind}
           onChange={(value) => { touch('kind'); setKind(value as TechnicalControlKindEnum); if (value === TechnicalControlKindEnum.periodic) setOriginalId(null) }}
           data={[
             { value: TechnicalControlKindEnum.periodic, label: <Group gap={6} justify="center" wrap="nowrap" mih={40}><IconCertificate size={18} />CT périodique</Group> },
             { value: TechnicalControlKindEnum.counter_visit, label: <Group gap={6} justify="center" wrap="nowrap" mih={40}><IconRotateClockwise2 size={18} />Contre-visite</Group> },
           ]}
-        />
-        {kind === TechnicalControlKindEnum.counter_visit && (
+        />)}
+        {kind === TechnicalControlKindEnum.counter_visit && withCheck('original', "CT d'origine", (
           <Select
-            label={checkLabel("CT d'origine", 'original')} required size="md" styles={toCheckStyles(FIELD_48, checking('original'))}
+            label={"CT d'origine"} required size="md" styles={toCheckStyles(FIELD_48, checking('original'))}
             placeholder={origins.length ? 'Choisir le CT défavorable' : 'Aucun CT défavorable enregistré'}
             data={origins.map((o) => ({ value: String(o.id), label: `${ctDate(o.date)} · ${technicalControlResultCodeMap[o.result]} · ${technicalControlResultLabelMap[o.result].replace('Défavorable — ', '')}` }))}
             value={originalId != null ? String(originalId) : null}
@@ -461,15 +481,15 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
             error={errors.original} inputWrapperOrder={DESCRIPTION_BELOW}
             description={<Group gap={4} component="span" wrap="nowrap"><IconInfoCircle size={14} />La validité d'une contre-visite favorable part de la date du CT d'origine.</Group>}
           />
-        )}
+        ))}
         <SimpleGrid cols={isMobile ? 1 : 2} spacing="sm">
-          <DatePickerInput
-            label={checkLabel('Date du contrôle', 'date')} aria-label="Date du contrôle" required size="md" styles={toCheckStyles(FIELD_48, checking('date'))} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
+          {withCheck('date', 'Date du contrôle', <DatePickerInput
+            label={'Date du contrôle'} aria-label="Date du contrôle" required size="md" styles={toCheckStyles(FIELD_48, checking('date'))} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
             value={date} onChange={(value) => { touch('date'); setDate(value) }} maxDate={new Date()} minDate={original ? fromIso(original.date) ?? undefined : undefined}
             error={errors.date}
-          />
-          <NumberInput
-            label={checkLabel('Kilométrage relevé', 'mileage')} required size="md" styles={toCheckStyles(FIELD_48, checking('mileage'))} thousandSeparator=" " rightSection={<Text fz={14} c="dimmed" pr={8}>km</Text>}
+          />)}
+          {withCheck('mileage', 'Kilométrage relevé', <NumberInput
+            label={'Kilométrage relevé'} required size="md" styles={toCheckStyles(FIELD_48, checking('mileage'))} thousandSeparator=" " rightSection={<Text fz={14} c="dimmed" pr={8}>km</Text>}
             rightSectionWidth={44} min={0} allowDecimal={false} placeholder="Ex. 140 500" disabled={editing}
             value={mileage} onChange={(value) => { touch('mileage'); setMileage(value === '' ? '' : Number(value)) }}
             error={errors.mileage} inputWrapperOrder={DESCRIPTION_BELOW}
@@ -478,14 +498,13 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
             ) : (
               <Group gap={4} component="span" wrap="nowrap"><IconHistory size={14} />Dernier relevé : {humanizeNumber(vehicle.kilometer)} km</Group>
             )}
-          />
+          />)}
         </SimpleGrid>
         {showMileageWarning && latestEntry && <MileageNotAppliedAlert moreRecentEntry={latestEntry} />}
       </FormSection>
 
       <FormSection n={3} title="Résultat">
-        {checking('result') && <Text fz={13} c="orange.8">{checkLabel('Résultat lu sur le PV', 'result')}</Text>}
-        <Radio.Group value={result} onChange={(value) => { touch('result'); setResult(value as TechnicalControlResultEnum) }} error={errors.result}>
+        {withCheck('result', 'Résultat', <Radio.Group value={result} onChange={(value) => { touch('result'); setResult(value as TechnicalControlResultEnum) }} error={errors.result}>
           <Stack gap={8}>
             {Object.values(TechnicalControlResultEnum).map((value) => {
               const color = technicalControlResultColorMap[value]
@@ -507,9 +526,9 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
               )
             })}
           </Stack>
-        </Radio.Group>
-        <DatePickerInput
-          label={checkLabel('Date limite de validité', 'expiry_date')} aria-label="Date limite de validité" size="md" styles={toCheckStyles(FIELD_48, checking('expiry_date'))} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
+        </Radio.Group>)}
+        {withCheck('expiry_date', 'Date limite de validité', <DatePickerInput
+          label={'Date limite de validité'} aria-label="Date limite de validité" size="md" styles={toCheckStyles(FIELD_48, checking('expiry_date'))} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
           leftSection={result && !expiryEditable ? <IconLock size={18} /> : <IconCalculator size={18} />}
           readOnly={!expiryEditable} minDate={date ?? undefined}
           value={expiry} onChange={(value) => { touch('expiry_date'); setManualExpiry(value) }} error={errors.expiry_date} inputWrapperOrder={DESCRIPTION_BELOW}
@@ -517,7 +536,7 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
             rulesLoaded={rulesLoaded} vehicleTypeLabel={vehicle.type === 'scouter' ? 'scooter' : 'voiture'}
             readFromPv={!!prefill?.expiryNote?.kept && toIso(manualExpiry) === prefill.expiryNote.read}
             onReset={() => { touch('expiry_date'); setManualExpiry(null) }} />}
-        />
+        />)}
         {expiryIncoherent && !checking('expiry_date') && (
           <Text fz={13} c="red.7">Incohérente pour un CT favorable (moins de 6 mois après le contrôle) : vérifiez la date du PV ou utilisez la date calculée.</Text>
         )}
@@ -554,16 +573,16 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
       </FormSection>
 
       <FormSection n={5} title="Informations du PV">
-        <TextInput label={checkLabel('Immatriculation lue sur le PV', 'plate')} required size="md" placeholder="Ex. AB-123-CD" value={plate}
+        {withCheck('plate', 'Immatriculation lue sur le PV', <TextInput label={'Immatriculation lue sur le PV'} required size="md" placeholder="Ex. AB-123-CD" value={plate}
           onChange={(e) => { touch('plate'); setPlate(e.currentTarget.value) }}
-          error={errors.plate_read || (plateDiffers ? 'Différente de celle du véhicule' : undefined)} styles={toCheckStyles(MONO_FIELD_48, checking('plate'))} className="sentry-mask" />
+          error={errors.plate_read || (plateDiffers ? 'Différente de celle du véhicule' : undefined)} styles={toCheckStyles(MONO_FIELD_48, checking('plate'))} className="sentry-mask" />)}
         {plateDiffers && !plateAlertOnTop && plateAlert}
         <SimpleGrid cols={isMobile ? 1 : 2} spacing="sm">
-          <TextInput label={checkLabel('Centre de contrôle', 'center')} size="md" styles={toCheckStyles(FIELD_48, checking('center'))} placeholder="Nom du centre" value={center} className="sentry-mask"
-            onChange={(e) => { touch('center'); setCenter(e.currentTarget.value) }} error={errors.center} />
-          <TextInput label={checkLabel('Numéro de PV', 'report_number')} size="md" placeholder="N° du procès-verbal" value={reportNumber} className="sentry-mask"
+          {withCheck('center', 'Centre de contrôle', <TextInput label={'Centre de contrôle'} size="md" styles={toCheckStyles(FIELD_48, checking('center'))} placeholder="Nom du centre" value={center} className="sentry-mask"
+            onChange={(e) => { touch('center'); setCenter(e.currentTarget.value) }} error={errors.center} />)}
+          {withCheck('report_number', 'Numéro de PV', <TextInput label={'Numéro de PV'} size="md" placeholder="N° du procès-verbal" value={reportNumber} className="sentry-mask"
             onChange={(e) => { touch('report_number'); setReportNumber(e.currentTarget.value) }}
-            error={errors.report_number} styles={toCheckStyles(MONO_FIELD_48, checking('report_number'))} />
+            error={errors.report_number} styles={toCheckStyles(MONO_FIELD_48, checking('report_number'))} />)}
         </SimpleGrid>
       </FormSection>
     </>
@@ -591,10 +610,18 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
       <Group justify="flex-end" wrap="nowrap">
         {!isMobile && blockHint && <Text fz={13} c="orange.8" fw={600} mr="auto">{blockHint}</Text>}
         {!isMobile && <Button variant="default" onClick={back}>Annuler</Button>}
-        <Button color="cyan" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving} disabled={!canSave}
-          leftSection={<IconDeviceFloppy size={18} />} onClick={save}>
-          {saveLabel}{checkCount ? ` (${checkCount} champ${checkCount > 1 ? 's' : ''} à vérifier)` : ''}
-        </Button>
+        {checkCount > 0 ? (
+          // Champs « à vérifier » restants : le bouton y conduit au lieu d'enregistrer (maquette v2 B2)
+          <Button color="orange" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined}
+            leftSection={<IconEyeExclamation size={18} />} onClick={nextToCheck}>
+            Vérifier {checkCount} champ{checkCount > 1 ? 's' : ''}
+          </Button>
+        ) : (
+          <Button color="cyan" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving} disabled={!canSave}
+            leftSection={<IconDeviceFloppy size={18} />} onClick={save}>
+            {saveLabel}
+          </Button>
+        )}
       </Group>
       {isMobile && blockHint && <Text fz={13} c="orange.8" fw={600} ta="center">{blockHint}</Text>}
     </Stack>
