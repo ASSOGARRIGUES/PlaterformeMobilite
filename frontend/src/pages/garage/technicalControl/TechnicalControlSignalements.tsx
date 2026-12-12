@@ -110,7 +110,7 @@ const TechnicalControlSignalements = () => {
       <Text fz={13.5} fw={700}>{ctTitle(control)} enregistré{control.kind === 'counter_visit' ? 'e' : ''}.</Text>
       <Text fz={13.5}>
         {eligible.length
-          ? `${eligible.length} défaillance${eligible.length > 1 ? 's' : ''} majeure${eligible.length > 1 ? 's' : ''} ou critique${eligible.length > 1 ? 's' : ''} : chaque tâche choisie devient un signalement dans l'onglet Entretien.`
+          ? `${eligible.length} défaillance${eligible.length > 1 ? 's' : ''} majeure${eligible.length > 1 ? 's' : ''} ou critique${eligible.length > 1 ? 's' : ''}.`
           : "Aucune défaillance majeure ni critique : rien à signaler dans l'onglet Entretien."}
       </Text>
     </Alert>

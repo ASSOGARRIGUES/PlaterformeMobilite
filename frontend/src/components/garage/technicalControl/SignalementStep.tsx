@@ -55,7 +55,7 @@ export function SignalementStep({ defects, vehicleType, showErrors = false, onCh
                   label={<Text fz={14} fw={700}>{defect.label || 'Défaillance sans libellé'}</Text>}
                   aria-label={`Créer des signalements pour « ${defect.label || 'défaillance sans libellé'} »`}
                 />
-                <Badge variant="light" color={SEVERITY_COLOR[defect.severity]} leftSection={<Icon size={13} />} tt="none">
+                <Badge variant="light" color={SEVERITY_COLOR[defect.severity]} leftSection={<Icon size={13} />} tt="none" style={{ flexShrink: 0 }}>
                   {defectSeverityLabelMap[defect.severity]}
                 </Badge>
               </Group>

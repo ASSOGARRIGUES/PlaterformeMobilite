@@ -621,11 +621,14 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   // lecture remplacerait. « Saisir à la main » reste hors du fieldset.
   const lockedFields = readingNow ? (
     <Box pos="relative">
-      <Center pos="sticky" top={`calc(${stickyTop} + ${isMobile ? 84 : 16}px)`} mb={-44} style={{ zIndex: 4, pointerEvents: 'none' }}>
-        <Group gap={8} bg="dark.7" c="white" px={14} py={8} style={{ borderRadius: 99, boxShadow: '0 6px 18px rgba(0,0,0,.18)' }}>
-          <IconLock size={16} aria-hidden /><Text fz={13} fw={600}>Lecture du PV en cours…</Text>
-        </Group>
-      </Center>
+      {/* Sur mobile, le bandeau collé du scan dit déjà que la lecture est en cours */}
+      {!isMobile && (
+        <Center pos="sticky" top={`calc(${stickyTop} + 16px)`} mb={-44} style={{ zIndex: 4, pointerEvents: 'none' }}>
+          <Group gap={8} bg="dark.7" c="white" px={14} py={8} style={{ borderRadius: 99, boxShadow: '0 6px 18px rgba(0,0,0,.18)' }}>
+            <IconLock size={16} aria-hidden /><Text fz={13} fw={600}>Lecture du PV en cours…</Text>
+          </Group>
+        </Center>
+      )}
       <Box component="fieldset" disabled m={0} p={0} style={{ border: 0, minWidth: 0, opacity: 0.4, filter: 'grayscale(.4)' }} aria-busy>
         <Stack gap="lg">{fields}</Stack>
       </Box>
