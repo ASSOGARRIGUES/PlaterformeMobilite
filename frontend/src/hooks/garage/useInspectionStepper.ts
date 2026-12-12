@@ -404,15 +404,16 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
   // Stepper quitté pendant l'avertissement (retour Android) : la modale (globale) se ferme, rien n'est envoyé
   useEffect(() => closeMaintenanceConfirmation, [])
 
-  /** `confirmed` : second envoi, après « Confirmer et valider » dans l'avertissement de maintenance (story 4.6). */
-  const validateSheet = async (confirmed = false) => {
+  /** `confirmedConditions` : renvoi après « Confirmer et valider », avec les clés des conditions montrées dans
+   * l'avertissement de maintenance (story 4.6). */
+  const validateSheet = async (confirmedConditions?: string[]) => {
     if (busyRef.current) return
     busyRef.current = true
     setIsBusy(true)
     setStepError(null)
     let confirmation: MaintenanceConfirmation | null = null
     try {
-      const { data } = await request('validate/', 'post', confirmed ? { confirmed: true } : {})
+      const { data } = await request('validate/', 'post', confirmedConditions ? { confirmed_conditions: confirmedConditions } : {})
       // Rien n'a été enregistré : la fiche reste ouverte, la saisie intacte, jusqu'à la réponse du garagiste.
       if (isConfirmationRequest(data)) {
         confirmation = data
@@ -436,8 +437,11 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
       busyRef.current = false
       setIsBusy(false)
     }
-    // Hors du verrou : la modale attend le garagiste. Un échec du second envoi s'affiche comme les autres (handleError).
-    if (confirmation && (await askMaintenanceConfirmation(confirmation, vehicle?.imat ?? ''))) await validateSheet(true)
+    // Hors du verrou : la modale attend le garagiste. Un échec du renvoi s'affiche comme les autres (handleError) ;
+    // des conditions changées entre-temps donnent une nouvelle demande, donc une modale avec la liste à jour.
+    if (confirmation && (await askMaintenanceConfirmation(confirmation, vehicle?.imat ?? ''))) {
+      await validateSheet(confirmation.blocking_conditions.map((condition) => condition.key))
+    }
   }
 
   const goHome = () => go({ to: '/garage' })

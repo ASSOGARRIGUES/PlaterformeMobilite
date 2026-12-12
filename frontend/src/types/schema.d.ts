@@ -2784,12 +2784,23 @@ export interface components {
         UserActionUpdate: {
             current_action?: number;
         };
+        /**
+         * @description Corps de validate/ d'une intervention (schéma) : le contenu de la fiche, enregistré dans la même transaction que la
+         *     validation et contrôlé par MutationInterventionSheetSerializer, puis la confirmation.
+         */
+        ValidateInterventionSheet: {
+            /** @description Clés (`key`) des conditions bloquantes montrées au garagiste par une première réponse requires_confirmation. La fiche n'est validée que si elles sont exactement les conditions actives ; sinon, nouvelle demande de confirmation avec la liste à jour. */
+            confirmed_conditions?: string[];
+            current_step?: number;
+            start_mileage?: number;
+            /** Format: date */
+            start_date?: string;
+            /** Format: date */
+            end_date?: string | null;
+        };
         ValidateSheet: {
-            /**
-             * @description Valider malgré les conditions bloquantes annoncées par une première réponse requires_confirmation.
-             * @default false
-             */
-            confirmed: boolean;
+            /** @description Clés (`key`) des conditions bloquantes montrées au garagiste par une première réponse requires_confirmation. La fiche n'est validée que si elles sont exactement les conditions actives ; sinon, nouvelle demande de confirmation avec la liste à jour. */
+            confirmed_conditions?: string[];
         };
         ValidatedInspectionSheetOrConfirmation: components["schemas"]["InspectionSheet"] | components["schemas"]["MaintenanceConfirmation"];
         ValidatedInterventionSheetOrConfirmation: components["schemas"]["InterventionSheet"] | components["schemas"]["MaintenanceConfirmation"];
@@ -5008,9 +5019,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["ValidateSheet"];
-                "application/x-www-form-urlencoded": components["schemas"]["ValidateSheet"];
-                "multipart/form-data": components["schemas"]["ValidateSheet"];
+                "application/json": components["schemas"]["ValidateInterventionSheet"];
+                "application/x-www-form-urlencoded": components["schemas"]["ValidateInterventionSheet"];
+                "multipart/form-data": components["schemas"]["ValidateInterventionSheet"];
             };
         };
         responses: {

@@ -224,18 +224,18 @@ export function useInterventionStepper(sheetId: number) {
     validatingRef.current = true
     setIsValidating(true)
     try {
-      await updateSheet({
-        resource: 'garage/intervention',
-        id: sheetId,
-        values: { current_step: 4, ...sheetValues },
+      // Story 4.6 : le contenu de la fiche et la validation partent ensemble, dans une seule requête ; rien n'est
+      // enregistré tant qu'un avertissement attend le garagiste (« Modifier la saisie » laisse la fiche intacte).
+      const validate = (confirmedConditions?: string[]) => customMutateValidate({
+        url: `${apiUrl}/garage/intervention/${sheetId}/validate/`,
+        method: 'post',
+        values: { current_step: 4, ...sheetValues, ...(confirmedConditions && { confirmed_conditions: confirmedConditions }) },
       })
-      const validate = (values: { confirmed?: boolean }) =>
-        customMutateValidate({ url: `${apiUrl}/garage/intervention/${sheetId}/validate/`, method: 'post', values })
-      let { data } = await validate({})
-      // Story 4.6 : rien n'est enregistré avant la confirmation ; « Modifier la saisie » laisse la fiche ouverte.
-      if (isConfirmationRequest(data)) {
+      let { data } = await validate()
+      // Confirmation liée aux conditions montrées : si elles ont changé entre-temps, la modale se rouvre avec la liste à jour.
+      while (isConfirmationRequest(data)) {
         if (!(await askMaintenanceConfirmation(data, vehicle.imat))) return
-        ;({ data } = await validate({ confirmed: true }))
+        ;({ data } = await validate(data.blocking_conditions.map((condition) => condition.key)))
       }
       invalidate({ resource: 'garage/intervention', invalidates: ['list', 'detail'] })
       invalidate({ resource: 'vehicle', id: vehicle.id, invalidates: ['detail'] })

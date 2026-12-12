@@ -2867,13 +2867,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ValidateSheet'
+              $ref: '#/components/schemas/ValidateInterventionSheet'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/ValidateSheet'
+              $ref: '#/components/schemas/ValidateInterventionSheet'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/ValidateSheet'
+              $ref: '#/components/schemas/ValidateInterventionSheet'
       security:
       - jwtAuth: []
       - cookieAuth: []
@@ -7666,14 +7666,42 @@ components:
       properties:
         current_action:
           type: integer
+    ValidateInterventionSheet:
+      type: object
+      description: |-
+        Corps de validate/ d'une intervention (schéma) : le contenu de la fiche, enregistré dans la même transaction que la
+        validation et contrôlé par MutationInterventionSheetSerializer, puis la confirmation.
+      properties:
+        confirmed_conditions:
+          type: array
+          items:
+            type: string
+          description: Clés (`key`) des conditions bloquantes montrées au garagiste
+            par une première réponse requires_confirmation. La fiche n'est validée
+            que si elles sont exactement les conditions actives ; sinon, nouvelle
+            demande de confirmation avec la liste à jour.
+        current_step:
+          type: integer
+        start_mileage:
+          type: integer
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+          nullable: true
     ValidateSheet:
       type: object
       properties:
-        confirmed:
-          type: boolean
-          default: false
-          description: Valider malgré les conditions bloquantes annoncées par une
-            première réponse requires_confirmation.
+        confirmed_conditions:
+          type: array
+          items:
+            type: string
+          description: Clés (`key`) des conditions bloquantes montrées au garagiste
+            par une première réponse requires_confirmation. La fiche n'est validée
+            que si elles sont exactement les conditions actives ; sinon, nouvelle
+            demande de confirmation avec la liste à jour.
     ValidatedInspectionSheetOrConfirmation:
       oneOf:
       - $ref: '#/components/schemas/InspectionSheet'

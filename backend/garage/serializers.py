@@ -1279,10 +1279,21 @@ class BlockingConditionSerializer(serializers.Serializer):
 # ── Avertissement à la validation d'une fiche (story 4.6) ────────────────────
 
 class ValidateSheetSerializer(serializers.Serializer):
-    confirmed = serializers.BooleanField(
-        required=False, default=False,
-        help_text="Valider malgré les conditions bloquantes annoncées par une première réponse requires_confirmation.",
+    confirmed_conditions = serializers.ListField(
+        child=serializers.CharField(), required=False,
+        help_text="Clés (`key`) des conditions bloquantes montrées au garagiste par une première réponse "
+                  "requires_confirmation. La fiche n'est validée que si elles sont exactement les conditions actives ; "
+                  "sinon, nouvelle demande de confirmation avec la liste à jour.",
     )
+
+
+class ValidateInterventionSheetSerializer(ValidateSheetSerializer):
+    """Corps de validate/ d'une intervention (schéma) : le contenu de la fiche, enregistré dans la même transaction que la
+    validation et contrôlé par MutationInterventionSheetSerializer, puis la confirmation."""
+    current_step = serializers.IntegerField(required=False)
+    start_mileage = serializers.IntegerField(required=False)
+    start_date = serializers.DateField(required=False)
+    end_date = serializers.DateField(required=False, allow_null=True)
 
 
 class MaintenanceConfirmationSerializer(serializers.Serializer):

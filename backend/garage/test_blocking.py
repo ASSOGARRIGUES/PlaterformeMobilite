@@ -651,6 +651,13 @@ class ValidationWarningTestCase(GuardsBase):
         self.client.force_authenticate(user=self.garagiste)
         return self.client.post(f'/api/garage/{kind}/{sheet.id}/validate/', data, format='json')
 
+    def confirm(self, sheet, kind='inspection', **data):
+        """Premier envoi (demande de confirmation), puis renvoi avec les clés des conditions montrées."""
+        first = self.validate(sheet, kind, **data)
+        self.assertTrue(first.data['requires_confirmation'], first.data)
+        keys = [condition['key'] for condition in first.data['blocking_conditions']]
+        return self.validate(sheet, kind, confirmed_conditions=keys, **data)
+
     def assert_nothing_written(self, sheet, status='available', kilometer=10000):
         sheet.refresh_from_db()
         self.vehicle.refresh_from_db()
@@ -670,7 +677,7 @@ class ValidationWarningTestCase(GuardsBase):
 
     def test_confirmed_validates_and_puts_vehicle_in_maintenance(self):
         sheet = self.open_inspection(1)
-        response = self.validate(sheet, confirmed=True)
+        response = self.confirm(sheet)
         self.assertEqual(response.status_code, 200, response.data)
         self.assertNotIn('requires_confirmation', response.data)
         self.assertEqual(response.data['vehicle']['status'], 'maintenance')
@@ -686,7 +693,7 @@ class ValidationWarningTestCase(GuardsBase):
         self.assertTrue(response.data['requires_confirmation'])
         self.assertTrue(response.data['vehicle_rented'])
         self.assert_nothing_written(sheet, status='rented')
-        self.assertEqual(self.validate(sheet, confirmed=True).status_code, 200)
+        self.assertEqual(self.confirm(sheet).status_code, 200)
         sheet.refresh_from_db()
         self.vehicle.refresh_from_db()
         self.assertEqual((sheet.status, self.vehicle.status), ('validated', 'rented'))
@@ -713,8 +720,7 @@ class ValidationWarningTestCase(GuardsBase):
         self.measure(self.today - 5 * DAY, 1)
         self.assertEqual(self.set_available(self.REASON).status_code, 200)
         sheet = self.open_inspection(1)  # problème toujours là
-        self.assertTrue(self.validate(sheet).data['requires_confirmation'])
-        self.assertEqual(self.validate(sheet, confirmed=True).status_code, 200)
+        self.assertEqual(self.confirm(sheet).status_code, 200)
         self.vehicle.refresh_from_db()
         self.assertEqual(self.vehicle.status, 'maintenance')
 
@@ -734,8 +740,56 @@ class ValidationWarningTestCase(GuardsBase):
         self.assertTrue(response.data['requires_confirmation'])
         self.assertEqual([c['code'] for c in response.data['blocking_conditions']], ['critical_task_overdue'])
         self.assert_nothing_written(sheet)
-        response = self.validate(sheet, kind='intervention', confirmed=True)
+        response = self.confirm(sheet, kind='intervention')
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['warnings'], [])
         self.vehicle.refresh_from_db()
         self.assertEqual((self.vehicle.status, self.vehicle.kilometer), ('maintenance', 11500))
+
+    def test_different_or_missing_list_asks_again_with_current_conditions(self):
+        sheet = self.open_inspection(1)
+        keys = [c['key'] for c in self.validate(sheet).data['blocking_conditions']]
+        # Une condition apparue depuis l'avertissement (CT expiré) : nouvelle demande, liste à jour, rien d'écrit
+        self.ct(self.today - 800 * DAY)
+        response = self.validate(sheet, confirmed_conditions=keys)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data['requires_confirmation'])
+        current = {c['key'] for c in response.data['blocking_conditions']}
+        self.assertGreater(current, set(keys))
+        self.assert_nothing_written(sheet)
+        # Liste vide ou partielle : même chose
+        for sent in ([], keys):
+            self.assertTrue(self.validate(sheet, confirmed_conditions=sent).data['requires_confirmation'])
+        self.assert_nothing_written(sheet)
+        # Liste à jour : validée
+        response = self.validate(sheet, confirmed_conditions=sorted(current))
+        self.assertNotIn('requires_confirmation', response.data)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.status, 'maintenance')
+
+    def test_intervention_content_is_sent_with_validation_and_rolled_back(self):
+        self.intervention(self.today - 100 * DAY, 6000, [self.belt])  # échéance : 11 000 km
+        sheet = self.intervention(self.today, 10050, [self.oil], status='open')
+        content = {'current_step': 4, 'start_mileage': 11500, 'end_date': self.today.isoformat()}
+        response = self.validate(sheet, kind='intervention', **content)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual([c['code'] for c in response.data['blocking_conditions']], ['critical_task_overdue'])
+        # « Modifier la saisie » : le contenu envoyé n'est pas enregistré non plus
+        self.assert_nothing_written(sheet)
+        self.assertEqual((sheet.start_mileage, sheet.end_date, sheet.current_step), (10050, None, 1))
+
+        response = self.confirm(sheet, kind='intervention', **content)
+        self.assertEqual(response.status_code, 200, response.data)
+        sheet.refresh_from_db()
+        self.vehicle.refresh_from_db()
+        self.assertEqual((sheet.status, sheet.start_mileage, sheet.end_date, sheet.current_step),
+                         ('validated', 11500, self.today, 4))
+        self.assertEqual((self.vehicle.status, self.vehicle.kilometer), ('maintenance', 11500))
+
+    def test_intervention_content_errors_come_back_by_field(self):
+        sheet = self.intervention(self.today, 10050, [self.oil], status='open')
+        response = self.validate(sheet, kind='intervention', end_date=(self.today + DAY).isoformat())
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('end_date', response.data)
+        sheet.refresh_from_db()
+        self.assertEqual(sheet.status, 'open')

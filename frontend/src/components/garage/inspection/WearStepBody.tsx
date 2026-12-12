@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
-import { Alert, Box, Group, Stack, Text, Title } from '@mantine/core'
-import { IconAlertTriangle, IconClipboardOff } from '@tabler/icons-react'
+import { Alert, Box, Collapse, Group, List, Stack, Text, Title, UnstyledButton } from '@mantine/core'
+import { useDisclosure } from '@mantine/hooks'
+import { IconAlertTriangle, IconChevronDown, IconChevronUp, IconClipboardOff } from '@tabler/icons-react'
 import { MeasurableTask } from '../../../types/garage'
 import { PagerDots } from '../PagerDots'
 import { WearInput, WearTaskCard } from '../WearTaskCard'
@@ -43,6 +44,7 @@ export function WearStepBody({ tasks, values, onSet, page, pageSizes, onPageSize
   const single = tasks.length === 1
   // Story 4.6 (D4) : déduit de la zone « critique » des cartes, toutes pages comprises ; la liste exacte vient du serveur à la validation.
   const critical = vehicleStatus === 'maintenance' ? [] : tasks.filter((task) => wearZoneKey(values[task.id], config) === 'critical')
+  const [detailOpened, { toggle: toggleDetail }] = useDisclosure(false)
 
   const cardsRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLDivElement>(null)
@@ -80,11 +82,27 @@ export function WearStepBody({ tasks, values, onSet, page, pageSizes, onPageSize
         <Title order={3}>Usure</Title>
         <PagerDots count={pages.length} index={page} />
       </Group>
-      {/* Pas de nouvelle pagination à son apparition : la carte en cours de saisie ne change pas de page. */}
+      {/* Une ligne courte (décision de Simon du 2026-12-13), sans nouvelle pagination à son apparition : la carte en
+          cours de saisie ne change pas de page. Le détail (pièces et valeurs) s'ouvre en la touchant, et défile. */}
       {critical.length > 0 && (
-        <Alert color="red" p="xs" icon={<IconAlertTriangle size={20} />} title="Ce véhicule sera bloqué">
-          {critical.map((task) => `${task.name} : ${values[task.id]}/10`).join(', ')}.{' '}
-          {vehicleStatus === 'rented' ? 'Il est loué : il passera en maintenance à son retour.' : 'Il passera en maintenance à la validation.'}
+        <Alert color="red" p="xs" icon={<IconAlertTriangle size={20} />}>
+          <UnstyledButton onClick={toggleDetail} aria-expanded={detailOpened} w="100%">
+            <Group justify="space-between" gap="xs" wrap="nowrap">
+              <Text size="sm" fw={700} c="red.9">
+                {vehicleStatus === 'rented'
+                  ? 'Le véhicule passera en maintenance à son retour'
+                  : 'Le véhicule passera en maintenance à la validation'}
+              </Text>
+              {detailOpened ? <IconChevronUp size={18} aria-hidden /> : <IconChevronDown size={18} aria-hidden />}
+            </Group>
+          </UnstyledButton>
+          <Collapse in={detailOpened}>
+            <Box mah={96} mt={4} style={{ overflowY: 'auto' }}>
+              <List size="sm" spacing={2}>
+                {critical.map((task) => <List.Item key={task.id}>{task.name} : {values[task.id]}/10</List.Item>)}
+              </List>
+            </Box>
+          </Collapse>
         </Alert>
       )}
       {tasks.length === 0 ? (

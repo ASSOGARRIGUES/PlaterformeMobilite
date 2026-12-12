@@ -2764,7 +2764,9 @@ class InspectionSheetAPITestCase(APITestCase):
         self.assertEqual(row['status'], 'not_recorded')  # fiche encore ouverte : mesure ignorée
         self._measure_missing(sheet)
         # Usure critique : la validation demande une confirmation (story 4.6)
-        response = self.client.post(self._url(sheet, 'validate/'), {'confirmed': True}, format='json')
+        response = self.client.post(self._url(sheet, 'validate/'), {}, format='json')
+        keys = [condition['key'] for condition in response.data['blocking_conditions']]
+        response = self.client.post(self._url(sheet, 'validate/'), {'confirmed_conditions': keys}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         row = next(r for r in self._maintenance()['tasks'] if r['catalog_task_id'] == self.brakes.id)
         self.assertEqual(row['status'], 'overdue')

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/no-empty-function */
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, renderHook, act } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, renderHook, act, within } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import type { ReactNode } from 'react'
 
@@ -60,7 +60,11 @@ const wear: BlockingCondition = {
   key: 'wear_critical:1:2', code: 'wear_critical', label: 'Plaquettes de frein : usure 1/10 mesurée le 10/12/2026, en dessous du seuil critique.',
   action: "Remplacer la pièce et valider l'intervention.", overridable: true,
 }
-const confirmation = (rented = false): MaintenanceConfirmation => ({ requires_confirmation: true, blocking_conditions: [wear], vehicle_rented: rented })
+const confirmation = (rented = false, conditions = [wear]): MaintenanceConfirmation => ({ requires_confirmation: true, blocking_conditions: conditions, vehicle_rented: rented })
+const km: BlockingCondition = {
+  key: 'km_since_intervention:sheet-4', code: 'km_since_last_intervention', label: '8 500 km depuis la dernière intervention.',
+  action: "Réaliser une intervention d'entretien.", overridable: true,
+}
 
 describe('MaintenanceWarningModal (maquettes D3 à D5)', () => {
   it('véhicule non loué : passage en maintenance, conditions et action', () => {
@@ -137,14 +141,32 @@ describe('useInspectionStepper.validateSheet (story 4.6)', () => {
     expect(mutate.mock.calls[0][0]).toMatchObject({ url: 'http://api/garage/inspection/9/validate/', method: 'post', values: {} })
   })
 
-  it('« Confirmer et valider » renvoie la requête avec confirmed', async () => {
+  it('« Confirmer et valider » renvoie la requête avec les clés des conditions montrées', async () => {
     mutate.mockResolvedValueOnce({ data: confirmation() }).mockResolvedValueOnce({ data: validated })
     const { result } = setup()
     let done: Promise<void> | undefined
     act(() => { done = result.current.validateSheet() })
     await clickWhenOpen('Confirmer et valider')
     await act(async () => { await done })
-    expect(mutate.mock.calls[1][0]).toMatchObject({ url: 'http://api/garage/inspection/9/validate/', values: { confirmed: true } })
+    expect(mutate.mock.calls[1][0]).toMatchObject({ url: 'http://api/garage/inspection/9/validate/', values: { confirmed_conditions: [wear.key] } })
+    expect(result.current.isDone).toBe(true)
+  })
+
+  it('conditions changées entre-temps : la modale se rouvre avec la nouvelle liste', async () => {
+    mutate.mockResolvedValueOnce({ data: confirmation() })
+      .mockResolvedValueOnce({ data: confirmation(false, [wear, km]) })
+      .mockResolvedValueOnce({ data: validated })
+    const { result } = setup()
+    let done: Promise<void> | undefined
+    act(() => { done = result.current.validateSheet() })
+    await clickWhenOpen('Confirmer et valider')
+    await vi.waitFor(() => expect(mutate).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(opened).not.toBeNull())
+    const reopened = within(wrap(opened?.children).container) // la première modale reste rendue : requêtes limitées à la nouvelle
+    expect(reopened.getByText(km.label)).toBeTruthy()
+    fireEvent.click(reopened.getByRole('button', { name: 'Confirmer et valider' }))
+    await act(async () => { await done })
+    expect(mutate.mock.calls[2][0]).toMatchObject({ values: { confirmed_conditions: [wear.key, km.key] } })
     expect(result.current.isDone).toBe(true)
   })
 
@@ -184,33 +206,64 @@ describe('useInspectionStepper.validateSheet (story 4.6)', () => {
 describe('useInterventionStepper.validateSheet (story 4.6)', () => {
   beforeEach(() => {
     sheet = { id: 5, status: 'open', vehicle, current_step: 4, tasks: [], created_at: '2026-12-12T08:00:00Z' }
-    update.mockResolvedValue({ data: {} })
   })
   const setup = () => renderHook(() => useInterventionStepper(5))
+  const content = { current_step: 4, start_date: '2026-12-12', end_date: '2026-12-13' }
 
-  it('PATCH puis validate ; « Modifier la saisie » : pas de redirection, pas d’erreur', async () => {
+  it('un seul envoi (contenu et validation) ; « Modifier la saisie » : pas de redirection, pas d’erreur', async () => {
     mutate.mockResolvedValueOnce({ data: confirmation(true) })
     const { result } = setup()
     let done: Promise<void> | undefined
-    act(() => { done = result.current.validateSheet({ start_date: '2026-12-12' }) })
+    act(() => { done = result.current.validateSheet({ start_date: '2026-12-12', end_date: '2026-12-13' }) })
     await clickWhenOpen('Modifier la saisie')
     await act(async () => { await done })
-    expect(update).toHaveBeenCalledOnce()
+    expect(update).not.toHaveBeenCalled()
     expect(mutate).toHaveBeenCalledOnce()
+    expect(mutate.mock.calls[0][0]).toMatchObject({ url: 'http://api/garage/intervention/5/validate/', method: 'post', values: content })
+    expect(mutate.mock.calls[0][0].values).not.toHaveProperty('confirmed_conditions')
     expect(go).not.toHaveBeenCalled()
     expect(result.current.stepError).toBeNull()
   })
 
-  it('« Confirmer et valider » : seul validate est renvoyé, avec confirmed, puis redirection', async () => {
+  it('« Confirmer et valider » : contenu renvoyé avec les clés des conditions, puis redirection', async () => {
     mutate.mockResolvedValueOnce({ data: confirmation() }).mockResolvedValueOnce({ data: validated })
+    const { result } = setup()
+    let done: Promise<void> | undefined
+    act(() => { done = result.current.validateSheet({ start_date: '2026-12-12', end_date: '2026-12-13' }) })
+    await clickWhenOpen('Confirmer et valider')
+    await act(async () => { await done })
+    expect(update).not.toHaveBeenCalled()
+    expect(mutate.mock.calls[1][0]).toMatchObject({
+      url: 'http://api/garage/intervention/5/validate/', values: { ...content, confirmed_conditions: [wear.key] },
+    })
+    expect(go).toHaveBeenCalledWith({ to: '/vehicle/3' })
+  })
+
+  it('conditions changées entre-temps : la modale se rouvre avec la nouvelle liste', async () => {
+    mutate.mockResolvedValueOnce({ data: confirmation() })
+      .mockResolvedValueOnce({ data: confirmation(false, [wear, km]) })
+      .mockResolvedValueOnce({ data: validated })
     const { result } = setup()
     let done: Promise<void> | undefined
     act(() => { done = result.current.validateSheet() })
     await clickWhenOpen('Confirmer et valider')
+    await vi.waitFor(() => expect(mutate).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(opened).not.toBeNull())
+    const reopened = within(wrap(opened?.children).container) // la première modale reste rendue : requêtes limitées à la nouvelle
+    expect(reopened.getByText(km.label)).toBeTruthy()
+    fireEvent.click(reopened.getByRole('button', { name: 'Confirmer et valider' }))
     await act(async () => { await done })
-    expect(update).toHaveBeenCalledOnce()
-    expect(mutate.mock.calls[1][0]).toMatchObject({ url: 'http://api/garage/intervention/5/validate/', values: { confirmed: true } })
+    expect(mutate.mock.calls[2][0]).toMatchObject({ values: { confirmed_conditions: [wear.key, km.key] } })
     expect(go).toHaveBeenCalledWith({ to: '/vehicle/3' })
+  })
+
+  it('contenu refusé par le serveur : erreur du stepper, sans modale', async () => {
+    mutate.mockRejectedValueOnce({ response: { data: { end_date: ["La date de fin ne peut pas être postérieure à aujourd'hui."] } } })
+    const { result } = setup()
+    await act(async () => { await result.current.validateSheet({ start_date: '2026-12-12', end_date: '2026-12-31' }) })
+    expect(opened).toBeNull()
+    expect(go).not.toHaveBeenCalled()
+    expect(result.current.stepError).toContain('postérieure à aujourd')
   })
 
   it('double appui : un seul validate, une seule modale', async () => {
@@ -224,7 +277,6 @@ describe('useInterventionStepper.validateSheet (story 4.6)', () => {
     })
     await clickWhenOpen('Modifier la saisie')
     await act(async () => { await Promise.all([first, second]) })
-    expect(update).toHaveBeenCalledOnce()
     expect(mutate).toHaveBeenCalledOnce()
     expect(result.current.isValidating).toBe(false)
   })
@@ -254,32 +306,38 @@ describe('useInterventionStepper.validateSheet (story 4.6)', () => {
   })
 })
 
-describe('bandeau de l’étape Usure (maquettes D1, D2)', () => {
+describe('bandeau de l’étape Usure (maquettes D1, D2 ; ligne courte, décision du 2026-12-13)', () => {
   const config = { wear_critical_threshold: 2, wear_alert_threshold: 5 }
   const tasks = [{ id: 1, name: 'Plaquettes de frein', icon: 'brake' }, { id: 2, name: 'Pneus', icon: 'tire' }] as unknown as MeasurableTask[]
   const body = (values: Record<number, number>, vehicleStatus?: string) => wrap(
     <WearStepBody tasks={tasks} values={values} onSet={() => {}} page={0} pageSizes={[1, 1]} onPageSizes={() => {}} input="segments"
       config={config} vehicleStatus={vehicleStatus} />,
   )
+  const line = () => screen.queryByRole('button', { name: /Le véhicule passera en maintenance/ })
 
   it('aucune mesure critique : pas de bandeau', () => {
     body({ 1: 4, 2: 9 }, 'available')
-    expect(screen.queryByText('Ce véhicule sera bloqué')).toBeNull()
+    expect(line()).toBeNull()
   })
 
-  it('véhicule disponible : passage à la validation, mesure critique d’une autre page comprise', () => {
+  it('véhicule disponible : ligne courte, le détail (pièces et valeurs, toutes pages) s’ouvre en la touchant', () => {
     body({ 1: 9, 2: 1 }, 'available')
-    expect(screen.getByText('Ce véhicule sera bloqué')).toBeTruthy()
-    expect(screen.getByText(/Pneus : 1\/10\. Il passera en maintenance à la validation\./)).toBeTruthy()
+    const button = line() as HTMLElement
+    expect(button.textContent).toBe('Le véhicule passera en maintenance à la validation')
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(button)
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('Pneus : 1/10')).toBeTruthy()
+    expect(screen.queryByText(/Plaquettes de frein :/)).toBeNull()
   })
 
   it('véhicule loué : au retour', () => {
     body({ 1: 1 }, 'rented')
-    expect(screen.getByText(/Il est loué : il passera en maintenance à son retour\./)).toBeTruthy()
+    expect(line()?.textContent).toBe('Le véhicule passera en maintenance à son retour')
   })
 
   it('véhicule déjà en maintenance : pas de bandeau', () => {
     body({ 1: 0 }, 'maintenance')
-    expect(screen.queryByText('Ce véhicule sera bloqué')).toBeNull()
+    expect(line()).toBeNull()
   })
 })

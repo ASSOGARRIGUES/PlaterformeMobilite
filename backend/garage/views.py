@@ -30,7 +30,7 @@ from .serializers import (
     MutationInspectionDamageSerializer, UpdateInspectionDamageSerializer, MeasurableTaskSerializer,
     MaintenanceConfigSerializer, get_measurable_tasks, check_measurements, VehicleStatusSerializer,
     TechnicalControlSerializer, MutationTechnicalControlSerializer, can_edit_technical_control,
-    ValidateSheetSerializer, MaintenanceConfirmationSerializer,
+    ValidateSheetSerializer, ValidateInterventionSheetSerializer, MaintenanceConfirmationSerializer,
 )
 from .filters import TaskCatalogFilter, InterventionSheetFilter, InspectionSheetFilter
 from .mixins import GarageMultiActionMixin
@@ -54,10 +54,10 @@ SHEET_MODEL_BY_MILEAGE_SOURCE = {
 }
 
 
-def _validate_schema(sheet_serializer, name):
+def _validate_schema(sheet_serializer, name, request_serializer=ValidateSheetSerializer):
     """Schéma des deux actions validate (story 4.6) : la fiche validée, ou la demande de confirmation."""
     return extend_schema(
-        request=ValidateSheetSerializer,
+        request=request_serializer,
         responses=PolymorphicProxySerializer(
             component_name=name, serializers=[sheet_serializer, MaintenanceConfirmationSerializer],
             resource_type_field_name=None,
@@ -65,10 +65,12 @@ def _validate_schema(sheet_serializer, name):
     )
 
 
-def _confirm_maintenance(sheet, confirmed):
+def _confirm_maintenance(sheet, confirmed_conditions):
     """Story 4.6, dans la transaction de la validation, après l'écriture du relevé : si une condition bloquante est active
     (toute condition compte, outrepassée ou non) et que le véhicule n'est pas déjà en maintenance, la validation est
-    annulée et la réponse demande une confirmation, sauf si `confirmed`. Une fois confirmée, le véhicule passe en
+    annulée et la réponse demande une confirmation, sauf si `confirmed_conditions` (clés des conditions montrées au
+    garagiste) est exactement l'ensemble des conditions actives. Une liste absente ou différente (l'état a changé
+    depuis l'avertissement) donne une nouvelle demande, avec la liste à jour. Une fois confirmée, le véhicule passe en
     maintenance s'il n'est pas loué. Renvoie la réponse de confirmation, ou None pour poursuivre."""
     # Rechargé : le relevé vient de changer le kilométrage en base (update() du signal)
     vehicle = Vehicle.objects.select_related('parking', 'action').get(pk=sheet.vehicle_id)
@@ -78,7 +80,7 @@ def _confirm_maintenance(sheet, confirmed):
     conditions = get_blocking_conditions(vehicle)
     if not conditions:
         return None
-    if not confirmed:
+    if confirmed_conditions is None or set(confirmed_conditions) != {condition['key'] for condition in conditions}:
         transaction.set_rollback(True)
         return Response({
             'requires_confirmation': True,
@@ -305,7 +307,9 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         dismiss_signalement(request, sheet, task, 'intervention')
         return Response(status=204)
 
-    @_validate_schema(InterventionSheetSerializer, 'ValidatedInterventionSheetOrConfirmation')
+    @_validate_schema(
+        InterventionSheetSerializer, 'ValidatedInterventionSheetOrConfirmation', ValidateInterventionSheetSerializer,
+    )
     @action(detail=True, methods=['post'], url_path='validate')
     def validate(self, request, pk=None):
         sheet = self.get_object()
@@ -316,6 +320,15 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             sheet = InterventionSheet.objects.select_for_update().get(pk=sheet.pk)
             if sheet.status == 'validated':
                 raise serializers.ValidationError("Cette fiche est déjà validée.")
+            # Story 4.6 : le contenu de la fiche arrive avec la validation, dans la même transaction ; annulé avec elle
+            # si une confirmation est demandée (rien n'est enregistré avant l'avertissement).
+            content = {key: value for key, value in request.data.items() if key != 'confirmed_conditions'}
+            if content:
+                content_serializer = MutationInterventionSheetSerializer(
+                    sheet, data=content, partial=True, context=self.get_serializer_context(),
+                )
+                content_serializer.is_valid(raise_exception=True)
+                sheet = content_serializer.save()
             if sheet.start_mileage is None:
                 raise serializers.ValidationError("Le kilométrage de départ est requis avant de valider la fiche.")
             if sheet.start_date is None:
@@ -325,7 +338,7 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             sheet.save(update_fields=['status'])
 
             warnings = create_sheet_mileage_entry(sheet, 'intervention', request.user)
-            confirmation = _confirm_maintenance(sheet, params.validated_data['confirmed'])
+            confirmation = _confirm_maintenance(sheet, params.validated_data.get('confirmed_conditions'))
             if confirmation:
                 return confirmation
 
@@ -587,7 +600,7 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             sheet.validated_at = timezone.now()
             sheet.save(update_fields=['status', 'validated_at'])
             warnings = create_sheet_mileage_entry(sheet, 'inspection', request.user)
-            confirmation = _confirm_maintenance(sheet, params.validated_data['confirmed'])
+            confirmation = _confirm_maintenance(sheet, params.validated_data.get('confirmed_conditions'))
             if confirmation:
                 return confirmation
 

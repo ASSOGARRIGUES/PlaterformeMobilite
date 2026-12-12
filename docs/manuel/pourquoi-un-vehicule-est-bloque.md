@@ -1,7 +1,7 @@
 # Pourquoi un véhicule est bloqué
 
 **Pour qui ?** Les **garagistes** et les **référents** ; la dernière partie concerne les **responsables** (Responsable garagiste, Responsable référents).
-**À quoi ça sert ?** Comprendre pourquoi l'application refuse de remettre un véhicule en service ou de le louer, savoir quoi faire, et ce qui se passe au retour d'un contrat.
+**À quoi ça sert ?** Comprendre pourquoi l'application refuse de remettre un véhicule en disponible ou de le louer, savoir quoi faire, et ce qui se passe au retour d'un contrat.
 
 ## 1. Ce qui bloque un véhicule
 
@@ -20,7 +20,7 @@ Le blocage disparaît de lui-même dès que la cause est réglée (intervention 
 
 Tant qu'un véhicule est bloqué, l'application refuse :
 
-- de le **remettre en service** (bouton **Remettre en service**) ;
+- de le **remettre en disponible** (bouton **Remettre en service**) ;
 - de **créer un contrat** avec ce véhicule ;
 - de **reporter la date de fin** d'un contrat en cours ;
 - de **renouveler** un contrat.
@@ -46,7 +46,7 @@ Quand je **clôture** un contrat, la fenêtre de clôture vérifie le véhicule 
 
 avec la liste des raisons. Si le contrat avait été créé (ou renouvelé) malgré ce blocage, elle rappelle **la raison donnée, son auteur et la date**.
 
-Il n'y a **rien à choisir** : à la clôture, le véhicule passe en maintenance. Pour le remettre en service ensuite, je passe par le bouton de statut (section 3), une fois la cause réglée.
+Il n'y a **rien à choisir** : à la clôture, le véhicule passe en maintenance. Pour le remettre en disponible ensuite, je passe par le bouton de statut (section 3), une fois la cause réglée.
 
 L'annonce suit le kilométrage : si je corrige le kilométrage saisi, elle peut apparaître ou disparaître.
 
@@ -56,9 +56,9 @@ Un **renouvellement** n'est pas un retour : le véhicule reste loué et aucune a
 
 ## 5. À la validation d'une fiche
 
-Quand je valide une fiche de contrôle ou d'intervention qui laisse le véhicule bloqué, l'application me prévient **avant d'enregistrer** : fenêtre « Passage en maintenance » (ou « Maintenance au retour du véhicule » s'il est loué), avec les raisons. **Modifier la saisie** me ramène à la fiche, intacte ; **Confirmer et valider** valide la fiche, et le véhicule passe en maintenance s'il n'est pas loué. Détails dans [Je saisis un contrôle](garage-saisir-un-controle.md).
+Quand je valide une fiche de contrôle ou d'intervention qui laisse le véhicule bloqué, l'application me prévient **avant d'enregistrer** : fenêtre « Passage en maintenance » (ou « Maintenance au retour du véhicule » s'il est loué), avec les raisons. **Modifier la saisie** me ramène à la fiche, intacte ; **Confirmer et valider** valide la fiche, et le véhicule passe en maintenance s'il n'est pas loué ; si les raisons ont changé entre-temps, la fenêtre se rouvre avec la liste à jour. Détails dans [Je saisis un contrôle](garage-saisir-un-controle.md).
 
-Toutes les conditions actives comptent, même celles qui existaient déjà avant la fiche. Un véhicule **remis en service malgré un blocage** (section 6) dont le problème n'est pas réglé repasse donc en maintenance à la **fiche validée suivante**, après cet avertissement : il faut outrepasser de nouveau.
+Toutes les conditions actives comptent, même celles qui existaient déjà avant la fiche. Un véhicule **remis en disponible malgré un blocage** (section 6) dont le problème n'est pas réglé repasse donc en maintenance à la **fiche validée suivante**, après cet avertissement : il faut outrepasser de nouveau.
 
 Pas d'avertissement si rien ne bloque, ou si le véhicule est déjà en maintenance.
 

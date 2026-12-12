@@ -21,7 +21,7 @@ Un indicateur « 3 / 7 » reste affiché en haut, avec « Enregistré » ou « N
 |---|---|---|
 | 1 | Kilométrage | Je note le compteur. |
 | 2 | Niveaux | Huile, refroidissement, lave-glace : un appui = OK, deux appuis = défaut, trois appuis = non vérifié. |
-| 3 | Usure | Pour chaque pièce (plaquettes, pneus…), j'appuie sur **À changer**, **À surveiller** ou **Bon**. Je retouche le bouton choisi pour effacer. Une pièce « critique » passe en rouge, sans bloquer le contrôle ; un bandeau rouge **« Ce véhicule sera bloqué »** annonce alors le passage en maintenance (à la validation, ou au retour si le véhicule est loué). Il n'apparaît pas si le véhicule est déjà en maintenance. **Toutes les pièces doivent être mesurées** pour passer à l'étape suivante : l'application me dit lesquelles manquent. |
+| 3 | Usure | Pour chaque pièce (plaquettes, pneus…), j'appuie sur **À changer**, **À surveiller** ou **Bon**. Je retouche le bouton choisi pour effacer. Une pièce « critique » passe en rouge, sans bloquer le contrôle ; une ligne rouge l'annonce alors : **« Le véhicule passera en maintenance à la validation »** (ou **« … à son retour »** si le véhicule est loué). Je la touche pour voir les pièces en cause et leur valeur (par exemple « Plaquettes de frein : 1/10 »). Elle n'apparaît pas si le véhicule est déjà en maintenance. **Toutes les pièces doivent être mesurées** pour passer à l'étape suivante : l'application me dit lesquelles manquent. |
 | 4 | Éclairage | **OK** ou **Défaut** (je peux préciser le défaut). |
 | 5 | Dégâts | **Aucun**, ou **À signaler** : une carte par dégât avec photos et description. |
 | 6 | Essai | **Réalisé** ou **Non réalisé**, avec des observations facultatives. |
@@ -33,15 +33,15 @@ Puis le **Récapitulatif** : je relis, puis j'appuie sur **Valider la fiche**.
 
 Si, une fois la fiche prise en compte, le véhicule est bloqué (usure critique, contrôle technique, entretien en retard, trop de kilomètres…), **rien n'est encore enregistré** : une fenêtre orange s'ouvre avant.
 
-- **« Passage en maintenance »** : le véhicule passera en maintenance dès la validation, et aucun contrat ne pourra être créé tant qu'il n'est pas remis en service.
+- **« Passage en maintenance »** : le véhicule passera en maintenance dès la validation, et aucun contrat ne pourra être créé tant qu'il n'est pas remis en disponible.
 - **« Maintenance au retour du véhicule »** : le véhicule est loué ; il passera en maintenance à son retour.
 
 La fenêtre liste chaque raison et ce qu'il faut faire. J'ai deux choix :
 
 - **Modifier la saisie** : la fenêtre se ferme, la fiche reste ouverte avec tout ce que j'ai saisi. Je corrige une erreur de saisie, puis je valide de nouveau.
-- **Confirmer et valider** : la fiche est validée. Si l'envoi échoue, un message rouge s'affiche comme pour les autres étapes ; j'appuie de nouveau sur **Valider la fiche**.
+- **Confirmer et valider** : la fiche est validée. Si la situation du véhicule a changé entre-temps (par exemple un contrôle technique enregistré au même moment), la fenêtre se rouvre avec la liste à jour : je confirme de nouveau. Si l'envoi échoue, un message rouge s'affiche comme pour les autres étapes ; j'appuie de nouveau sur **Valider la fiche**.
 
-Pas de fenêtre si rien ne bloque, ou si le véhicule est déjà en maintenance. Même chose pour une fiche d'intervention. Voir aussi [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md).
+Pas de fenêtre si rien ne bloque, ou si le véhicule est déjà en maintenance. Même chose pour une fiche d'intervention : là aussi, rien de ce qui est saisi au récapitulatif (dates) n'est enregistré avant ma réponse. Voir aussi [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md).
 
 *Capture à ajouter : fenêtre « Passage en maintenance » à la validation d'un contrôle.*
 
