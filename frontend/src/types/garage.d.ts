@@ -63,6 +63,8 @@ type ValidateInterventionResponse = InterventionSheet & { warnings: Intervention
 // ── Blocages (story 4.4) ─────────────────────────────────────────────────────
 type BlockingCondition = components["schemas"]["BlockingCondition"];
 type ContractReturnCheck = components["schemas"]["ContractReturnCheck"];
+// Réponse de validate/ sans écriture : la fiche mettrait le véhicule en maintenance (story 4.6)
+type MaintenanceConfirmation = components["schemas"]["MaintenanceConfirmation"];
 
 // ── Traçabilité fiches validées (story 2.7) ──────────────────────────────────
 type AuditLogEntry = {

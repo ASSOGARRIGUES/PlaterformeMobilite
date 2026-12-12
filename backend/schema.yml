@@ -2409,6 +2409,17 @@ paths:
         required: true
       tags:
       - api
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ValidateSheet'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ValidateSheet'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ValidateSheet'
       security:
       - jwtAuth: []
       - cookieAuth: []
@@ -2417,7 +2428,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/InspectionSheet'
+                $ref: '#/components/schemas/ValidatedInspectionSheetOrConfirmation'
           description: ''
   /api/garage/inspection/measurable-tasks/:
     get:
@@ -2856,13 +2867,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/InterventionSheet'
+              $ref: '#/components/schemas/ValidateSheet'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/InterventionSheet'
+              $ref: '#/components/schemas/ValidateSheet'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/InterventionSheet'
+              $ref: '#/components/schemas/ValidateSheet'
       security:
       - jwtAuth: []
       - cookieAuth: []
@@ -2871,7 +2882,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/InterventionSheet'
+                $ref: '#/components/schemas/ValidatedInterventionSheetOrConfirmation'
           description: ''
   /api/garage/maintenance/{id}/:
     get:
@@ -5244,6 +5255,23 @@ components:
           readOnly: true
       required:
       - ct_rules
+    MaintenanceConfirmation:
+      type: object
+      description: 'Réponse sans écriture : la fiche mettrait le véhicule en maintenance
+        (ou au retour, s''il est loué).'
+      properties:
+        requires_confirmation:
+          type: boolean
+        blocking_conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/BlockingCondition'
+        vehicle_rented:
+          type: boolean
+      required:
+      - blocking_conditions
+      - requires_confirmation
+      - vehicle_rented
     MaintenanceCounts:
       type: object
       properties:
@@ -7638,6 +7666,22 @@ components:
       properties:
         current_action:
           type: integer
+    ValidateSheet:
+      type: object
+      properties:
+        confirmed:
+          type: boolean
+          default: false
+          description: Valider malgré les conditions bloquantes annoncées par une
+            première réponse requires_confirmation.
+    ValidatedInspectionSheetOrConfirmation:
+      oneOf:
+      - $ref: '#/components/schemas/InspectionSheet'
+      - $ref: '#/components/schemas/MaintenanceConfirmation'
+    ValidatedInterventionSheetOrConfirmation:
+      oneOf:
+      - $ref: '#/components/schemas/InterventionSheet'
+      - $ref: '#/components/schemas/MaintenanceConfirmation'
     Vehicle:
       type: object
       properties:

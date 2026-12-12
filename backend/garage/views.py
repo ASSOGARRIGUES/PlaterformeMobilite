@@ -12,7 +12,7 @@ from rest_framework.filters import SearchFilter
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema, OpenApiParameter
+from drf_spectacular.utils import extend_schema, OpenApiParameter, PolymorphicProxySerializer
 from api.views import MUTATION_ACTION, set_available_checked
 from api.models import Vehicle, Contract
 from .models import (
@@ -30,11 +30,15 @@ from .serializers import (
     MutationInspectionDamageSerializer, UpdateInspectionDamageSerializer, MeasurableTaskSerializer,
     MaintenanceConfigSerializer, get_measurable_tasks, check_measurements, VehicleStatusSerializer,
     TechnicalControlSerializer, MutationTechnicalControlSerializer, can_edit_technical_control,
+    ValidateSheetSerializer, MaintenanceConfirmationSerializer,
 )
 from .filters import TaskCatalogFilter, InterventionSheetFilter, InspectionSheetFilter
 from .mixins import GarageMultiActionMixin
 from .sheet_rules import create_sheet_mileage_entry, sync_sheet_mileage_date, chain_root
-from .alerts import get_config, load_maintenance_data, compute_maintenance_summary, is_signalement_open
+from .alerts import (
+    get_config, load_maintenance_data, compute_maintenance_summary, is_signalement_open, get_blocking_conditions,
+    apply_automatic_maintenance,
+)
 from .audit import (
     log_field_change, log_task_added, log_task_deleted, log_task_dismissed, get_audit_logs_for_sheet,
     format_parts, format_photo_ids, log_damage_added, log_damage_deleted, format_measurements,
@@ -48,6 +52,41 @@ SHEET_MODEL_BY_MILEAGE_SOURCE = {
     'inspection': (InspectionSheet, 'start_mileage'),
     'technical_control': (TechnicalControl, 'mileage'),
 }
+
+
+def _validate_schema(sheet_serializer, name):
+    """Schéma des deux actions validate (story 4.6) : la fiche validée, ou la demande de confirmation."""
+    return extend_schema(
+        request=ValidateSheetSerializer,
+        responses=PolymorphicProxySerializer(
+            component_name=name, serializers=[sheet_serializer, MaintenanceConfirmationSerializer],
+            resource_type_field_name=None,
+        ),
+    )
+
+
+def _confirm_maintenance(sheet, confirmed):
+    """Story 4.6, dans la transaction de la validation, après l'écriture du relevé : si une condition bloquante est active
+    (toute condition compte, outrepassée ou non) et que le véhicule n'est pas déjà en maintenance, la validation est
+    annulée et la réponse demande une confirmation, sauf si `confirmed`. Une fois confirmée, le véhicule passe en
+    maintenance s'il n'est pas loué. Renvoie la réponse de confirmation, ou None pour poursuivre."""
+    # Rechargé : le relevé vient de changer le kilométrage en base (update() du signal)
+    vehicle = Vehicle.objects.select_related('parking', 'action').get(pk=sheet.vehicle_id)
+    sheet.vehicle = vehicle
+    if vehicle.status == 'maintenance':
+        return None
+    conditions = get_blocking_conditions(vehicle)
+    if not conditions:
+        return None
+    if not confirmed:
+        transaction.set_rollback(True)
+        return Response({
+            'requires_confirmation': True,
+            'blocking_conditions': conditions,
+            'vehicle_rented': vehicle.status == 'rented',
+        })
+    apply_automatic_maintenance(vehicle)
+    return None
 
 
 class TaskCatalogViewSet(viewsets.ReadOnlyModelViewSet):
@@ -266,9 +305,12 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         dismiss_signalement(request, sheet, task, 'intervention')
         return Response(status=204)
 
+    @_validate_schema(InterventionSheetSerializer, 'ValidatedInterventionSheetOrConfirmation')
     @action(detail=True, methods=['post'], url_path='validate')
     def validate(self, request, pk=None):
         sheet = self.get_object()
+        params = ValidateSheetSerializer(data=request.data)
+        params.is_valid(raise_exception=True)
 
         with transaction.atomic():
             sheet = InterventionSheet.objects.select_for_update().get(pk=sheet.pk)
@@ -283,6 +325,9 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             sheet.save(update_fields=['status'])
 
             warnings = create_sheet_mileage_entry(sheet, 'intervention', request.user)
+            confirmation = _confirm_maintenance(sheet, params.validated_data['confirmed'])
+            if confirmation:
+                return confirmation
 
         data = InterventionSheetSerializer(sheet, context=self.get_serializer_context()).data
         data['warnings'] = warnings
@@ -512,10 +557,12 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         dismiss_signalement(request, sheet, task, 'inspection')
         return Response(status=204)
 
-    @extend_schema(request=None, responses=InspectionSheetSerializer)
+    @_validate_schema(InspectionSheetSerializer, 'ValidatedInspectionSheetOrConfirmation')
     @action(detail=True, methods=['post'], url_path='validate')
     def validate(self, request, pk=None):
         sheet = self.get_object()
+        params = ValidateSheetSerializer(data=request.data)
+        params.is_valid(raise_exception=True)
 
         with transaction.atomic():
             sheet = InspectionSheet.objects.select_for_update().select_related('vehicle').get(pk=sheet.pk)
@@ -540,6 +587,9 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             sheet.validated_at = timezone.now()
             sheet.save(update_fields=['status', 'validated_at'])
             warnings = create_sheet_mileage_entry(sheet, 'inspection', request.user)
+            confirmation = _confirm_maintenance(sheet, params.validated_data['confirmed'])
+            if confirmation:
+                return confirmation
 
         data = InspectionSheetSerializer(sheet, context=self.get_serializer_context()).data
         data['warnings'] = warnings

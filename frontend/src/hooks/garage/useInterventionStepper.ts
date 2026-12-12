@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShow, useList, useOne, useCustomMutation, useUpdate, useGo, useInvalidate, useApiUrl } from '@refinedev/core'
 import { showNotification } from '@mantine/notifications'
-import { InterventionSheet, InterventionTask, LocalTask, MaintenanceSummary, PatchInterventionPayload, ValidateInterventionResponse } from '../../types/garage'
+import {
+  InterventionSheet, InterventionTask, LocalTask, MaintenanceConfirmation, MaintenanceSummary, PatchInterventionPayload, ValidateInterventionResponse,
+} from '../../types/garage'
 import { TaskCatalogItem } from '../../components/garage/taskCardUtils'
 import {
   localTaskToCreatePayload,
@@ -10,6 +12,7 @@ import {
   pendingSuggestions,
   extractStepError,
 } from './interventionStepperUtils'
+import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
 
 type Section = 'done' | 'planned'
 
@@ -92,7 +95,7 @@ export function useInterventionStepper(sheetId: number) {
   }, [sheet, catalogData, catalogById])
 
   const { mutateAsync: customMutate, isLoading: isMutating } = useCustomMutation<InterventionTask>()
-  const { mutateAsync: customMutateValidate } = useCustomMutation<ValidateInterventionResponse>()
+  const { mutateAsync: customMutateValidate } = useCustomMutation<ValidateInterventionResponse | MaintenanceConfirmation>()
   const { mutateAsync: updateSheet, isLoading: isSavingStep } = useUpdate()
 
   /** Création immédiate d'une tâche (POST minimal) dès la sélection dans le TaskPicker. */
@@ -208,25 +211,37 @@ export function useInterventionStepper(sheetId: number) {
     await performTransition(nextStep, sheetValues)
   }
 
+  // Story 4.6 : un seul envoi à la fois (double appui, ou appui pendant l'envoi confirmé), une seule modale
+  const validatingRef = useRef(false)
+  const [isValidating, setIsValidating] = useState(false)
+  // Stepper quitté pendant l'avertissement : la modale (globale) se ferme, rien n'est envoyé
+  useEffect(() => closeMaintenanceConfirmation, [])
+
   const validateSheet = async (sheetValues: PatchInterventionPayload = {}) => {
+    if (validatingRef.current) return
     setStepError(null)
     if (!vehicle) return
+    validatingRef.current = true
+    setIsValidating(true)
     try {
       await updateSheet({
         resource: 'garage/intervention',
         id: sheetId,
         values: { current_step: 4, ...sheetValues },
       })
-      const { data } = await customMutateValidate({
-        url: `${apiUrl}/garage/intervention/${sheetId}/validate/`,
-        method: 'post',
-        values: {},
-      })
+      const validate = (values: { confirmed?: boolean }) =>
+        customMutateValidate({ url: `${apiUrl}/garage/intervention/${sheetId}/validate/`, method: 'post', values })
+      let { data } = await validate({})
+      // Story 4.6 : rien n'est enregistré avant la confirmation ; « Modifier la saisie » laisse la fiche ouverte.
+      if (isConfirmationRequest(data)) {
+        if (!(await askMaintenanceConfirmation(data, vehicle.imat))) return
+        ;({ data } = await validate({ confirmed: true }))
+      }
       invalidate({ resource: 'garage/intervention', invalidates: ['list', 'detail'] })
       invalidate({ resource: 'vehicle', id: vehicle.id, invalidates: ['detail'] })
       // Filet de sécurité : l'encart du formulaire prévient déjà ce cas, mais un relevé peut
       // avoir été saisi entre-temps.
-      const warning = data?.warnings?.[0]
+      const warning = (data as ValidateInterventionResponse)?.warnings?.[0]
       if (warning) {
         showNotification({
           color: 'orange',
@@ -238,6 +253,9 @@ export function useInterventionStepper(sheetId: number) {
       go({ to: `/vehicle/${vehicle.id}` })
     } catch (error) {
       setStepError(extractStepError(error))
+    } finally {
+      validatingRef.current = false
+      setIsValidating(false)
     }
   }
 
@@ -247,6 +265,7 @@ export function useInterventionStepper(sheetId: number) {
     isLoading: queryResult.isLoading,
     isMutating,
     isSavingStep,
+    isValidating,
     doneTasks,
     plannedTasks,
     suggestions,

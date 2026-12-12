@@ -3,7 +3,8 @@ import type { OpenNotificationParams } from '@refinedev/core'
 import { closeModal, openModal } from '@mantine/modals'
 import useAccessControl from '../useAccessControl'
 import { BlockedAction, BlockingReasonPanel } from '../../components/garage/BlockingReasonPanel'
-import { BlockingCondition } from '../../types/garage'
+import { MaintenanceWarningModal } from '../../components/garage/MaintenanceWarningModal'
+import { BlockingCondition, MaintenanceConfirmation } from '../../types/garage'
 import { extractStepError } from './interventionStepperUtils'
 
 const MODAL_ID = 'blocking-reasons'
@@ -82,4 +83,42 @@ export function useBlockingPanel() {
   }
 
   return { openIfBlocked }
+}
+
+const WARNING_ID = 'maintenance-warning'
+
+/** Ferme l'avertissement comme « Modifier la saisie » (rien n'est envoyé) : au démontage du stepper (retour Android). */
+export const closeMaintenanceConfirmation = () => closeModal(WARNING_ID)
+
+/** Réponse 200 de validate/ qui demande une confirmation au lieu de valider la fiche (story 4.6). */
+export function isConfirmationRequest(data: unknown): data is MaintenanceConfirmation {
+  return (data as Partial<MaintenanceConfirmation> | undefined)?.requires_confirmation === true
+}
+
+/** Avertissement à la validation d'une fiche (story 4.6) : vrai si le garagiste confirme, faux s'il revient à la saisie
+ * (« Modifier la saisie », Échap). */
+export function askMaintenanceConfirmation(request: MaintenanceConfirmation, vehicleImat: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    let confirmed = false
+    openModal({
+      modalId: WARNING_ID,
+      centered: true,
+      withCloseButton: false,
+      padding: 'lg',
+      closeOnClickOutside: false,
+      onClose: () => resolve(confirmed),
+      children: (
+        <MaintenanceWarningModal
+          conditions={request.blocking_conditions}
+          rented={request.vehicle_rented}
+          vehicleImat={vehicleImat}
+          onConfirm={() => {
+            confirmed = true
+            closeModal(WARNING_ID)
+          }}
+          onCancel={() => closeModal(WARNING_ID)}
+        />
+      ),
+    })
+  })
 }

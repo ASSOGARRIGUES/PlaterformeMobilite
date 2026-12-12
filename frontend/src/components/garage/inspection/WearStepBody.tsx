@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef } from 'react'
-import { Box, Group, Stack, Text, Title } from '@mantine/core'
-import { IconClipboardOff } from '@tabler/icons-react'
+import { Alert, Box, Group, Stack, Text, Title } from '@mantine/core'
+import { IconAlertTriangle, IconClipboardOff } from '@tabler/icons-react'
 import { MeasurableTask } from '../../../types/garage'
 import { PagerDots } from '../PagerDots'
 import { WearInput, WearTaskCard } from '../WearTaskCard'
-import { WearConfig } from '../wearUtils'
+import { WearConfig, wearZoneKey } from '../wearUtils'
 import { chunkWearTasks, packWearPages } from '../../../hooks/garage/inspectionStepperUtils'
 
 /** Espace entre deux cartes (px) : sert au rendu et au calcul de la pagination. */
@@ -25,6 +25,8 @@ type WearStepBodyProps = {
   config: WearConfig
   /** Dernière mesure connue par tâche : repère et avertissement sur chaque carte, détail en clair quand il n'y a qu'une tâche. */
   last?: Record<number, { level: number; date: string | null }>
+  /** Statut du véhicule : annonce du passage en maintenance si une mesure est critique (story 4.6). */
+  vehicleStatus?: string
 }
 
 /**
@@ -35,10 +37,12 @@ type WearStepBodyProps = {
  * quand la zone change de taille (clavier, rotation, alerte d'erreur) ou de mode de saisie, mais pas pendant
  * la saisie : une carte qui grandit (avertissement) ne change pas de page sous le doigt du garagiste.
  */
-export function WearStepBody({ tasks, values, onSet, page, pageSizes, onPageSizes, input, config, last }: WearStepBodyProps) {
+export function WearStepBody({ tasks, values, onSet, page, pageSizes, onPageSizes, input, config, last, vehicleStatus }: WearStepBodyProps) {
   const pages = chunkWearTasks(tasks, pageSizes)
   const current = pages[Math.min(page, Math.max(0, pages.length - 1))] ?? []
   const single = tasks.length === 1
+  // Story 4.6 (D4) : déduit de la zone « critique » des cartes, toutes pages comprises ; la liste exacte vient du serveur à la validation.
+  const critical = vehicleStatus === 'maintenance' ? [] : tasks.filter((task) => wearZoneKey(values[task.id], config) === 'critical')
 
   const cardsRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLDivElement>(null)
@@ -76,6 +80,13 @@ export function WearStepBody({ tasks, values, onSet, page, pageSizes, onPageSize
         <Title order={3}>Usure</Title>
         <PagerDots count={pages.length} index={page} />
       </Group>
+      {/* Pas de nouvelle pagination à son apparition : la carte en cours de saisie ne change pas de page. */}
+      {critical.length > 0 && (
+        <Alert color="red" p="xs" icon={<IconAlertTriangle size={20} />} title="Ce véhicule sera bloqué">
+          {critical.map((task) => `${task.name} : ${values[task.id]}/10`).join(', ')}.{' '}
+          {vehicleStatus === 'rented' ? 'Il est loué : il passera en maintenance à son retour.' : 'Il passera en maintenance à la validation.'}
+        </Alert>
+      )}
       {tasks.length === 0 ? (
         <Stack align="center" justify="center" gap={12} ta="center" px="md" style={{ flex: 1 }}>
           <Box w={72} h={72} bg="gray.1" c="dimmed" style={{ borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

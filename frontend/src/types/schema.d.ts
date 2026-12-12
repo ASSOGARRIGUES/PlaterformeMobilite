@@ -1725,6 +1725,12 @@ export interface components {
             ct_major_defects_block?: boolean;
             readonly ct_rules: components["schemas"]["TechnicalControlRule"][];
         };
+        /** @description Réponse sans écriture : la fiche mettrait le véhicule en maintenance (ou au retour, s'il est loué). */
+        MaintenanceConfirmation: {
+            requires_confirmation: boolean;
+            blocking_conditions: components["schemas"]["BlockingCondition"][];
+            vehicle_rented: boolean;
+        };
         MaintenanceCounts: {
             overdue: number;
             to_plan: number;
@@ -2778,6 +2784,15 @@ export interface components {
         UserActionUpdate: {
             current_action?: number;
         };
+        ValidateSheet: {
+            /**
+             * @description Valider malgré les conditions bloquantes annoncées par une première réponse requires_confirmation.
+             * @default false
+             */
+            confirmed: boolean;
+        };
+        ValidatedInspectionSheetOrConfirmation: components["schemas"]["InspectionSheet"] | components["schemas"]["MaintenanceConfirmation"];
+        ValidatedInterventionSheetOrConfirmation: components["schemas"]["InterventionSheet"] | components["schemas"]["MaintenanceConfirmation"];
         Vehicle: {
             readonly id: number;
             /** Format: uri */
@@ -4662,14 +4677,20 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ValidateSheet"];
+                "application/x-www-form-urlencoded": components["schemas"]["ValidateSheet"];
+                "multipart/form-data": components["schemas"]["ValidateSheet"];
+            };
+        };
         responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InspectionSheet"];
+                    "application/json": components["schemas"]["ValidatedInspectionSheetOrConfirmation"];
                 };
             };
         };
@@ -4987,9 +5008,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["InterventionSheet"];
-                "application/x-www-form-urlencoded": components["schemas"]["InterventionSheet"];
-                "multipart/form-data": components["schemas"]["InterventionSheet"];
+                "application/json": components["schemas"]["ValidateSheet"];
+                "application/x-www-form-urlencoded": components["schemas"]["ValidateSheet"];
+                "multipart/form-data": components["schemas"]["ValidateSheet"];
             };
         };
         responses: {
@@ -4998,7 +5019,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InterventionSheet"];
+                    "application/json": components["schemas"]["ValidatedInterventionSheetOrConfirmation"];
                 };
             };
         };

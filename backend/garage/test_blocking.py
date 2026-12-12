@@ -629,3 +629,113 @@ class ReturnCheckTestCase(GuardsBase):
         self.assertEqual(response.status_code, 201, response.data)
         self.vehicle.refresh_from_db()
         self.assertEqual(self.vehicle.status, 'rented')
+
+
+class ValidationWarningTestCase(GuardsBase):
+    """Story 4.6 : avertissement avant qu'une fiche validée mette le véhicule en maintenance."""
+
+    def setUp(self):
+        super().setUp()
+        TaskCatalog.objects.filter(pk=self.pads.pk).update(measured_in_inspection=True)
+
+    def open_inspection(self, pads_level, mileage=10100):
+        from .serializers import get_measurable_tasks
+        sheet = InspectionSheet.objects.create(vehicle=self.vehicle, created_by=self.garagiste, status='open',
+                                               start_date=self.today, start_mileage=mileage)
+        for task in get_measurable_tasks(self.vehicle):
+            InspectionWearMeasurement.objects.create(sheet=sheet, catalog_task=task,
+                                                     level=pads_level if task == self.pads else 9)
+        return sheet
+
+    def validate(self, sheet, kind='inspection', **data):
+        self.client.force_authenticate(user=self.garagiste)
+        return self.client.post(f'/api/garage/{kind}/{sheet.id}/validate/', data, format='json')
+
+    def assert_nothing_written(self, sheet, status='available', kilometer=10000):
+        sheet.refresh_from_db()
+        self.vehicle.refresh_from_db()
+        self.assertEqual(sheet.status, 'open')
+        self.assertFalse(MileageEntry.objects.filter(source_id=sheet.id).exists())
+        self.assertEqual((self.vehicle.status, self.vehicle.kilometer), (status, kilometer))
+
+    def test_critical_wear_asks_for_confirmation_and_writes_nothing(self):
+        sheet = self.open_inspection(1)
+        response = self.validate(sheet)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data['requires_confirmation'])
+        self.assertFalse(response.data['vehicle_rented'])
+        self.assertEqual([c['code'] for c in response.data['blocking_conditions']], ['wear_critical'])
+        self.assertIn('action', response.data['blocking_conditions'][0])
+        self.assert_nothing_written(sheet)
+
+    def test_confirmed_validates_and_puts_vehicle_in_maintenance(self):
+        sheet = self.open_inspection(1)
+        response = self.validate(sheet, confirmed=True)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertNotIn('requires_confirmation', response.data)
+        self.assertEqual(response.data['vehicle']['status'], 'maintenance')
+        sheet.refresh_from_db()
+        self.vehicle.refresh_from_db()
+        self.assertEqual((sheet.status, self.vehicle.status, self.vehicle.kilometer), ('validated', 'maintenance', 10100))
+
+    def test_rented_vehicle_is_announced_and_stays_rented(self):
+        self.vehicle.status = 'rented'
+        self.vehicle.save()
+        sheet = self.open_inspection(1)
+        response = self.validate(sheet)
+        self.assertTrue(response.data['requires_confirmation'])
+        self.assertTrue(response.data['vehicle_rented'])
+        self.assert_nothing_written(sheet, status='rented')
+        self.assertEqual(self.validate(sheet, confirmed=True).status_code, 200)
+        sheet.refresh_from_db()
+        self.vehicle.refresh_from_db()
+        self.assertEqual((sheet.status, self.vehicle.status), ('validated', 'rented'))
+
+    def test_no_warning_without_condition_or_when_already_in_maintenance(self):
+        sheet = self.open_inspection(9)
+        response = self.validate(sheet)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertNotIn('requires_confirmation', response.data)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.status, 'available')
+
+        self.vehicle.status = 'maintenance'
+        self.vehicle.save()
+        sheet = self.open_inspection(1, mileage=10200)
+        response = self.validate(sheet)
+        self.assertNotIn('requires_confirmation', response.data)
+        sheet.refresh_from_db()
+        self.assertEqual(sheet.status, 'validated')
+
+    def test_overridden_vehicle_goes_back_to_maintenance_after_confirmation(self):
+        self.vehicle.status = 'maintenance'
+        self.vehicle.save()
+        self.measure(self.today - 5 * DAY, 1)
+        self.assertEqual(self.set_available(self.REASON).status_code, 200)
+        sheet = self.open_inspection(1)  # problème toujours là
+        self.assertTrue(self.validate(sheet).data['requires_confirmation'])
+        self.assertEqual(self.validate(sheet, confirmed=True).status_code, 200)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.status, 'maintenance')
+
+    def test_existing_refusals_come_before_confirmation(self):
+        sheet = self.open_inspection(1)
+        sheet.wear_measurements.filter(catalog_task=self.pads).delete()
+        response = self.validate(sheet)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('wear_measurements', response.data)
+
+    def test_intervention_mileage_makes_critical_task_overdue(self):
+        self.intervention(self.today - 100 * DAY, 6000, [self.belt])  # échéance : 11 000 km
+        self.assertEqual(get_blocking_conditions(self.vehicle), [])
+        sheet = self.intervention(self.today, 11500, [self.oil], status='open')
+        response = self.validate(sheet, kind='intervention')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data['requires_confirmation'])
+        self.assertEqual([c['code'] for c in response.data['blocking_conditions']], ['critical_task_overdue'])
+        self.assert_nothing_written(sheet)
+        response = self.validate(sheet, kind='intervention', confirmed=True)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['warnings'], [])
+        self.vehicle.refresh_from_db()
+        self.assertEqual((self.vehicle.status, self.vehicle.kilometer), ('maintenance', 11500))

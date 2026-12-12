@@ -39,6 +39,7 @@ const InterventionStepper = () => {
     isLoading,
     isMutating,
     isSavingStep,
+    isValidating,
     doneTasks,
     plannedTasks,
     suggestions,
@@ -158,7 +159,7 @@ const InterventionStepper = () => {
         </Button>
       )}
       {viewStep === 4 && (
-        <SaveButton disabled={!startDate || isSavingStep || isMutating} onClick={validateWithDates}>
+        <SaveButton disabled={!startDate || isSavingStep || isMutating || isValidating} onClick={validateWithDates}>
           Valider l&apos;intervention
         </SaveButton>
       )}
