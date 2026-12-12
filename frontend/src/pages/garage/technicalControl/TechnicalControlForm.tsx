@@ -7,7 +7,7 @@ import {
 } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
 import { Dropzone } from '@mantine/dropzone'
-import { useMediaQuery } from '@mantine/hooks'
+import { useHeadroom, useMediaQuery } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import {
   IconAlertTriangle, IconArrowLeft, IconCalculator, IconCamera, IconCertificate, IconDeviceFloppy, IconFileAlert,
@@ -30,7 +30,7 @@ import {
 } from '../../../constants'
 import { useGarageConfig } from '../../../hooks/garage/useGarageConfig'
 import { usePvReader } from '../../../hooks/garage/usePvReader'
-import { PvReadingBanner } from '../../../components/garage/technicalControl/PvReadingBanner'
+import { PvReadingBanner, PvReadingProgress } from '../../../components/garage/technicalControl/PvReadingBanner'
 import {
   NEW_SIGNALEMENT, SignalementDefect, signalementsPayload,
 } from '../../../components/garage/technicalControl/signalementUtils'
@@ -258,6 +258,11 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
 
   const returnTo = useReturnTo()
   const navigate = useNavigate()
+  // Haut des éléments collants : sous l'en-tête de l'appli quand il est affiché (il se masque au défilement vers le bas),
+  // sous l'encoche dans la PWA (pas d'en-tête)
+  const headerPinned = useHeadroom({ fixedAt: 52 })
+  const standalone = useMediaQuery('(display-mode: standalone)')
+  const stickyTop = standalone && isMobile ? 'env(safe-area-inset-top)' : headerPinned ? '52px' : '0px'
   const back = () => returnTo(`/vehicle/${vehicle.id}?tab=technical-controls`)
 
   const pickScan = async (file: File | null, expected: 'image' | 'pdf') => {
@@ -326,13 +331,15 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     setPrefill(null)
   }
 
+  // Lecture en cours : champs verrouillés, enregistrement impossible (revue epic 4, maquette v2 A)
+  const readingNow = readerOn && reader.status === 'reading'
   const counterVisitInvalid = kind === TechnicalControlKindEnum.counter_visit && !original
   const plateMissing = !plate.trim()
   const plateWrong = platesDiffer(plate, vehicle.imat)
   const expiryIncoherent = result === TechnicalControlResultEnum.favorable && expiryEditable && manualExpiry !== null
     && expiryTooSoon(toIso(manualExpiry), toIso(date))
   const canSave = !!scan && !!date && !!result && mileage !== '' && !counterVisitInvalid && !plateMissing && !plateWrong
-    && !expiryIncoherent && !saving
+    && !expiryIncoherent && !readingNow && !saving
 
   const save = () => {
     // Champs « à vérifier » restants : on y conduit la personne au lieu d'enregistrer
@@ -429,32 +436,40 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   ) : null
   const showMileageWarning = !editing && !!latestEntry && !!date && dayjs(latestEntry.date).isAfter(dayjs(date), 'day')
 
+  const rereadModal = (
+    <Modal opened={rereadFile != null} onClose={() => setRereadFile(null)} title="Lire le nouveau PV ?" centered>
+      <Stack gap="md">
+        <Text fz={14}>
+          Les champs du formulaire seront remplacés par les valeurs lues sur le nouveau PV, à vérifier avant
+          d’enregistrer. Ce que vous avez modifié sur cette page est gardé
+          {defects.some((d) => d.id != null) ? ', ainsi que les défaillances déjà enregistrées' : ''}.
+        </Text>
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" mih={44} onClick={() => setRereadFile(null)}>Non, garder les valeurs</Button>
+          <Button mih={44} leftSection={<IconFileSearch size={18} />} onClick={confirmReread}>Lire le PV</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  )
   const scanSection = (
     <FormSection n={1} title="Scan du PV" hint={editing ? undefined : 'obligatoire'}>
       {isMobile ? (
-        scan ? <ScanPreview scan={scan} onReplace={replaceScan} /> : <ScanChoice onPick={pickScan} />
+        !scan && <ScanChoice onPick={pickScan} />
       ) : (
-        scan ? <DesktopScanPreview scan={scan} onReplace={replaceScan} /> : <DesktopScanDrop onDrop={dropScan} onReject={() => setScanError('type')} />
+        scan ? (
+          <DesktopScanPreview scan={scan} onReplace={replaceScan}
+            overlay={readingNow ? <PvReadingProgress state={reader} onCancel={reader.cancel} /> : null} />
+        ) : <DesktopScanDrop onDrop={dropScan} onReject={() => setScanError('type')} />
       )}
       {readerOn && !scan && (
         <Text fz={12.5} c="dimmed">Le formulaire se remplit tout seul à partir du PV. Pour une photo : PV à plat, bien éclairé, cadré sur la page.</Text>
       )}
-      {readerOn && <PvReadingBanner state={reader} filled={prefill?.filled ?? 0} toCheck={checkCount} onCancel={reader.cancel} />}
+      {readerOn && !readingNow && (
+        <PvReadingBanner state={reader} filled={prefill?.filled ?? 0} toCheck={checkCount} onCancel={reader.cancel} withSummary={!isMobile} />
+      )}
       {scanError && <ScanError error={scanError} />}
       {errors.scan && <Text c="red.8" fz={13} fw={600}>{errors.scan}</Text>}
-      <Modal opened={rereadFile != null} onClose={() => setRereadFile(null)} title="Lire le nouveau PV ?" centered>
-        <Stack gap="md">
-          <Text fz={14}>
-            Les champs du formulaire seront remplacés par les valeurs lues sur le nouveau PV, à vérifier avant
-            d’enregistrer. Ce que vous avez modifié sur cette page est gardé
-            {defects.some((d) => d.id != null) ? ', ainsi que les défaillances déjà enregistrées' : ''}.
-          </Text>
-          <Group justify="flex-end" gap="sm">
-            <Button variant="default" mih={44} onClick={() => setRereadFile(null)}>Non, garder les valeurs</Button>
-            <Button mih={44} leftSection={<IconFileSearch size={18} />} onClick={confirmReread}>Lire le PV</Button>
-          </Group>
-        </Stack>
-      </Modal>
+      {rereadModal}
     </FormSection>
   )
 
@@ -588,10 +603,35 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     </>
   )
 
+  // Pendant la lecture, les champs sont grisés et verrouillés (fieldset désactivé) : on ne saisit pas une valeur que la
+  // lecture remplacerait. « Saisir à la main » reste hors du fieldset.
+  const lockedFields = readingNow ? (
+    <Box pos="relative">
+      <Center pos="sticky" top={`calc(${stickyTop} + ${isMobile ? 84 : 16}px)`} mb={-44} style={{ zIndex: 4, pointerEvents: 'none' }}>
+        <Group gap={8} bg="dark.7" c="white" px={14} py={8} style={{ borderRadius: 99, boxShadow: '0 6px 18px rgba(0,0,0,.18)' }}>
+          <IconLock size={16} aria-hidden /><Text fz={13} fw={600}>Lecture du PV en cours…</Text>
+        </Group>
+      </Center>
+      <Box component="fieldset" disabled m={0} p={0} style={{ border: 0, minWidth: 0, opacity: 0.4, filter: 'grayscale(.4)' }} aria-busy>
+        <Stack gap="lg">{fields}</Stack>
+      </Box>
+    </Box>
+  ) : fields
+  // Mobile, une fois le scan ajouté : il vit dans le bandeau collé ; restent ici les messages et la modale de relecture
+  const scanSectionExtras = (
+    <>
+      {readerOn && !readingNow && <PvReadingBanner state={reader} filled={prefill?.filled ?? 0} toCheck={checkCount} onCancel={reader.cancel} withSummary={false} />}
+      {scanError && <ScanError error={scanError} />}
+      {errors.scan && <Text c="red.8" fz={13} fw={600}>{errors.scan}</Text>}
+      {rereadModal}
+    </>
+  )
+
   const generalError = errors._ || errors.vehicle
   // Ce qui empêche d'enregistrer, dit en clair à côté du bouton (revue epic 4) : toutes les raisons, pas seulement la première
   const blockReasons = [
     !scan && 'ajoutez le scan du PV',
+    readingNow && 'attendez la fin de la lecture du PV',
     !date && 'saisissez la date du contrôle',
     mileage === '' && 'saisissez le kilométrage',
     !result && 'choisissez le résultat',
@@ -646,7 +686,11 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     return (
       <Stack gap={0} style={{ minWidth: 0 }}>
         {header}
-        <Stack gap="lg" p="sm" pb={24}>{scanSection}{fields}</Stack>
+        {scan && (
+          <MobileScanStrip scan={scan} top={stickyTop} reader={readerOn ? reader : null} filled={prefill?.filled ?? 0} toCheck={checkCount}
+            onNext={nextToCheck} onReplace={replaceScan} />
+        )}
+        <Stack gap="lg" p="sm" pb={24}>{scan ? scanSectionExtras : scanSection}{lockedFields}</Stack>
         <Paper p="sm" shadow="md" style={{ position: 'sticky', bottom: 0, zIndex: 5, borderTop: '1px solid var(--mantine-color-default-border)' }}>{saveBar}</Paper>
       </Stack>
     )
@@ -655,8 +699,8 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     <Stack gap="md">
       {header}
       <Box style={{ display: 'grid', gridTemplateColumns: 'minmax(340px, 5fr) minmax(0, 7fr)', gap: 14, alignItems: 'start' }}>
-        <Paper shadow="sm" p="md" style={{ position: 'sticky', top: 8 }}>{scanSection}</Paper>
-        <Paper shadow="sm" p="md"><Stack gap="lg">{fields}{saveBar}</Stack></Paper>
+        <Paper shadow="sm" p="md" style={{ position: 'sticky', top: `calc(${stickyTop} + 8px)`, transition: 'top 150ms' }}>{scanSection}</Paper>
+        <Paper shadow="sm" p="md"><Stack gap="lg">{lockedFields}{saveBar}</Stack></Paper>
       </Box>
     </Stack>
   )
@@ -699,25 +743,47 @@ function ScanChoice({ onPick }: { onPick: (file: File | null, expected: 'image' 
 
 const scanName = (scan: Scan) => scan.name ?? (scan.kind === 'pdf' ? 'PV (PDF)' : 'Photo du PV')
 
-function ScanPreview({ scan, onReplace }: { scan: Scan; onReplace: () => void }) {
+/** Mobile, une fois le scan ajouté (revue epic 4, maquette v2 A1/B1) : bandeau collé en haut, toujours visible. Il porte
+ * la miniature (ouvre la visionneuse), la lecture en cours et son résultat, et l'action utile du moment. */
+function MobileScanStrip({ scan, top, reader, filled, toCheck, onNext, onReplace }: {
+  scan: Scan; top: string; reader: ReturnType<typeof usePvReader> | null; filled: number; toCheck: number
+  onNext: () => void; onReplace: () => void
+}) {
   const [zoom, setZoom] = useState(false)
+  const reading = reader?.status === 'reading'
+  const thumb = (
+    <UnstyledButton onClick={() => setZoom(true)} aria-label="Afficher le PV" style={{ flexShrink: 0, alignSelf: 'flex-start' }}>
+      {scan.kind === 'pdf'
+        ? <ThemeIcon size={44} radius="md" variant="light" color="red"><IconFileTypePdf size={24} aria-hidden /></ThemeIcon>
+        : <Image src={scan.previewUrl} alt="Photo du procès-verbal" w={40} h={52} radius="sm" fit="cover" />}
+    </UnstyledButton>
+  )
+  let title: ReactNode = scanName(scan)
+  let sub: ReactNode = `${scan.kind === 'pdf' ? 'PDF' : 'Photo compressée'}${scan.size ? ` · ${formatBytes(scan.size)}` : ''}`
+  if (reader?.status === 'done') {
+    title = <Group gap={6} wrap="nowrap"><IconCircleCheck size={16} color="var(--mantine-color-teal-8)" aria-hidden />PV lu · {filled} champ{filled > 1 ? 's' : ''} rempli{filled > 1 ? 's' : ''}</Group>
+    sub = toCheck ? <Text component="span" fz={12.5} fw={700} c="orange.9">{toCheck} à vérifier avant d'enregistrer</Text> : 'Tout est vérifié'
+  } else if (reader?.status === 'failed') {
+    title = 'PV non lu automatiquement'
+    sub = 'Saisissez les champs à la main'
+  }
   return (
-    <Paper withBorder radius="md" p={10}>
-      <Group gap={12} wrap="nowrap">
-        <UnstyledButton onClick={() => setZoom(true)} aria-label="Afficher le PV" style={{ flexShrink: 0 }}>
-          {scan.kind === 'pdf'
-            ? <ThemeIcon size={72} radius="md" variant="light" color="red"><IconFileTypePdf size={34} aria-hidden /></ThemeIcon>
-            : <Image src={scan.previewUrl} alt="Photo du procès-verbal" w={72} h={92} radius="md" fit="cover" />}
-        </UnstyledButton>
-        {zoom && <ScanViewer url={scan.previewUrl} kind={scan.kind} onClose={() => setZoom(false)} />}
-        <Box style={{ minWidth: 0 }}>
-          <Text fz={14} fw={700} style={{ wordBreak: 'break-word' }}>{scanName(scan)}</Text>
-          <Text fz={12.5} c="dimmed">{scan.kind === 'pdf' ? 'PDF' : 'Photo compressée'}{scan.size ? ` · ${formatBytes(scan.size)}` : ''}</Text>
-          <Group gap={8} mt={8}>
-            <Button variant="default" size="xs" h={40} leftSection={<IconReplace size={16} />} onClick={onReplace}>Remplacer</Button>
-          </Group>
+    <Paper px="sm" py={8} radius={0} shadow="xs" style={{ position: 'sticky', top, zIndex: 6, borderBottom: '1px solid var(--mantine-color-default-border)', transition: 'top 150ms' }}>
+      <Group gap={10} wrap="nowrap" align="center">
+        {thumb}
+        <Box style={{ flex: 1, minWidth: 0 }}>
+          {reading && reader ? <PvReadingProgress state={reader} onCancel={reader.cancel} /> : (
+            <>
+              <Text fz={13.5} fw={700} truncate>{title}</Text>
+              <Text fz={12.5} c="dimmed" truncate>{sub}</Text>
+            </>
+          )}
         </Box>
+        {!reading && (toCheck > 0
+          ? <Button variant="outline" color="orange" size="compact-md" mih={40} leftSection={<IconArrowDown size={16} />} onClick={onNext}>Vérifier</Button>
+          : <Button variant="default" size="compact-md" mih={40} leftSection={<IconReplace size={16} />} onClick={onReplace}>Remplacer</Button>)}
       </Group>
+      {zoom && <ScanViewer url={scan.previewUrl} kind={scan.kind} onClose={() => setZoom(false)} />}
     </Paper>
   )
 }
@@ -741,10 +807,11 @@ function DesktopScanDrop({ onDrop, onReject }: { onDrop: (file: File | undefined
 }
 
 /** Desktop, après l'ajout : grand aperçu du PV à lire pendant la saisie (1re page pour un PDF) ; il s'agrandit au clic. */
-function DesktopScanPreview({ scan, onReplace }: { scan: Scan; onReplace: () => void }) {
+function DesktopScanPreview({ scan, onReplace, overlay }: { scan: Scan; onReplace: () => void; overlay?: ReactNode }) {
   const [zoom, setZoom] = useState(false)
   const pdf = usePdfPages(scan.kind === 'pdf' ? scan.previewUrl : null)
-  const previewHeight = 'calc(100vh - 290px)'
+  // Toute la colonne (aperçu, nom, messages de lecture) tient dans l'écran, même en 1366 × 768 (revue epic 4)
+  const previewHeight = 'calc(100vh - 400px)'
   const image = scan.kind === 'image' ? scan.previewUrl : pdf.pages?.[0]
   const preview: ReactNode = image ? (
     <Image src={image} alt="Procès-verbal" mah={previewHeight} mih={240} fit="contain" radius="md" bg="gray.1" />
@@ -758,9 +825,16 @@ function DesktopScanPreview({ scan, onReplace }: { scan: Scan; onReplace: () => 
   )
   return (
     <Stack gap={10}>
-      <UnstyledButton onClick={() => setZoom(true)} aria-label="Afficher le PV" style={{ display: 'block', width: '100%', cursor: 'zoom-in' }}>
-        {preview}
-      </UnstyledButton>
+      <Box pos="relative">
+        <UnstyledButton onClick={() => setZoom(true)} aria-label="Afficher le PV" style={{ display: 'block', width: '100%', cursor: 'zoom-in' }}>
+          {preview}
+        </UnstyledButton>
+        {overlay && (
+          <Paper withBorder radius="md" p="sm" shadow="md" pos="absolute" left={10} right={10} bottom={10} style={{ borderColor: 'var(--mantine-color-cyan-3)' }}>
+            {overlay}
+          </Paper>
+        )}
+      </Box>
       {zoom && <ScanViewer url={scan.previewUrl} kind={scan.kind} onClose={() => setZoom(false)} />}
       <Group gap={8} wrap="nowrap" justify="space-between">
         <Box style={{ minWidth: 0 }}>
