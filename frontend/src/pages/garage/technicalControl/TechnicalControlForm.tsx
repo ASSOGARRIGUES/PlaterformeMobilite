@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useCreate, useGo, useInvalidate, useList, useOne, useUpdate } from '@refinedev/core'
 import {
-  ActionIcon, Alert, Anchor, Box, Button, Center, FileButton, Group, Image, Loader, Modal, NumberInput, Paper, Radio, SegmentedControl,
+  ActionIcon, Alert, Anchor, Badge, Box, Button, Collapse, Center, FileButton, Group, Image, Loader, Modal, NumberInput, Paper, Radio, SegmentedControl,
   Select, SimpleGrid, Stack, Text, TextInput, ThemeIcon, Title, UnstyledButton, useMantineTheme,
 } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
@@ -12,7 +12,7 @@ import { showNotification } from '@mantine/notifications'
 import {
   IconAlertTriangle, IconArrowLeft, IconCalculator, IconCamera, IconCertificate, IconDeviceFloppy, IconFileAlert,
   IconFileSearch, IconFileTypePdf, IconFileUpload, IconHistory, IconInfoCircle, IconLock, IconPencil, IconPlus, IconReplace,
-  IconRotateClockwise2, IconTrash, IconCheck, IconEyeExclamation, IconArrowDown, IconCircleCheck,
+  IconRotateClockwise2, IconTrash, IconCheck, IconEyeExclamation, IconArrowDown, IconCircleCheck, IconChevronDown, IconChevronUp,
 } from '@tabler/icons-react'
 import Compressor from 'compressorjs'
 import dayjs from 'dayjs'
@@ -182,6 +182,8 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     })),
   })))
   const [errors, setErrors] = useState<FieldErrors>({})
+  // Défaillances compactes (revue epic 4, maquette v2 C) : une ligne par défaillance, une seule ouverte à la fois
+  const [openDefect, setOpenDefect] = useState<number | null>(null)
   const [defectLabelErrors, setDefectLabelErrors] = useState(false)
 
   // ── Lecture du PV (story 4.2) : à la création ; en modification, proposée par une modale quand le scan est remplacé
@@ -349,7 +351,8 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     }
     const isoDate = toIso(date)
     if (!isoDate || !result) return
-    if (defects.some((d) => !d.label.trim())) { setDefectLabelErrors(true); return }
+    const unnamed = defects.find((d) => !d.label.trim())
+    if (unnamed) { setDefectLabelErrors(true); setOpenDefect(unnamed.key); return }
     setDefectLabelErrors(false)
     const payload: Partial<TechnicalControlPayload> = {
       kind,
@@ -570,19 +573,30 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
       </FormSection>
 
       <FormSection n={4} title="Défaillances" hint={defects.length ? `${defects.length} défaillance${defects.length > 1 ? 's' : ''}` : 'aucune'}>
-        {defects.map((defect, index) => (
-          <DefectEditor
-            key={defect.key} index={index} defect={defect} isMobile={isMobile} labelError={defectLabelErrors && !defect.label.trim()}
-            onChange={(patch) => {
-              touch('defects')
-              setDefects(defects.map((d) => (d.key !== defect.key ? d : patch.severity ? withSeverity({ ...d, ...patch }, patch.severity) : { ...d, ...patch })))
-            }}
-            onRemove={() => { touch('defects'); setDefects(defects.filter((d) => d.key !== defect.key)) }}
-          />
-        ))}
+        {defects.length > 0 && <DefectCounts defects={defects} />}
+        {defects.length > 0 && (
+          <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
+            {defects.map((defect, index) => (
+              <DefectRow
+                key={defect.key} index={index} defect={defect} isMobile={isMobile} labelError={defectLabelErrors && !defect.label.trim()}
+                opened={openDefect === defect.key} onToggle={() => setOpenDefect(openDefect === defect.key ? null : defect.key)}
+                onChange={(patch) => {
+                  touch('defects')
+                  setDefects(defects.map((d) => (d.key !== defect.key ? d : patch.severity ? withSeverity({ ...d, ...patch }, patch.severity) : { ...d, ...patch })))
+                }}
+                onRemove={() => { touch('defects'); setOpenDefect(null); setDefects(defects.filter((d) => d.key !== defect.key)) }}
+              />
+            ))}
+          </Paper>
+        )}
         {errors.defects && <Text c="red.8" fz={13} fw={600}>{errors.defects}</Text>}
         <Button variant="default" fullWidth mih={48} leftSection={<IconPlus size={18} />} style={{ borderStyle: 'dashed' }}
-          onClick={() => { touch('defects'); setDefects([...defects, { key: nextKey.current++, severity: DefectSeverityEnum.major, label: '', code: '', ...NEW_SIGNALEMENT, signalement: true }]) }}>
+          onClick={() => {
+            touch('defects')
+            const key = nextKey.current++
+            setDefects([...defects, { key, severity: DefectSeverityEnum.major, label: '', code: '', ...NEW_SIGNALEMENT, signalement: true }])
+            setOpenDefect(key)
+          }}>
           Ajouter une défaillance
         </Button>
       </FormSection>
@@ -892,35 +906,72 @@ function ExpiryHint({ manual, computed, result, kind, months, rulesLoaded, vehic
   return <>{base} + {months} mois ({vehicleTypeLabel}). Modifiable si le PV indique autre chose.</>
 }
 
-function DefectEditor({ index, defect, isMobile, labelError, onChange, onRemove }: {
-  index: number; defect: LocalDefect; isMobile: boolean; labelError: boolean; onChange: (patch: Partial<LocalDefect>) => void; onRemove: () => void
-}) {
+/** Résumé des défaillances par gravité (icône et texte, pas seulement la couleur). */
+function DefectCounts({ defects }: { defects: LocalDefect[] }) {
   return (
-    <Paper withBorder radius="md" p="sm">
-      <Stack gap={8}>
-        <Group justify="space-between">
-          <Text fz={13} fw={700}>Défaillance {index + 1}</Text>
-          <ActionIcon variant="subtle" color="red" size={44} aria-label={`Supprimer la défaillance ${index + 1}`} onClick={onRemove}><IconTrash size={18} /></ActionIcon>
+    <Group gap={6}>
+      {SEVERITIES.slice().reverse().map((severity) => {
+        const n = defects.filter((d) => d.severity === severity).length
+        if (!n) return null
+        const Icon = SEVERITY_ICON[severity]
+        return (
+          <Badge key={severity} variant="light" color={SEVERITY_COLOR[severity]} leftSection={<Icon size={13} aria-hidden />} tt="none">
+            {n} {defectSeverityLabelMap[severity].toLowerCase()}{n > 1 ? 's' : ''}
+          </Badge>
+        )
+      })}
+    </Group>
+  )
+}
+
+/** Une défaillance sur une ligne de 48 px (gravité, libellé, code) ; toucher la ligne l'ouvre pour la modifier en place. */
+function DefectRow({ index, defect, isMobile, labelError, opened, onToggle, onChange, onRemove }: {
+  index: number; defect: LocalDefect; isMobile: boolean; labelError: boolean; opened: boolean
+  onToggle: () => void; onChange: (patch: Partial<LocalDefect>) => void; onRemove: () => void
+}) {
+  const Icon = SEVERITY_ICON[defect.severity]
+  return (
+    <Box style={{ borderTop: index ? '1px solid var(--mantine-color-default-border)' : undefined }}>
+      <UnstyledButton onClick={onToggle} aria-expanded={opened} w="100%" mih={48} px={10} py={6}
+        aria-label={`Défaillance ${index + 1} : ${defect.label || 'sans libellé'}`}>
+        <Group gap={8} wrap="nowrap">
+          <Badge variant="light" color={SEVERITY_COLOR[defect.severity]} leftSection={<Icon size={13} aria-hidden />} tt="none" style={{ flexShrink: 0 }}>
+            {defectSeverityLabelMap[defect.severity]}
+          </Badge>
+          <Text fz={14} truncate style={{ flex: 1 }} c={defect.label ? undefined : labelError ? 'red.7' : 'dimmed'}>
+            {defect.label || (labelError ? 'Libellé manquant' : 'Nouvelle défaillance')}
+          </Text>
+          {defect.code && !isMobile && <Text ff="monospace" fz={12} c="dimmed" style={{ flexShrink: 0 }}>{defect.code}</Text>}
+          {opened ? <IconChevronUp size={18} aria-hidden /> : <IconChevronDown size={18} aria-hidden />}
         </Group>
-        <SegmentedControl
-          fullWidth value={defect.severity} onChange={(value) => onChange({ severity: value as DefectSeverityEnum })}
-          color={SEVERITY_COLOR[defect.severity]} aria-label="Gravité"
-          data={SEVERITIES.map((severity) => {
-            const Icon = SEVERITY_ICON[severity]
-            return {
-              value: severity, disabled: defect.saved.length > 0 && severity === DefectSeverityEnum.minor,
-              label: <Group gap={4} justify="center" wrap="nowrap" mih={40}><Icon size={15} />{defectSeverityLabelMap[severity]}</Group>,
-            }
-          })}
-        />
-        <SimpleGrid cols={isMobile ? 1 : 2} spacing={8} style={isMobile ? undefined : { gridTemplateColumns: 'minmax(0, 1fr) 160px' }}>
-          <TextInput placeholder="Libellé (obligatoire)" aria-label="Libellé" size="md" styles={FIELD_48} value={defect.label} onChange={(e) => onChange({ label: e.currentTarget.value })}
-            error={labelError ? 'Le libellé est obligatoire.' : undefined} />
-          <TextInput placeholder="Code (facultatif)" aria-label="Code" size="md" value={defect.code} onChange={(e) => onChange({ code: e.currentTarget.value })}
-            styles={MONO_FIELD_48} />
-        </SimpleGrid>
-      </Stack>
-    </Paper>
+      </UnstyledButton>
+      <Collapse in={opened}>
+        <Stack gap={8} p="sm" bg="gray.0" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
+          <SegmentedControl
+            fullWidth value={defect.severity} onChange={(value) => onChange({ severity: value as DefectSeverityEnum })}
+            color={SEVERITY_COLOR[defect.severity]} aria-label="Gravité"
+            data={SEVERITIES.map((severity) => {
+              const SeverityIcon = SEVERITY_ICON[severity]
+              return {
+                value: severity, disabled: defect.saved.length > 0 && severity === DefectSeverityEnum.minor,
+                label: <Group gap={4} justify="center" wrap="nowrap" mih={40}><SeverityIcon size={15} />{defectSeverityLabelMap[severity]}</Group>,
+              }
+            })}
+          />
+          <SimpleGrid cols={isMobile ? 1 : 2} spacing={8} style={isMobile ? undefined : { gridTemplateColumns: 'minmax(0, 1fr) 160px' }}>
+            <TextInput placeholder="Libellé (obligatoire)" aria-label="Libellé" size="md" styles={FIELD_48} value={defect.label} onChange={(e) => onChange({ label: e.currentTarget.value })}
+              error={labelError ? 'Le libellé est obligatoire.' : undefined} />
+            <TextInput placeholder="Code (facultatif)" aria-label="Code" size="md" value={defect.code} onChange={(e) => onChange({ code: e.currentTarget.value })}
+              styles={MONO_FIELD_48} />
+          </SimpleGrid>
+          <Group justify="space-between">
+            <Button variant="outline" color="red" size="sm" mih={40} leftSection={<IconTrash size={16} />} onClick={onRemove}
+              aria-label={`Supprimer la défaillance ${index + 1}`}>Supprimer</Button>
+            <Button size="sm" mih={40} leftSection={<IconCheck size={16} />} onClick={onToggle}>OK</Button>
+          </Group>
+        </Stack>
+      </Collapse>
+    </Box>
   )
 }
 
