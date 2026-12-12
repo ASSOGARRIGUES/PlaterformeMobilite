@@ -129,10 +129,10 @@ La ligne **Contrôle technique** des Informations du véhicule est visible par t
 3. `ct-formulaire-resultat-mobile.png` : résultat et date limite pré-remplie.
 4. `ct-garagiste-ajouter.png` : fiche véhicule sur ordinateur, CT expiré.
 5. `ct-detail-mobile.png` : détail d'un CT suivi d'une contre-visite.
-6. `ct-lecture-en-cours-mobile.png` : lecture d'une photo de PV en cours (à refaire).
-7. `ct-pv-lu-mobile.png` : PV lu, champs à vérifier, immatriculation différente (à refaire).
-8. `ct-a-verifier-mobile.png` : champ à vérifier (à refaire).
-9. `ct-signalements-mobile.png` : écran « Suivi d'entretien » (à refaire).
+6. `ct-lecture-en-cours-mobile.png` : lecture d'une photo de PV en cours.
+7. `ct-pv-lu-mobile.png` : PV lu, champs à vérifier, immatriculation différente.
+8. `ct-a-verifier-mobile.png` : champ à vérifier.
+9. `ct-signalements-mobile.png` : écran « Suivi d'entretien ».
 10. `ct-signalement-entretien-mobile.png` : signalement issu d'un CT dans l'onglet Entretien.
 
 *Captures faites avec un PV de démonstration anonymisé (plaque et centre fictifs).*
