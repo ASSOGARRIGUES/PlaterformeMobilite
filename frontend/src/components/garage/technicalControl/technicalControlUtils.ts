@@ -39,6 +39,11 @@ function lastValidDay(dateIso: string, months: number): string {
  * Date limite de validité proposée dans le formulaire : copie de `compute_ct_expiry` (garage/alerts.py), utilisée
  * **uniquement pour le pré-remplissage**. La périodicité vient de `ct_rules` (configuration), jamais en dur.
  */
+/** Validité d'un CT favorable à moins de 6 mois du contrôle : impossible, le plus souvent une erreur de lecture du PV
+ * (même seuil que l'API). */
+export const expiryTooSoon = (expiry: string | null | undefined, date: string | null | undefined) =>
+  !!expiry && !!date && dayjs(expiry).isBefore(dayjs(date).add(6, 'month'), 'day')
+
 export function defaultCtExpiry({ kind, date, result, originalDate, rule }: {
   kind: string
   date: string | null | undefined

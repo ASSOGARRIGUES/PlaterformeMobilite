@@ -259,7 +259,7 @@ class TechnicalControlAPIBase(APITestCase):
     def payload(self, vehicle=None, **extra):
         data = {
             'vehicle': (vehicle or self.vehicle).id, 'kind': 'periodic', 'date': self.today.isoformat(),
-            'result': 'favorable', 'mileage': 10500, 'scan': pdf_b64(),
+            'result': 'favorable', 'mileage': 10500, 'scan': pdf_b64(), 'plate_read': (vehicle or self.vehicle).imat,
         }
         data.update(extra)
         return data
@@ -506,11 +506,35 @@ class TechnicalControlAPITestCase(TechnicalControlAPIBase):
     def test_referent_given_add_permission(self):
         self.referent.user_permissions.add(Permission.objects.get(codename='add_technicalcontrol'))
         self.referent = User.objects.get(pk=self.referent.pk)  # vide le cache des permissions
-        others = self.create_ct()
+        others = self.create_ct(date=(self.today - datetime.timedelta(days=1)).isoformat())
         own = self.create_ct(user=self.referent, mileage=10600)
         self.assertEqual(own.created_by, self.referent)
         self.assertEqual(self.patch(own, {'center': 'Le mien'}, user=self.referent).status_code, 200)
         self.assertEqual(self.patch(others, {'center': 'Pas le mien'}, user=self.referent).status_code, 403)
+
+    def test_plate_read_required_and_must_match_vehicle(self):
+        for plate, needle in (('', 'obligatoire'), ('ZZ-999-ZZ', 'ne correspond pas')):
+            with self.subTest(plate=plate):
+                response = self.post(plate_read=plate)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(needle, str(response.data['plate_read']))
+        spaced = self.vehicle.imat.replace('-', ' ').lower()
+        self.assertEqual(self.post(plate_read=spaced).status_code, 201)
+
+    def test_same_control_cannot_be_saved_twice(self):
+        self.create_ct(report_number='PV-001')
+        response = self.post(mileage=10600)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('déjà enregistré', str(response.data['date']))
+        response = self.post(mileage=10600, date=(self.today - datetime.timedelta(days=3)).isoformat(), report_number='pv-001')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('n° de PV', str(response.data['report_number']))
+
+    def test_favorable_read_expiry_less_than_six_months_after_control_is_refused(self):
+        date = self.today - datetime.timedelta(days=12)
+        response = self.post(date=date.isoformat(), expiry_date=(date + datetime.timedelta(days=18)).isoformat())
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('incohérente', str(response.data['expiry_date']))
 
     def test_delete_is_not_allowed(self):
         control = self.create_ct()

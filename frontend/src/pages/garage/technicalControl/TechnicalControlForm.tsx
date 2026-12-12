@@ -22,7 +22,7 @@ import { MileageNotAppliedAlert } from '../../../components/garage/stepper/Milea
 import { readAsBase64 } from '../../../components/garage/taskCardUtils'
 import { SEVERITY_ICON } from '../../../components/garage/technicalControl/technicalControlIcons'
 import {
-  SCAN_PDF_MAX_BYTES, SEVERITY_COLOR, ctDate, defaultCtExpiry, formatBytes, platesDiffer,
+  SCAN_PDF_MAX_BYTES, SEVERITY_COLOR, ctDate, defaultCtExpiry, expiryTooSoon, formatBytes, platesDiffer,
 } from '../../../components/garage/technicalControl/technicalControlUtils'
 import {
   defectSeverityLabelMap, humanizeNumber, technicalControlResultCodeMap, technicalControlResultColorMap, technicalControlResultLabelMap,
@@ -345,9 +345,19 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   }
 
   const counterVisitInvalid = kind === TechnicalControlKindEnum.counter_visit && !original
-  const canSave = !!scan && !!date && !!result && mileage !== '' && !counterVisitInvalid && !saving
+  const plateMissing = !plate.trim()
+  const plateWrong = platesDiffer(plate, vehicle.imat)
+  const expiryIncoherent = result === TechnicalControlResultEnum.favorable && expiryEditable && manualExpiry !== null
+    && expiryTooSoon(toIso(manualExpiry), toIso(date))
+  const canSave = !!scan && !!date && !!result && mileage !== '' && !counterVisitInvalid && !plateMissing && !plateWrong
+    && !expiryIncoherent && !saving
 
   const save = () => {
+    // Champs « à vérifier » restants : on y conduit la personne au lieu d'enregistrer
+    if (toCheck.size) {
+      document.querySelector('[data-to-check]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
     const isoDate = toIso(date)
     if (!isoDate || !result) return
     if (defects.some((d) => !d.label.trim())) { setDefectLabelErrors(true); return }
@@ -394,22 +404,25 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     ? 'Modifier le contrôle technique'
     : kind === TechnicalControlKindEnum.counter_visit ? 'Enregistrer une contre-visite' : 'Ajouter un contrôle technique'
   const saveLabel = editing ? 'Enregistrer les modifications' : kind === TechnicalControlKindEnum.counter_visit ? 'Enregistrer la contre-visite' : 'Enregistrer le CT'
-  const plateDiffers = platesDiffer(plate, vehicle.imat)
+  const plateDiffers = plateWrong
   const plateAlertOnTop = !!prefill?.plate && plateDiffers  // plaque lue sur le PV : alerte en haut du formulaire (AC 10)
   const checkCount = toCheck.size
   const plateAlert = (
     <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />} role="alert">
       L'immatriculation lue (<Text component="span" ff="monospace" fw={700} inherit className="sentry-mask">{plate}</Text>) ne correspond pas à celle du
-      véhicule (<Text component="span" ff="monospace" fw={700} inherit className="sentry-mask">{vehicle.imat}</Text>). <b>Vérifiez que le PV est le bon.</b>
+      véhicule (<Text component="span" ff="monospace" fw={700} inherit className="sentry-mask">{vehicle.imat}</Text>). <b>Ce PV ne peut pas être enregistré pour ce véhicule</b> : vérifiez que c'est le bon PV, ou corrigez l'immatriculation si elle a été mal lue.
     </Alert>
   )
+  // En ligne (inline-flex) : l'astérisque reste sur la même ligne et le libellé garde la hauteur d'un libellé simple
   const checkLabel = (text: string, field: CtFormField) => checking(field) ? (
-    <Group gap={6} component="span" wrap="nowrap">
+    <Group gap={6} component="span" wrap="nowrap" data-to-check style={{ display: 'inline-flex', verticalAlign: 'bottom' }}>
       {text}
-      <Badge size="sm" color="orange" variant="light" tt="none">À vérifier</Badge>
-      <Anchor component="button" type="button" fz={12.5} onClick={() => touch(field)} aria-label={`${text} : c'est bon`}>
-        <Group gap={2} component="span" wrap="nowrap"><IconCheck size={13} />C'est bon</Group>
-      </Anchor>
+      <Button component="span" role="button" tabIndex={0} size="compact-xs" color="orange" variant="filled" h={20} fz={12}
+        onClick={(e) => { e.preventDefault(); touch(field) }}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); touch(field) } }}
+        aria-label={`${text} : valider la valeur lue`} leftSection={<IconCheck size={12} />}>
+        Valider la valeur lue
+      </Button>
     </Group>
   ) : text
   const showMileageWarning = !editing && !!latestEntry && !!date && dayjs(latestEntry.date).isAfter(dayjs(date), 'day')
@@ -523,6 +536,15 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
             readFromPv={!!prefill?.expiryNote?.kept && toIso(manualExpiry) === prefill.expiryNote.read}
             onReset={() => { touch('expiry_date'); setManualExpiry(null) }} />}
         />
+        {expiryIncoherent && !checking('expiry_date') && (
+          <Text fz={13} c="red.7">Incohérente pour un CT favorable (moins de 6 mois après le contrôle) : vérifiez la date du PV ou utilisez la date calculée.</Text>
+        )}
+        {prefill?.expiryNote && !prefill.expiryNote.kept && expiryEditable && (
+          <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />}>
+            Le PV indique une validité au {ctDate(prefill.expiryNote.read)}, incohérente pour un CT favorable (moins de 6 mois
+            après le contrôle) : la date calculée est retenue. Vérifiez la date du contrôle et celle lue sur le PV.
+          </Alert>
+        )}
         {prefill?.expiryNote && !prefill.expiryNote.kept && !expiryEditable && (
           <Alert color="blue" variant="light" icon={<IconInfoCircle size={18} />}>
             Le PV indique une validité au {ctDate(prefill.expiryNote.read)} ; la date retenue est le délai légal
@@ -558,10 +580,10 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
         </FormSection>
       )}
 
-      <FormSection n={defects.some((d) => d.severity !== DefectSeverityEnum.minor) ? 6 : 5} title="Informations du PV" hint="facultatif">
-        <TextInput label={checkLabel('Immatriculation lue sur le PV', 'plate')} size="md" placeholder="Ex. AB-123-CD" value={plate}
+      <FormSection n={defects.some((d) => d.severity !== DefectSeverityEnum.minor) ? 6 : 5} title="Informations du PV">
+        <TextInput label={checkLabel('Immatriculation lue sur le PV', 'plate')} required size="md" placeholder="Ex. AB-123-CD" value={plate}
           onChange={(e) => { touch('plate'); setPlate(e.currentTarget.value) }}
-          error={errors.plate_read} styles={toCheckStyles(MONO_FIELD_48, checking('plate'))} className="sentry-mask" />
+          error={errors.plate_read || (plateDiffers ? 'Différente de celle du véhicule' : undefined)} styles={toCheckStyles(MONO_FIELD_48, checking('plate'))} className="sentry-mask" />
         {plateDiffers && !plateAlertOnTop && plateAlert}
         <SimpleGrid cols={isMobile ? 1 : 2} spacing="sm">
           <TextInput label={checkLabel('Centre de contrôle', 'center')} size="md" styles={toCheckStyles(FIELD_48, checking('center'))} placeholder="Nom du centre" value={center} className="sentry-mask"
@@ -575,19 +597,23 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   )
 
   const generalError = errors._ || errors.vehicle
-  const missingScan = !scan
+  const blockHint = !scan ? 'Ajoutez le scan du PV pour enregistrer.'
+    : plateWrong ? "L'immatriculation du PV ne correspond pas au véhicule : enregistrement impossible."
+    : plateMissing ? "Saisissez l'immatriculation lue sur le PV pour enregistrer."
+    : checkCount ? 'Validez ou corrigez les champs « à vérifier » pour enregistrer.'
+    : null
   const saveBar = (
     <Stack gap={6}>
       {generalError && <Alert color="red" variant="light" icon={<IconFileAlert size={18} />}>{generalError}</Alert>}
       <Group justify="flex-end" wrap="nowrap">
-        {!isMobile && missingScan && <Text fz={12.5} c="dimmed" mr="auto">Ajoutez le scan du PV pour enregistrer.</Text>}
+        {!isMobile && blockHint && <Text fz={12.5} c="dimmed" mr="auto">{blockHint}</Text>}
         {!isMobile && <Button variant="default" onClick={back}>Annuler</Button>}
         <Button color="cyan" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving} disabled={!canSave}
           leftSection={<IconDeviceFloppy size={18} />} onClick={save}>
           {saveLabel}{checkCount ? ` (${checkCount} champ${checkCount > 1 ? 's' : ''} à vérifier)` : ''}
         </Button>
       </Group>
-      {isMobile && missingScan && <Text fz={12.5} c="dimmed" ta="center">Ajoutez le scan du PV pour enregistrer.</Text>}
+      {isMobile && blockHint && <Text fz={12.5} c="dimmed" ta="center">{blockHint}</Text>}
     </Stack>
   )
 
@@ -789,7 +815,7 @@ function ExpiryHint({ manual, computed, result, kind, months, rulesLoaded, vehic
       : <>Validité limitée au jour du contrôle (non modifiable).</>
   }
   const base = kind === TechnicalControlKindEnum.counter_visit ? "CT d'origine" : 'Date du contrôle'
-  return <>{base} + {months} mois ({vehicleTypeLabel}), moins un jour : dernier jour valide. Modifiable si le PV indique autre chose.</>
+  return <>{base} + {months} mois ({vehicleTypeLabel}). Modifiable si le PV indique autre chose.</>
 }
 
 function DefectEditor({ index, defect, isMobile, labelError, onChange, onRemove }: {

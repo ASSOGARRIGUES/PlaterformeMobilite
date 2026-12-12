@@ -18,7 +18,7 @@ from .sheet_rules import (
 )
 from .alerts import (
     get_config, TASK_STATUS_CHOICES, PLANNING_SOURCE_CHOICES, AXIS_CHOICES, SHEET_KIND_CHOICES, compute_ct_expiry,
-    counter_visit_deadline_from, effective_ct_expiry, get_ct_rule,
+    counter_visit_deadline_from, effective_ct_expiry, get_ct_rule, add_months,
 )
 
 
@@ -996,6 +996,8 @@ class MutationTechnicalControlSerializer(serializers.ModelSerializer):
         if instance is not None and instance.kind == 'periodic':
             self._check_counter_visits_kept(instance, kind, current('result'), control_date)
         self._check_expiry_date(attrs, instance, current('result'), control_date)
+        self._check_plate(current('plate_read', ''), vehicle)
+        self._check_duplicate(instance, vehicle, kind, control_date, current('report_number', ''))
         if 'defects' in attrs:
             self._check_defects(attrs['defects'], instance, vehicle)
 
@@ -1023,8 +1025,33 @@ class MutationTechnicalControlSerializer(serializers.ModelSerializer):
             })
 
     @staticmethod
+    def _check_plate(plate, vehicle):
+        """Immatriculation lue sur le PV obligatoire et identique à celle du véhicule : on n'enregistre jamais le PV
+        d'un autre véhicule (décision de Simon du 2026-12-12). Comparaison sans espaces ni tirets, en majuscules."""
+        def normalize(value):
+            return (value or '').upper().replace(' ', '').replace('-', '')
+        if not normalize(plate):
+            raise serializers.ValidationError({'plate_read': "L'immatriculation lue sur le PV est obligatoire."})
+        if normalize(plate) != normalize(vehicle.imat):
+            raise serializers.ValidationError({
+                'plate_read': f"L'immatriculation du PV ne correspond pas à celle du véhicule ({vehicle.imat}) : "
+                              "ce PV n'est pas celui de ce véhicule."
+            })
+
+    @staticmethod
+    def _check_duplicate(instance, vehicle, kind, control_date, report_number):
+        """Le même CT n'est pas enregistré deux fois : même genre à la même date, ou même n° de PV, sur ce véhicule."""
+        others = TechnicalControl.objects.filter(vehicle=vehicle).exclude(pk=getattr(instance, 'pk', None))
+        if others.filter(kind=kind, date=control_date).exists():
+            label = 'Une contre-visite est déjà enregistrée' if kind == 'counter_visit' else 'Un CT est déjà enregistré'
+            raise serializers.ValidationError({'date': f"{label} à cette date pour ce véhicule."})
+        if (report_number or '').strip() and others.filter(report_number__iexact=report_number.strip()).exists():
+            raise serializers.ValidationError({'report_number': "Ce n° de PV est déjà enregistré pour ce véhicule."})
+
+    @staticmethod
     def _check_expiry_date(attrs, instance, result, control_date):
-        """Une date de validité lue sur le PV (A) ne peut pas précéder la date du contrôle."""
+        """Une date de validité lue sur le PV (A) ne peut pas précéder la date du contrôle, ni tomber moins de 6 mois
+        après : impossible pour un CT favorable (le plus souvent une erreur de lecture du PV)."""
         if result != 'favorable':
             return
         if 'expiry_date' in attrs:
@@ -1036,6 +1063,11 @@ class MutationTechnicalControlSerializer(serializers.ModelSerializer):
         if expiry is not None and control_date is not None and expiry < control_date:
             raise serializers.ValidationError({
                 'expiry_date': "La date limite de validité ne peut pas précéder la date du contrôle."
+            })
+        if expiry is not None and control_date is not None and expiry < add_months(control_date, 6):
+            raise serializers.ValidationError({
+                'expiry_date': "Cette date limite de validité est incohérente pour un CT favorable (moins de 6 mois "
+                               "après le contrôle) : vérifiez la date lue sur le PV, ou utilisez la date calculée."
             })
 
     def _apply_expiry(self, validated_data):

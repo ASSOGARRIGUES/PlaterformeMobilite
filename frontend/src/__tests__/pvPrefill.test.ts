@@ -43,6 +43,13 @@ describe('buildPrefill', () => {
     expect(p.expiryNote).toEqual({ read: '2027-04-30', computed: '2027-04-02', kept: true })
   })
 
+  it('A : validité lue à moins de 6 mois du contrôle, incohérente : calcul retenu, champ à vérifier', () => {
+    const p = buildPrefill(reading({ result: 'favorable', date: '2026-04-30', expiry_date: '2026-05-18' }), ctx())
+    expect(p.values.manualExpiry).toBeUndefined()
+    expect(p.expiryNote).toEqual({ read: '2026-05-18', computed: '2028-04-29', kept: false })
+    expect(p.toCheck).toContain('expiry_date')
+  })
+
   it('A : validité lue égale au calcul, rien de manuel', () => {
     const p = buildPrefill(reading({ result: 'favorable', date: '2025-04-03', expiry_date: '2027-04-02' }), ctx())
     expect(p.values.manualExpiry).toBeUndefined()

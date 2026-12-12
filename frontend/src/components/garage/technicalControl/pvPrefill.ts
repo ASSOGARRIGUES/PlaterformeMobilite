@@ -6,7 +6,7 @@
  * toujours calculée pour S et R (l'écart est alors un signal de lecture à vérifier).
  */
 import type { PvField, PvReading } from './pvParser'
-import { defaultCtExpiry } from './technicalControlUtils'
+import { defaultCtExpiry, expiryTooSoon } from './technicalControlUtils'
 
 /** Champs du formulaire que la lecture peut remplir et marquer « à vérifier ». */
 export type CtFormField = 'kind' | 'original' | 'date' | 'mileage' | 'result' | 'expiry_date' | 'plate' | 'center' | 'report_number' | 'defects'
@@ -92,7 +92,11 @@ export function buildPrefill(reading: PvReading, ctx: PrefillContext): Prefill {
     const originalDate = ctx.origins.find((o) => o.id === values.originalId)?.date ?? (kind === 'counter_visit' ? ctx.origins[0]?.date : undefined)
     const computed = defaultCtExpiry({ kind: kind ?? 'periodic', date, result, originalDate, rule: ctx.rule })
     if (fields.expiry_date !== computed) {
-      if (result === 'favorable') {
+      if (result === 'favorable' && expiryTooSoon(fields.expiry_date, date)) {
+        // Incohérente pour un A : la date calculée est retenue, et le champ est à vérifier
+        expiryNote = { read: fields.expiry_date, computed, kept: false }
+        toCheck.add('expiry_date')
+      } else if (result === 'favorable') {
         values.manualExpiry = fields.expiry_date
         expiryNote = { read: fields.expiry_date, computed, kept: true }
         mark('expiry_date')

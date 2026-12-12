@@ -77,6 +77,12 @@ describe('TechnicalControlForm — date limite de validité', () => {
 })
 
 describe('TechnicalControlForm — nouveau PV en modification', () => {
+  it("sans l'immatriculation lue, l'enregistrement est impossible et la raison est donnée", () => {
+    renderEdit()
+    expect((screen.getByRole('button', { name: /Enregistrer les modifications/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getAllByText("Saisissez l'immatriculation lue sur le PV pour enregistrer.").length).toBeGreaterThan(0)
+  })
+
   it('remplacer le scan propose de lire le nouveau PV', async () => {
     URL.createObjectURL = () => 'blob:pv'
     URL.revokeObjectURL = () => {}
