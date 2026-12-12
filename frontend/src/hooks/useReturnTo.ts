@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
  * empilait l'historique : le retour de cette page parente ramenait alors sur la page qu'on venait de quitter.
  * Ici, si la page parente est dans l'historique de l'onglet, on y revient en arrière ; sinon elle remplace la page
  * actuelle. L'historique est suivi par position (`history.state.idx`, posé par react-router).
+ * Le retour arrière ramène la page telle qu'on l'a quittée : la fiche véhicule garde son onglet dans l'adresse (?tab=).
  */
 const visited = new Map<number, string>()
 

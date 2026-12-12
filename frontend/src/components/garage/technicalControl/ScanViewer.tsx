@@ -13,7 +13,7 @@ export function ScanViewer({ url, kind, onClose }: { url: string; kind: 'pdf' | 
   const [index, setIndex] = useState(0)
   const pdf = usePdfPages(kind === 'pdf' ? url : null)
   if (kind === 'image') return <PhotoLightbox photos={[url]} index={0} onIndexChange={() => undefined} onClose={onClose} />
-  if (pdf.pages?.length) return <PhotoLightbox photos={pdf.pages} index={index} onIndexChange={setIndex} onClose={onClose} itemLabel="Page" />
+  if (pdf.pages?.length) return <PhotoLightbox photos={pdf.pages} index={index} onIndexChange={setIndex} onClose={onClose} itemLabel="Page" total={pdf.total} />
   return createPortal(
     <Stack role="dialog" aria-modal="true" align="center" justify="center" gap={14} onClick={onClose}
       style={{ position: 'fixed', inset: 0, background: 'rgba(8,12,18,.94)', zIndex: 900, color: '#fff' }}>

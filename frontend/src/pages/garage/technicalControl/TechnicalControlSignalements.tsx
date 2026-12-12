@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { useInvalidate, useOne, useUpdate } from '@refinedev/core'
 import { ActionIcon, Alert, Box, Button, Center, Group, Loader, Paper, Stack, Text, useMantineTheme } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
@@ -26,10 +26,9 @@ const TechnicalControlSignalements = () => {
   const { id: vehicleId, ctId } = useParams<{ id: string; ctId: string }>()
   const theme = useMantineTheme()
   const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
-  const navigate = useNavigate()
   const returnTo = useReturnTo()
   const invalidate = useInvalidate()
-  const { isAuthorized } = useAccessControl()
+  const { isAuthorized, isLoading: accessLoading } = useAccessControl()
   const { data: controlData, isError } = useOne<TechnicalControl>({ resource: RESOURCE, id: ctId })
   const { data: vehicleData } = useOne<Vehicle>({ resource: 'vehicle', id: vehicleId })
   const control = controlData?.data
@@ -37,8 +36,8 @@ const TechnicalControlSignalements = () => {
   const originalId = control?.original?.id
 
   // Contre-visite : une défaillance déjà signalée sur le CT d'origine, signalement encore ouvert, arrive décochée
-  const { data: originalData } = useOne<TechnicalControl>({ resource: RESOURCE, id: originalId, queryOptions: { enabled: !!originalId } })
-  const { data: maintenanceData } = useOne<MaintenanceSummary>({
+  const { data: originalData, isError: originalError } = useOne<TechnicalControl>({ resource: RESOURCE, id: originalId, queryOptions: { enabled: !!originalId } })
+  const { data: maintenanceData, isError: maintenanceError } = useOne<MaintenanceSummary>({
     resource: 'garage/maintenance', id: vehicleId, queryOptions: { enabled: !!originalId && !!isAuthorized('garage.view_vehicle') },
   })
   const original = originalData?.data
@@ -53,11 +52,14 @@ const TechnicalControlSignalements = () => {
   const [defects, setDefects] = useState<StepDefect[] | null>(null)
   useEffect(() => {
     if (!control || defects) return
-    if (originalId && (openOnOriginal === null) && isAuthorized('garage.view_vehicle')) return  // attendre de quoi dédoublonner
+    // Contre-visite : attendre les droits puis de quoi dédoublonner ; si une des lectures échoue, on continue sans
+    // dédoublonner plutôt que de bloquer l'étape (revue de code)
+    if (originalId && accessLoading) return
+    if (originalId && isAuthorized('garage.view_vehicle') && openOnOriginal === null && !originalError && !maintenanceError) return
     setDefects(toStepDefects(control).map((d) => (
       d.signalement && openOnOriginal?.has(defectMatchKey(d)) ? { ...d, signalement: false, alreadySignaledOn: original?.date } : d
     )))
-  }, [control, defects, originalId, openOnOriginal, original, isAuthorized])
+  }, [control, defects, originalId, openOnOriginal, original, isAuthorized, accessLoading, originalError, maintenanceError])
 
   const [showErrors, setShowErrors] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -128,7 +130,7 @@ const TechnicalControlSignalements = () => {
   const header = (
     <Paper shadow={isMobile ? undefined : 'sm'} p={isMobile ? 'xs' : 'md'} style={isMobile ? { borderBottom: '1px solid var(--mantine-color-default-border)' } : undefined}>
       <Group gap="sm" wrap="nowrap">
-        <ActionIcon variant="subtle" size={isMobile ? 48 : 44} aria-label="Retour au CT" onClick={() => navigate(technicalControlRoute(Number(vehicleId), control.id), { replace: true })}>
+        <ActionIcon variant="subtle" size={isMobile ? 48 : 44} aria-label="Retour au CT" onClick={() => returnTo(technicalControlRoute(Number(vehicleId), control.id))}>
           <IconArrowLeft size={22} />
         </ActionIcon>
         <Box style={{ minWidth: 0 }}>

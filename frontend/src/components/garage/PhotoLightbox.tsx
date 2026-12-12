@@ -10,6 +10,8 @@ type PhotoLightboxProps = {
   onClose: () => void
   /** Mot du compteur : « Photo 1/3 » par défaut, « Page 1/2 » pour un PDF. */
   itemLabel?: string
+  /** Nombre réel d'éléments quand seuls les premiers sont affichés (PDF long) : le compteur le dit. */
+  total?: number
 }
 
 const navButtonStyle: CSSProperties = {
@@ -27,7 +29,7 @@ const clamp = (scale: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale))
  * la taille de l'image (retour design story 2.6). Zoom (revue epic 4) : molette, pincement, double-clic ou boutons + / − ;
  * une image zoomée se déplace en la glissant.
  */
-export function PhotoLightbox({ photos, index, onIndexChange, onClose, itemLabel = 'Photo' }: PhotoLightboxProps) {
+export function PhotoLightbox({ photos, index, onIndexChange, onClose, itemLabel = 'Photo', total }: PhotoLightboxProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
@@ -94,7 +96,11 @@ export function PhotoLightbox({ photos, index, onIndexChange, onClose, itemLabel
     } else if (points.length === 1 && scale > 1) {
       const dx = e.clientX - gesture.current.x
       const dy = e.clientY - gesture.current.y
-      setOffset({ x: gesture.current.offset.x + dx, y: gesture.current.offset.y + dy })
+      // Borné (revue de code) : le bord de l'image ne dépasse jamais le centre de l'écran, elle reste visible
+      const maxX = (window.innerWidth * scale) / 2
+      const maxY = (window.innerHeight * scale) / 2
+      const bound = (value: number, max: number) => Math.max(-max, Math.min(max, value))
+      setOffset({ x: bound(gesture.current.offset.x + dx, maxX), y: bound(gesture.current.offset.y + dy, maxY) })
     }
   }
   const onPointerUp = (e: ReactPointerEvent) => {
@@ -212,6 +218,7 @@ export function PhotoLightbox({ photos, index, onIndexChange, onClose, itemLabel
             }}
           >
             {itemLabel} {index + 1}/{photos.length}
+            {total && total > photos.length ? ` · ${photos.length} premières sur ${total}` : ''}
           </Text>
         </>
       )}

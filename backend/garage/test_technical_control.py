@@ -518,7 +518,8 @@ class TechnicalControlAPITestCase(TechnicalControlAPIBase):
                 response = self.post(plate_read=plate)
                 self.assertEqual(response.status_code, 400)
                 self.assertIn(needle, str(response.data['plate_read']))
-        spaced = self.vehicle.imat.replace('-', ' ').lower()
+        # Espace insécable lue par l'OCR : même règle que le formulaire (revue de code epic 4)
+        spaced = self.vehicle.imat.replace('-', '\u00a0').lower()
         self.assertEqual(self.post(plate_read=spaced).status_code, 201)
 
     def test_same_control_cannot_be_saved_twice(self):

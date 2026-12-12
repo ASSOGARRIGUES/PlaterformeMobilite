@@ -483,7 +483,11 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
       <FormSection n={2} title="Contrôle">
         {withCheck('kind', 'Genre du contrôle', <SegmentedControl
           fullWidth size="md" value={kind}
-          onChange={(value) => { touch('kind'); setKind(value as TechnicalControlKindEnum); if (value === TechnicalControlKindEnum.periodic) setOriginalId(null) }}
+          onChange={(value) => {
+            touch('kind'); setKind(value as TechnicalControlKindEnum)
+            // CT périodique : le champ « CT d'origine » disparaît, il ne doit plus rester à vérifier (revue de code)
+            if (value === TechnicalControlKindEnum.periodic) { setOriginalId(null); touch('original') }
+          }}
           data={[
             { value: TechnicalControlKindEnum.periodic, label: <Group gap={6} justify="center" wrap="nowrap" mih={40}><IconCertificate size={18} />CT périodique</Group> },
             { value: TechnicalControlKindEnum.counter_visit, label: <Group gap={6} justify="center" wrap="nowrap" mih={40}><IconRotateClockwise2 size={18} />Contre-visite</Group> },
@@ -796,9 +800,16 @@ function MobileScanStrip({ scan, top, reader, filled, toCheck, onNext, onReplace
             </>
           )}
         </Box>
-        {!reading && (toCheck > 0
-          ? <Button variant="outline" color="orange" size="compact-md" mih={40} leftSection={<IconArrowDown size={16} />} onClick={onNext}>Vérifier</Button>
-          : <Button variant="default" size="compact-md" mih={40} leftSection={<IconReplace size={16} />} onClick={onReplace}>Remplacer</Button>)}
+        {!reading && toCheck > 0 && (
+          <>
+            <Button variant="outline" color="orange" size="compact-md" mih={40} leftSection={<IconArrowDown size={16} />} onClick={onNext}>Vérifier</Button>
+            {/* Remplacer reste accessible (ex. PV d'un autre véhicule) : en icône quand « Vérifier » prend la place */}
+            <ActionIcon variant="default" size={40} aria-label="Remplacer le scan" onClick={onReplace}><IconReplace size={18} /></ActionIcon>
+          </>
+        )}
+        {!reading && toCheck === 0 && (
+          <Button variant="default" size="compact-md" mih={40} leftSection={<IconReplace size={16} />} onClick={onReplace}>Remplacer</Button>
+        )}
       </Group>
       {zoom && <ScanViewer url={scan.previewUrl} kind={scan.kind} onClose={() => setZoom(false)} />}
     </Paper>

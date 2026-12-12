@@ -148,6 +148,13 @@ describe('ctStatusExplanation', () => {
       "Dernier contrôle : contre-visite favorable du 30/04/2026 (CT d'origine du 24/04/2026). Valable jusqu'au 23/04/2028 (calculée).",
     )
   })
+  it("contre-visite défavorable : délai compté depuis le CT d'origine, dépassement signalé", () => {
+    const unfavorable = { ...summary, result: 'major_defects', expiry_date: null, status: 'counter_visit_pending' } as typeof summary
+    expect(ctStatusExplanation(unfavorable)).toContain("au plus tard le 23/06/2026 (2 mois après le CT d'origine)")
+    const overdue = { ...unfavorable, status: 'immobilized', immobilized_reason: 'counter_visit_overdue' } as typeof summary
+    expect(ctStatusExplanation(overdue)).toContain('Délai de contre-visite dépassé (limite le 23/06/2026')
+    expect(ctStatusExplanation(overdue)).toContain('un nouveau CT complet est nécessaire')
+  })
   it('rien sans CT', () => {
     expect(ctStatusExplanation(null)).toBeNull()
   })

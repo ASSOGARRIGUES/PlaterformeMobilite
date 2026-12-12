@@ -1,3 +1,4 @@
+import re
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 from django.utils import timezone
@@ -1034,9 +1035,10 @@ class MutationTechnicalControlSerializer(serializers.ModelSerializer):
     @staticmethod
     def _check_plate(plate, vehicle):
         """Immatriculation lue sur le PV obligatoire et identique à celle du véhicule : on n'enregistre jamais le PV
-        d'un autre véhicule (décision de Simon du 2026-12-12). Comparaison sans espaces ni tirets, en majuscules."""
+        d'un autre véhicule (décision de Simon du 2026-12-12). Comparaison sans blancs (espaces insécables compris) ni
+        tirets, en majuscules : la même règle que le formulaire (`platesDiffer`)."""
         def normalize(value):
-            return (value or '').upper().replace(' ', '').replace('-', '')
+            return re.sub(r'[\s-]', '', value or '').upper()
         if not normalize(plate):
             raise serializers.ValidationError({'plate_read': "L'immatriculation lue sur le PV est obligatoire."})
         if normalize(plate) != normalize(vehicle.imat):

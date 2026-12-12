@@ -150,7 +150,12 @@ export function ctStatusExplanation(summary: VehicleTechnicalControl | null | un
   const origin = summary.original_date ? ` (CT d'origine du ${fullDate(summary.original_date)})` : ''
   const first = `Dernier contrôle : ${what} ${verdict} du ${fullDate(summary.date)}${origin}.`
   if (summary.result !== 'favorable') {
-    return `${first} Contre-visite à faire avant le ${fullDate(summary.counter_visit_deadline)} (2 mois après le contrôle).`
+    // Le délai de 2 mois part du CT d'origine pour une contre-visite défavorable (revue de code)
+    const base = summary.original_date ? "le CT d'origine" : 'le contrôle'
+    if (summary.immobilized_reason === 'counter_visit_overdue') {
+      return `${first} Délai de contre-visite dépassé (limite le ${fullDate(summary.counter_visit_deadline)}, 2 mois après ${base}) : un nouveau CT complet est nécessaire.`
+    }
+    return `${first} Contre-visite à faire au plus tard le ${fullDate(summary.counter_visit_deadline)} (2 mois après ${base}).`
   }
   if (!summary.expiry_date) return first
   const source = summary.expiry_date_read ? 'date lue sur le PV' : 'calculée'
