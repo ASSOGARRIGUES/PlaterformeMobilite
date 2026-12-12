@@ -10,6 +10,7 @@ import routerBindings, {
 
 import * as Sentry from "@sentry/react";
 import { BrowserRouter, Outlet, Route, Routes } from "react-router-dom";
+import { HistoryTracker } from "./hooks/useReturnTo";
 import { authProvider } from "./providers/auth-provider";
 import { Login } from "./pages/login";
 import {API_URL, APP_TITLE} from "./constants";
@@ -94,6 +95,7 @@ function App() {
 
     return (
         <BrowserRouter>
+            <HistoryTracker />
             <MantineProvider
                 // theme={RefineThemes.Blue}
                 theme={theme}

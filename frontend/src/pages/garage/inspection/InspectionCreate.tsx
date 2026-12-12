@@ -12,6 +12,7 @@ import { INSPECTION_STEP_LABELS } from '../../../hooks/garage/inspectionStepperU
 import { useOnlineStatus } from '../../../hooks/garage/useOnlineStatus'
 import { InspectionSheet } from '../../../types/garage'
 import { WhoAmI } from '../../../types/auth'
+import { useReturnTo } from '../../../hooks/useReturnTo'
 
 dayjs.extend(relativeTime)
 dayjs.locale('fr')
@@ -29,6 +30,7 @@ const InspectionCreate = () => {
   const [searchParams] = useSearchParams()
   const vehicleParam = searchParams.get('vehicle')
   const go = useGo()
+  const returnTo = useReturnTo()
   const isOnline = useOnlineStatus()
   const { data: identity } = useGetIdentity<WhoAmI>()
   const { mutateAsync: create } = useCreate()
@@ -124,7 +126,7 @@ const InspectionCreate = () => {
 
   const header = (
     <Group gap="xs">
-      <ActionIcon variant="subtle" onClick={() => go({ to: '/garage' })} aria-label="Retour">
+      <ActionIcon variant="subtle" onClick={() => returnTo('/garage')} aria-label="Retour">
         <IconArrowLeft size={20} />
       </ActionIcon>
       <Title order={3}>Nouveau contrôle</Title>

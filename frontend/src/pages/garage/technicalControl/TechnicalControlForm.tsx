@@ -41,6 +41,7 @@ import useAccessControl from '../../../hooks/useAccessControl'
 import { MaintenanceSummary, MileageEntry, TechnicalControl, TechnicalControlPayload, TechnicalControlSaveResponse } from '../../../types/garage'
 import { Vehicle } from '../../../types/vehicle'
 import { DefectSeverityEnum, MaintenanceSheetKindEnum, TechnicalControlKindEnum, TechnicalControlResultEnum } from '../../../types/schema.d'
+import { useReturnTo } from '../../../hooks/useReturnTo'
 
 const RESOURCE = 'garage/technical-control'
 const RESULT_HINT: Record<TechnicalControlResultEnum, string> = {
@@ -277,7 +278,8 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   const { mutate: update, isLoading: updating } = useUpdate<TechnicalControlSaveResponse>()
   const saving = creating || updating
 
-  const back = () => go({ to: `/vehicle/${vehicle.id}`, query: { tab: 'technical-controls' } })
+  const returnTo = useReturnTo()
+  const back = () => returnTo(`/vehicle/${vehicle.id}?tab=technical-controls`)
 
   const pickScan = async (file: File | null, expected: 'image' | 'pdf') => {
     if (!file) return

@@ -22,6 +22,7 @@ import {
 import { TechnicalControl } from '../../../types/garage'
 import { Vehicle } from '../../../types/vehicle'
 import { TechnicalControlResultEnum } from '../../../types/schema.d'
+import { useReturnTo } from '../../../hooks/useReturnTo'
 
 const RESULT_HINT: Record<TechnicalControlResultEnum, string> = {
   [TechnicalControlResultEnum.favorable]: 'Aucune défaillance majeure ni critique',
@@ -37,6 +38,7 @@ const TechnicalControlShow = () => {
   const theme = useMantineTheme()
   const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
   const go = useGo()
+  const returnTo = useReturnTo()
   const { queryResult } = useShow<TechnicalControl>({ resource: 'garage/technical-control', id: ctId })
   const { data: vehicleData } = useOne<Vehicle>({ resource: 'vehicle', id: vehicleId, queryOptions: { enabled: !!vehicleId } })
   const control = queryResult.data?.data
@@ -58,7 +60,7 @@ const TechnicalControlShow = () => {
     ) : <Center h="60vh"><Loader /></Center>
   }
 
-  const back = () => go({ to: `/vehicle/${vehicleId}`, query: { tab: 'technical-controls' } })
+  const back = () => returnTo(`/vehicle/${vehicleId}?tab=technical-controls`)
   const edit = () => go({ to: `${technicalControlRoute(Number(vehicleId), control.id)}/edit` })
   const openOther = (otherId: number) => go({ to: technicalControlRoute(Number(vehicleId), otherId) })
   const vehicleLine = vehicle ? (

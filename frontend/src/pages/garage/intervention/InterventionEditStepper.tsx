@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { useGo } from '@refinedev/core'
 import { Alert, Button, Center, Loader, NumberInput, Tooltip } from '@mantine/core'
 import {
   IconAlertTriangle,
@@ -20,6 +19,7 @@ import { StepDatesValidate } from '../../../components/garage/stepper/StepDatesV
 import { InterventionStepperShell } from '../../../components/garage/stepper/InterventionStepperShell'
 import { InterventionSidePanel } from '../../../components/garage/stepper/InterventionSidePanel'
 import { humanizeDate } from '../../../constants'
+import { useReturnTo } from '../../../hooks/useReturnTo'
 
 // Même découpage 5 étapes sur mobile et desktop que InterventionStepper (cohérence de chrome)
 const STEP_LABELS = ['Kilométrage', 'Tâches réalisées', 'À prévoir', 'Dates', 'Récapitulatif']
@@ -30,7 +30,7 @@ type InterventionEditStepperProps = {
 }
 
 export function InterventionEditStepper({ sheetId }: InterventionEditStepperProps) {
-  const go = useGo()
+  const returnTo = useReturnTo()
   const {
     sheet,
     vehicle,
@@ -87,7 +87,7 @@ export function InterventionEditStepper({ sheetId }: InterventionEditStepperProp
     )
   }
 
-  const goBack = () => go({ to: `/garage/intervention/${sheetId}` })
+  const goBack = () => returnTo(`/garage/intervention/${sheetId}`)
 
   const extraAlert = moreRecentSheet && (
     <Alert color="yellow" icon={<IconAlertTriangle size={18} />} mx="md" mb="md" style={{ flexShrink: 0 }}>
