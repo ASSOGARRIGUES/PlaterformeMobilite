@@ -98,3 +98,15 @@ type LocalDamage = {
     photos: string[];             // URLs serveur ou data URLs base64 (nouvelles)
     photoIds?: (number | null)[]; // aligné sur photos
 };
+
+// ── Contrôles techniques (story 4.1) ─────────────────────────────────────────
+type TechnicalControl = components["schemas"]["TechnicalControl"];
+type TechnicalControlDefect = components["schemas"]["TechnicalControlDefect"];
+type TechnicalControlRule = components["schemas"]["TechnicalControlRule"];
+type VehicleTechnicalControl = components["schemas"]["VehicleTechnicalControl"];
+type TechnicalControlPayload = Omit<components["schemas"]["MutationTechnicalControl"], "id" | "scan" | "defects"> & {
+    scan?: string;  // data URL base64, envoyé seulement à la création ou pour remplacer le scan
+    defects: { severity: components["schemas"]["DefectSeverityEnum"]; label: string; code?: string }[];
+};
+// Le schéma OpenAPI ne reflète pas la clé "warnings" ajoutée aux réponses de création et de modification
+type TechnicalControlSaveResponse = TechnicalControl & { warnings: InterventionValidateWarning[] };

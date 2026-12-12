@@ -16,8 +16,11 @@ import {humanizeNumber, vehicleTypeLabelMap} from "../../constants";
 import VehicleStatusBadge from "./VehicleStatusBadge";
 import VehicleAvatar from "./VehicleAvatar";
 import EditButton from "../EditButton";
+import {TechnicalControlInfoLine} from "../garage/technicalControl/TechnicalControlStatus";
 
-const VehicleCard = ({vehicle, withEdit=false, title=(<>Informations</>), style, footer}: {vehicle: Vehicle | undefined, withEdit?: boolean, title?:React.ReactElement, style?:CSSProperties, footer?: ReactNode}) => {
+// withTechnicalControl : ligne « Contrôle technique » (fiche véhicule). Ailleurs (formulaires de contrat), le véhicule
+// vient souvent d'une liste où le statut du CT n'est pas calculé : la ligne y afficherait « non renseigné » à tort.
+const VehicleCard = ({vehicle, withEdit=false, title=(<>Informations</>), style, footer, withTechnicalControl=false}: {vehicle: Vehicle | undefined, withEdit?: boolean, title?:React.ReactElement, style?:CSSProperties, footer?: ReactNode, withTechnicalControl?: boolean}) => {
 
     const editModalForm = useVehicleModalForm({action: "edit"});
     const {modal: { show: showEditModal},  getInputProps} = editModalForm;
@@ -57,7 +60,13 @@ const VehicleCard = ({vehicle, withEdit=false, title=(<>Informations</>), style,
     const content = vehicle ? (
         <Group align="start" justify="center">
             <VehicleAvatar vehicle={vehicle} size={120} radius={60}/>
-            {footer ? <Stack gap="xs">{grid}{footer}</Stack> : grid}
+            {footer || withTechnicalControl ? (
+                <Stack gap="xs">
+                    {grid}
+                    {withTechnicalControl && <TechnicalControlInfoLine summary={vehicle.technical_control}/>}
+                    {footer}
+                </Stack>
+            ) : grid}
         </Group>
     ): skeleton;
 

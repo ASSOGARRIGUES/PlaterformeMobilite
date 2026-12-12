@@ -1,0 +1,616 @@
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
+import { useCreate, useGo, useInvalidate, useList, useOne, useUpdate } from '@refinedev/core'
+import {
+  ActionIcon, Alert, Anchor, Box, Button, Center, FileButton, Group, Image, Loader, NumberInput, Paper, Radio, SegmentedControl,
+  Select, SimpleGrid, Stack, Text, TextInput, ThemeIcon, Title, UnstyledButton, useMantineTheme,
+} from '@mantine/core'
+import { DatePickerInput } from '@mantine/dates'
+import { Dropzone } from '@mantine/dropzone'
+import { useMediaQuery } from '@mantine/hooks'
+import { showNotification } from '@mantine/notifications'
+import {
+  IconAlertTriangle, IconArrowLeft, IconCalculator, IconCamera, IconCertificate, IconDeviceFloppy, IconEye, IconFileAlert,
+  IconExternalLink, IconFileTypePdf, IconFileUpload, IconHistory, IconInfoCircle, IconLock, IconPencil, IconPlus, IconReplace,
+  IconRotateClockwise2, IconTrash,
+} from '@tabler/icons-react'
+import Compressor from 'compressorjs'
+import dayjs from 'dayjs'
+import { ErrorComponent } from '../../../components/ErrorComponent'
+import { PhotoLightbox } from '../../../components/garage/PhotoLightbox'
+import { MileageNotAppliedAlert } from '../../../components/garage/stepper/MileageNotAppliedAlert'
+import { readAsBase64 } from '../../../components/garage/taskCardUtils'
+import { SEVERITY_ICON } from '../../../components/garage/technicalControl/technicalControlIcons'
+import {
+  SCAN_PDF_MAX_BYTES, SEVERITY_COLOR, ctDate, defaultCtExpiry, formatBytes, platesDiffer,
+} from '../../../components/garage/technicalControl/technicalControlUtils'
+import {
+  defectSeverityLabelMap, humanizeNumber, technicalControlResultCodeMap, technicalControlResultColorMap, technicalControlResultLabelMap,
+} from '../../../constants'
+import { useGarageConfig } from '../../../hooks/garage/useGarageConfig'
+import useAccessControl from '../../../hooks/useAccessControl'
+import { MileageEntry, TechnicalControl, TechnicalControlPayload, TechnicalControlSaveResponse } from '../../../types/garage'
+import { Vehicle } from '../../../types/vehicle'
+import { DefectSeverityEnum, TechnicalControlKindEnum, TechnicalControlResultEnum } from '../../../types/schema.d'
+
+const RESOURCE = 'garage/technical-control'
+const RESULT_HINT: Record<TechnicalControlResultEnum, string> = {
+  [TechnicalControlResultEnum.favorable]: 'Aucune défaillance majeure ni critique',
+  [TechnicalControlResultEnum.major_defects]: 'Contre-visite dans les 2 mois, le véhicule peut rouler',
+  [TechnicalControlResultEnum.critical_defects]: 'Interdit de circuler dès le lendemain du contrôle',
+}
+const SEVERITIES = [DefectSeverityEnum.minor, DefectSeverityEnum.major, DefectSeverityEnum.critical]
+
+type Scan = { dataUrl?: string; previewUrl: string; kind: 'pdf' | 'image'; size: number | null; name?: string }
+type LocalDefect = { key: number; severity: DefectSeverityEnum; label: string; code: string }
+type FieldErrors = Record<string, string>
+
+// Champs de 48 px de haut (zone de tap) en gardant le texte de la taille md
+const FIELD_48 = { input: { height: 48, minHeight: 48 } }
+// Texte d'aide sous le champ (comme la maquette) : deux champs côte à côte restent alignés
+const DESCRIPTION_BELOW: ('label' | 'input' | 'description' | 'error')[] = ['label', 'input', 'description', 'error']
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif']
+
+/** Type du fichier, ou son extension quand le sélecteur ne le donne pas (certains Android). */
+const isPdfFile = (file: File) => file.type === 'application/pdf' || (!file.type && /\.pdf$/i.test(file.name))
+const isImageFile = (file: File) => IMAGE_TYPES.includes(file.type) || (!file.type && /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name))
+const MONO_FIELD_48 = { input: { height: 48, minHeight: 48, fontFamily: 'monospace' } }
+
+const toIso = (date: Date | null) => (date ? dayjs(date).format('YYYY-MM-DD') : null)
+const fromIso = (iso: string | null | undefined) => (iso ? dayjs(iso).toDate() : null)
+
+function compressPhoto(file: File): Promise<File> {
+  return new Promise((resolve, reject) => {
+    new Compressor(file, { maxWidth: 1600, quality: 0.7, mimeType: 'image/jpeg', success: (result) => resolve(result as File), error: reject })
+  })
+}
+
+/** Erreurs de validation DRF ({champ: [messages]}) → un message par champ ; le reste sous `_`. */
+function apiFieldErrors(error: unknown): FieldErrors {
+  const data = (error as { response?: { data?: unknown } })?.response?.data
+  if (!data || typeof data !== 'object') return { _: "L'enregistrement a échoué. Vérifiez la connexion et réessayez." }
+  const errors: FieldErrors = {}
+  for (const [field, value] of Object.entries(data as Record<string, unknown>)) {
+    const message = Array.isArray(value) ? value.map((v) => (typeof v === 'string' ? v : JSON.stringify(v))).join(' ') : String(value)
+    errors[field === 'non_field_errors' || field === 'detail' ? '_' : field] = message
+  }
+  return errors
+}
+
+/** Formulaire d'un contrôle technique : création (`/vehicle/:id/technical-control/create`) et édition (`…/:ctId/edit`). */
+const TechnicalControlForm = () => {
+  const { id: vehicleId, ctId } = useParams<{ id: string; ctId?: string }>()
+  const editing = !!ctId
+  const { data: vehicleData, isError: vehicleError } = useOne<Vehicle>({ resource: 'vehicle', id: vehicleId })
+  const { data: controlData, isError: controlError } = useOne<TechnicalControl>({ resource: RESOURCE, id: ctId, queryOptions: { enabled: editing } })
+  const { isAuthorized } = useAccessControl()
+  const vehicle = vehicleData?.data
+  const control = controlData?.data
+
+  if (vehicleError) return <ErrorComponent errorMessage="Le véhicule n'existe pas ou n'est pas accessible" />
+  if (editing && (controlError || (control && String(control.vehicle) !== vehicleId))) {
+    return <ErrorComponent errorMessage="Le contrôle technique n'existe pas ou n'est pas accessible" />
+  }
+  if (!editing && isAuthorized('garage.add_technicalcontrol') === false) {
+    return <ErrorComponent errorMessage="Vous n'avez pas la permission d'ajouter un contrôle technique" />
+  }
+  if (editing && control && !control.can_edit) {
+    return <ErrorComponent errorMessage="Vous n'avez pas la permission de modifier ce contrôle technique" />
+  }
+  if (!vehicle || (editing && !control)) return <Center h="60vh"><Loader /></Center>
+  return <FormContent key={ctId ?? 'create'} vehicle={vehicle} control={control} />
+}
+
+function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: TechnicalControl }) {
+  const editing = !!control
+  const theme = useMantineTheme()
+  const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
+  const go = useGo()
+  const invalidate = useInvalidate()
+  const { isAuthorized } = useAccessControl()
+  const [searchParams] = useSearchParams()
+  const { ctRules } = useGarageConfig()
+  const rulesLoaded = ctRules !== undefined
+  const rule = ctRules?.find((r) => r.vehicle_type === vehicle.type)
+
+  // CT d'origine possibles : CT périodiques défavorables du véhicule, le plus récent d'abord
+  const { data: controlsData } = useList<TechnicalControl>({
+    resource: RESOURCE,
+    filters: [{ field: 'vehicle', operator: 'eq', value: vehicle.id }],
+    pagination: { current: 1, pageSize: 100 },
+  })
+  const origins = useMemo(() => (controlsData?.data ?? []).filter((c) =>
+    c.kind === TechnicalControlKindEnum.periodic && c.result !== TechnicalControlResultEnum.favorable && c.id !== control?.id,
+  ), [controlsData, control?.id])
+
+  // Dernier relevé km : avertit si la saisie ne mettra pas à jour le kilométrage du véhicule (création seulement)
+  const { data: mileageData } = useList<MileageEntry>({
+    resource: `garage/mileage/${vehicle.id}`, pagination: { current: 1, pageSize: 1 }, queryOptions: { enabled: !editing },
+  })
+  const latestEntry = mileageData?.data?.[0]
+
+  const counterVisitOf = Number(searchParams.get('counter_visit_of')) || null
+  const [scan, setScanState] = useState<Scan | null>(control ? { previewUrl: control.scan.url, kind: control.scan.kind, size: control.scan.size } : null)
+  // Aperçus `blob:` libérés au remplacement et en quittant la page
+  const blobUrl = useRef<string | null>(null)
+  const setScan = (next: Scan | null) => {
+    if (blobUrl.current) URL.revokeObjectURL(blobUrl.current)
+    blobUrl.current = next?.previewUrl.startsWith('blob:') ? next.previewUrl : null
+    setScanState(next)
+  }
+  useEffect(() => () => { if (blobUrl.current) URL.revokeObjectURL(blobUrl.current) }, [])
+  const [scanError, setScanError] = useState<string | null>(null)
+  const [kind, setKind] = useState<TechnicalControlKindEnum>(control?.kind ?? (counterVisitOf ? TechnicalControlKindEnum.counter_visit : TechnicalControlKindEnum.periodic))
+  const [originalId, setOriginalId] = useState<number | null>(control?.original?.id ?? counterVisitOf)
+  const [date, setDate] = useState<Date | null>(fromIso(control?.date))
+  const [mileage, setMileage] = useState<number | ''>(control?.mileage ?? '')
+  const [result, setResult] = useState<TechnicalControlResultEnum | null>(control?.result ?? null)
+  const [manualExpiry, setManualExpiry] = useState<Date | null>(control?.expiry_date_source === 'read' ? fromIso(control.expiry_date) : null)
+  const [plate, setPlate] = useState(control?.plate_read ?? '')
+  const [center, setCenter] = useState(control?.center ?? '')
+  const [reportNumber, setReportNumber] = useState(control?.report_number ?? '')
+  const nextKey = useRef(0)
+  const [defects, setDefects] = useState<LocalDefect[]>(() => (control?.defects ?? []).map((d) => ({ key: nextKey.current++, severity: d.severity, label: d.label, code: d.code ?? '' })))
+  const [errors, setErrors] = useState<FieldErrors>({})
+  const [defectLabelErrors, setDefectLabelErrors] = useState(false)
+
+  // Contre-visite sans CT d'origine valable (aucun choisi, ou lien vers un CT qui n'en est pas un) : le plus récent est présélectionné
+  useEffect(() => {
+    if (kind !== TechnicalControlKindEnum.counter_visit || !controlsData) return
+    if (originalId == null || !origins.some((o) => o.id === originalId)) setOriginalId(origins[0]?.id ?? null)
+  }, [kind, originalId, origins, controlsData])
+
+  const original = kind === TechnicalControlKindEnum.counter_visit ? origins.find((o) => o.id === originalId) : undefined
+  const computedExpiry = defaultCtExpiry({ kind, date: toIso(date), result, originalDate: original?.date, rule })
+  // S et R : délai légal, toujours calculé ; seule la validité d'un A se corrige d'après le PV
+  const expiryEditable = result === TechnicalControlResultEnum.favorable
+  const expiry = (expiryEditable ? manualExpiry : null) ?? fromIso(computedExpiry)
+
+  const { mutate: create, isLoading: creating } = useCreate<TechnicalControlSaveResponse>()
+  const { mutate: update, isLoading: updating } = useUpdate<TechnicalControlSaveResponse>()
+  const saving = creating || updating
+
+  const back = () => go({ to: `/vehicle/${vehicle.id}`, query: { tab: 'technical-controls' } })
+
+  const pickScan = async (file: File | null, expected: 'image' | 'pdf') => {
+    if (!file) return
+    setScanError(null)
+    if (expected === 'pdf') {
+      if (!isPdfFile(file)) { setScanError('type'); return }
+      if (file.size > SCAN_PDF_MAX_BYTES) { setScanError(`big:${formatBytes(file.size)}`); return }
+      setScan({ dataUrl: await readAsBase64(file), previewUrl: URL.createObjectURL(file), kind: 'pdf', size: file.size, name: file.name })
+      return
+    }
+    if (!isImageFile(file)) { setScanError('type'); return }
+    let compressed: File
+    try {
+      compressed = await compressPhoto(file)
+    } catch {
+      setScanError('type')  // format que le navigateur ne sait pas décoder (HEIC…)
+      return
+    }
+    if (compressed.size > SCAN_PDF_MAX_BYTES) { setScanError(`bigphoto:${formatBytes(compressed.size)}`); return }
+    const dataUrl = await readAsBase64(compressed)
+    setScan({ dataUrl, previewUrl: dataUrl, kind: 'image', size: compressed.size })
+  }
+  // Glisser-déposer (desktop) : PDF ou photo selon le fichier
+  const dropScan = (file: File | undefined) => { if (file) void pickScan(file, isPdfFile(file) ? 'pdf' : 'image') }
+
+  const counterVisitInvalid = kind === TechnicalControlKindEnum.counter_visit && !original
+  const canSave = !!scan && !!date && !!result && mileage !== '' && !counterVisitInvalid && !saving
+
+  const save = () => {
+    const isoDate = toIso(date)
+    if (!isoDate || !result) return
+    if (defects.some((d) => !d.label.trim())) { setDefectLabelErrors(true); return }
+    setDefectLabelErrors(false)
+    const payload: Partial<TechnicalControlPayload> = {
+      kind,
+      original: kind === TechnicalControlKindEnum.counter_visit ? originalId : null,
+      date: isoDate,
+      result,
+      expiry_date: toIso(expiry),
+      plate_read: plate.trim(),
+      center: center.trim(),
+      report_number: reportNumber.trim(),
+      defects: defects.map((d) => ({ severity: d.severity, label: d.label.trim(), code: d.code.trim() })),
+    }
+    if (scan?.dataUrl) payload.scan = scan.dataUrl
+    const onSuccess = ({ data }: { data: TechnicalControlSaveResponse }) => {
+      invalidate({ resource: 'vehicle', invalidates: ['list', 'detail'], id: vehicle.id })
+      // Toute la ressource : le détail du CT d'origine doit aussi voir sa contre-visite
+      invalidate({ resource: RESOURCE, invalidates: ['all'] })
+      const warning = data.warnings?.find((w) => w.code === 'mileage_not_applied')
+      if (warning) showNotification({ color: 'orange', title: 'Kilométrage du véhicule non mis à jour', message: warning.message, autoClose: 10000 })
+      back()
+    }
+    const onError = (error: unknown) => setErrors(apiFieldErrors(error))
+    const notifications = {
+      successNotification: () => ({ type: 'success' as const, message: editing ? 'Contrôle technique modifié' : 'Contrôle technique enregistré' }),
+      errorNotification: false as const,
+    }
+    setErrors({})
+    if (control) {
+      update({ resource: RESOURCE, id: control.id, values: payload, mutationMode: 'pessimistic', ...notifications }, { onSuccess, onError })
+    } else {
+      create({ resource: RESOURCE, values: { ...payload, vehicle: vehicle.id, mileage }, ...notifications }, { onSuccess, onError })
+    }
+  }
+
+  const title = editing
+    ? 'Modifier le contrôle technique'
+    : kind === TechnicalControlKindEnum.counter_visit ? 'Enregistrer une contre-visite' : 'Ajouter un contrôle technique'
+  const saveLabel = editing ? 'Enregistrer les modifications' : kind === TechnicalControlKindEnum.counter_visit ? 'Enregistrer la contre-visite' : 'Enregistrer le CT'
+  const plateDiffers = platesDiffer(plate, vehicle.imat)
+  const showMileageWarning = !editing && !!latestEntry && !!date && dayjs(latestEntry.date).isAfter(dayjs(date), 'day')
+
+  const scanSection = (
+    <FormSection n={1} title="Scan du PV" hint={editing ? undefined : 'obligatoire'}>
+      {isMobile ? (
+        scan ? <ScanPreview scan={scan} onReplace={() => setScan(null)} /> : <ScanChoice onPick={pickScan} />
+      ) : (
+        scan ? <DesktopScanPreview scan={scan} onReplace={() => setScan(null)} /> : <DesktopScanDrop onDrop={dropScan} onReject={() => setScanError('type')} />
+      )}
+      {scanError && <ScanError error={scanError} />}
+      {errors.scan && <Text c="red.8" fz={13} fw={600}>{errors.scan}</Text>}
+    </FormSection>
+  )
+
+  const fields = (
+    <>
+      <FormSection n={2} title="Contrôle">
+        <SegmentedControl
+          fullWidth size="md" value={kind}
+          onChange={(value) => { setKind(value as TechnicalControlKindEnum); if (value === TechnicalControlKindEnum.periodic) setOriginalId(null) }}
+          data={[
+            { value: TechnicalControlKindEnum.periodic, label: <Group gap={6} justify="center" wrap="nowrap" mih={40}><IconCertificate size={18} />CT périodique</Group> },
+            { value: TechnicalControlKindEnum.counter_visit, label: <Group gap={6} justify="center" wrap="nowrap" mih={40}><IconRotateClockwise2 size={18} />Contre-visite</Group> },
+          ]}
+        />
+        {kind === TechnicalControlKindEnum.counter_visit && (
+          <Select
+            label="CT d'origine" required size="md" styles={FIELD_48}
+            placeholder={origins.length ? 'Choisir le CT défavorable' : 'Aucun CT défavorable enregistré'}
+            data={origins.map((o) => ({ value: String(o.id), label: `${ctDate(o.date)} · ${technicalControlResultCodeMap[o.result]} · ${technicalControlResultLabelMap[o.result].replace('Défavorable — ', '')}` }))}
+            value={originalId != null ? String(originalId) : null}
+            onChange={(value) => setOriginalId(value ? Number(value) : null)}
+            error={errors.original} inputWrapperOrder={DESCRIPTION_BELOW}
+            description={<Group gap={4} component="span" wrap="nowrap"><IconInfoCircle size={14} />La validité d'une contre-visite favorable part de la date du CT d'origine.</Group>}
+          />
+        )}
+        <SimpleGrid cols={isMobile ? 1 : 2} spacing="sm">
+          <DatePickerInput
+            label="Date du contrôle" aria-label="Date du contrôle" required size="md" styles={FIELD_48} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
+            value={date} onChange={setDate} maxDate={new Date()} minDate={original ? fromIso(original.date) ?? undefined : undefined}
+            error={errors.date}
+          />
+          <NumberInput
+            label="Kilométrage relevé" required size="md" styles={FIELD_48} thousandSeparator=" " rightSection={<Text fz={14} c="dimmed" pr={8}>km</Text>}
+            rightSectionWidth={44} min={0} allowDecimal={false} placeholder="Ex. 140 500" disabled={editing}
+            value={mileage} onChange={(value) => setMileage(value === '' ? '' : Number(value))}
+            error={errors.mileage} inputWrapperOrder={DESCRIPTION_BELOW}
+            description={editing ? (
+              <>Pour corriger le kilométrage, passez par l'historique kilométrique{isAuthorized('garage.correct_mileage') && <>{' '}(<Anchor fz="inherit" onClick={() => go({ to: `/vehicle/${vehicle.id}`, query: { tab: 'mileage' } })}>ouvrir</Anchor>)</>}.</>
+            ) : (
+              <Group gap={4} component="span" wrap="nowrap"><IconHistory size={14} />Dernier relevé : {humanizeNumber(vehicle.kilometer)} km</Group>
+            )}
+          />
+        </SimpleGrid>
+        {showMileageWarning && latestEntry && <MileageNotAppliedAlert moreRecentEntry={latestEntry} />}
+      </FormSection>
+
+      <FormSection n={3} title="Résultat">
+        <Radio.Group value={result} onChange={(value) => setResult(value as TechnicalControlResultEnum)} error={errors.result}>
+          <Stack gap={8}>
+            {Object.values(TechnicalControlResultEnum).map((value) => {
+              const color = technicalControlResultColorMap[value]
+              const selected = result === value
+              return (
+                <Radio.Card key={value} value={value} radius="md" p="sm"
+                  style={{ borderWidth: 2, borderColor: selected ? `var(--mantine-color-${color}-6)` : undefined, background: selected ? `var(--mantine-color-${color}-0)` : undefined }}>
+                  <Group gap={10} wrap="nowrap">
+                    <ThemeIcon size={36} radius="md" variant={selected ? 'white' : 'light'} color={color}>
+                      <Text ff="monospace" fw={800} fz={17}>{technicalControlResultCodeMap[value]}</Text>
+                    </ThemeIcon>
+                    <Box style={{ flex: 1 }}>
+                      <Text fz={14.5} fw={700}>{technicalControlResultLabelMap[value]}</Text>
+                      <Text fz={12.5} c="dimmed">{RESULT_HINT[value]}</Text>
+                    </Box>
+                    <Radio.Indicator color={color} />
+                  </Group>
+                </Radio.Card>
+              )
+            })}
+          </Stack>
+        </Radio.Group>
+        <DatePickerInput
+          label="Date limite de validité" aria-label="Date limite de validité" size="md" styles={FIELD_48} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
+          leftSection={result && !expiryEditable ? <IconLock size={18} /> : <IconCalculator size={18} />}
+          readOnly={!expiryEditable} minDate={date ?? undefined}
+          value={expiry} onChange={setManualExpiry} error={errors.expiry_date} inputWrapperOrder={DESCRIPTION_BELOW}
+          description={<ExpiryHint manual={expiryEditable && manualExpiry !== null} computed={computedExpiry} result={result} kind={kind} months={rule?.periodicity_months}
+            rulesLoaded={rulesLoaded} vehicleTypeLabel={vehicle.type === 'scouter' ? 'scooter' : 'voiture'} onReset={() => setManualExpiry(null)} />}
+        />
+      </FormSection>
+
+      <FormSection n={4} title="Défaillances" hint={defects.length ? `${defects.length} défaillance${defects.length > 1 ? 's' : ''}` : 'aucune'}>
+        {defects.map((defect, index) => (
+          <DefectEditor
+            key={defect.key} index={index} defect={defect} isMobile={isMobile} labelError={defectLabelErrors && !defect.label.trim()}
+            onChange={(patch) => setDefects(defects.map((d) => (d.key === defect.key ? { ...d, ...patch } : d)))}
+            onRemove={() => setDefects(defects.filter((d) => d.key !== defect.key))}
+          />
+        ))}
+        {errors.defects && <Text c="red.8" fz={13} fw={600}>{errors.defects}</Text>}
+        <Button variant="default" fullWidth mih={48} leftSection={<IconPlus size={18} />} style={{ borderStyle: 'dashed' }}
+          onClick={() => setDefects([...defects, { key: nextKey.current++, severity: DefectSeverityEnum.major, label: '', code: '' }])}>
+          Ajouter une défaillance
+        </Button>
+      </FormSection>
+
+      <FormSection n={5} title="Informations du PV" hint="facultatif">
+        <TextInput label="Immatriculation lue sur le PV" size="md" placeholder="Ex. AB-123-CD" value={plate} onChange={(e) => setPlate(e.currentTarget.value)}
+          error={errors.plate_read} styles={MONO_FIELD_48} className="sentry-mask" />
+        {plateDiffers && (
+          <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />} role="alert">
+            L'immatriculation lue (<Text component="span" ff="monospace" fw={700} inherit className="sentry-mask">{plate}</Text>) ne correspond pas à celle du
+            véhicule (<Text component="span" ff="monospace" fw={700} inherit className="sentry-mask">{vehicle.imat}</Text>). <b>Vérifiez que le PV est le bon.</b>
+          </Alert>
+        )}
+        <SimpleGrid cols={isMobile ? 1 : 2} spacing="sm">
+          <TextInput label="Centre de contrôle" size="md" styles={FIELD_48} placeholder="Nom du centre" value={center} onChange={(e) => setCenter(e.currentTarget.value)} error={errors.center} />
+          <TextInput label="Numéro de PV" size="md" placeholder="N° du procès-verbal" value={reportNumber} onChange={(e) => setReportNumber(e.currentTarget.value)}
+            error={errors.report_number} styles={MONO_FIELD_48} />
+        </SimpleGrid>
+      </FormSection>
+    </>
+  )
+
+  const generalError = errors._ || errors.vehicle
+  const missingScan = !scan
+  const saveBar = (
+    <Stack gap={6}>
+      {generalError && <Alert color="red" variant="light" icon={<IconFileAlert size={18} />}>{generalError}</Alert>}
+      <Group justify="flex-end" wrap="nowrap">
+        {!isMobile && missingScan && <Text fz={12.5} c="dimmed" mr="auto">Ajoutez le scan du PV pour enregistrer.</Text>}
+        {!isMobile && <Button variant="default" onClick={back}>Annuler</Button>}
+        <Button color="cyan" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving} disabled={!canSave}
+          leftSection={<IconDeviceFloppy size={18} />} onClick={save}>
+          {saveLabel}
+        </Button>
+      </Group>
+      {isMobile && missingScan && <Text fz={12.5} c="dimmed" ta="center">Ajoutez le scan du PV pour enregistrer.</Text>}
+    </Stack>
+  )
+
+  const header = (
+    <Paper shadow={isMobile ? undefined : 'sm'} p={isMobile ? 'xs' : 'md'} style={isMobile ? { borderBottom: '1px solid var(--mantine-color-default-border)' } : undefined}>
+      <Group gap="sm" wrap="nowrap">
+        <ActionIcon variant="subtle" size={isMobile ? 48 : 44} ml={isMobile ? -8 : 0} aria-label="Retour à l'onglet CT" onClick={back}><IconArrowLeft size={22} /></ActionIcon>
+        <Box style={{ minWidth: 0 }}>
+          <Title order={isMobile ? 2 : 1} fz={isMobile ? 19 : 22}>{title}</Title>
+          <Text fz={13} c="dimmed">
+            {vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" fz={12.5} className="sentry-mask">{vehicle.imat}</Text>
+            {control ? ` · saisi par ${`${control.created_by.first_name} ${control.created_by.last_name}`.trim()} le ${ctDate(control.created_at)}` : ''}
+          </Text>
+        </Box>
+      </Group>
+    </Paper>
+  )
+
+  if (isMobile) {
+    return (
+      <Stack gap={0} style={{ minWidth: 0 }}>
+        {header}
+        <Stack gap="lg" p="sm" pb={24}>{scanSection}{fields}</Stack>
+        <Paper p="sm" shadow="md" style={{ position: 'sticky', bottom: 0, zIndex: 5, borderTop: '1px solid var(--mantine-color-default-border)' }}>{saveBar}</Paper>
+      </Stack>
+    )
+  }
+  return (
+    <Stack gap="md">
+      {header}
+      <Box style={{ display: 'grid', gridTemplateColumns: 'minmax(340px, 5fr) minmax(0, 7fr)', gap: 14, alignItems: 'start' }}>
+        <Paper shadow="sm" p="md" style={{ position: 'sticky', top: 8 }}>{scanSection}</Paper>
+        <Paper shadow="sm" p="md"><Stack gap="lg">{fields}{saveBar}</Stack></Paper>
+      </Box>
+    </Stack>
+  )
+}
+
+function FormSection({ n, title, hint, children }: { n: number; title: string; hint?: string; children: ReactNode }) {
+  return (
+    <Stack gap="sm" component="section" aria-label={title}>
+      <Group gap={8}>
+        <ThemeIcon size={22} radius="xl" color="cyan.8"><Text fz={12} fw={800}>{n}</Text></ThemeIcon>
+        <Text fz={12.5} fw={800} tt="uppercase" c="dimmed" style={{ letterSpacing: '0.06em' }}>{title}</Text>
+        {hint && <Text fz={12.5} c="dimmed" ml="auto">{hint}</Text>}
+      </Group>
+      {children}
+    </Stack>
+  )
+}
+
+function ScanChoice({ onPick }: { onPick: (file: File | null, expected: 'image' | 'pdf') => void }) {
+  const choice = (icon: ReactNode, label: string, sub: string, props: { onClick: () => void }) => (
+    <UnstyledButton {...props} h={96} style={{ border: '2px dashed var(--mantine-color-gray-4)', borderRadius: 14, background: 'white' }}>
+      <Stack gap={4} align="center">
+        {icon}
+        <Text fz={14} fw={700}>{label}</Text>
+        <Text fz={11.5} c="dimmed">{sub}</Text>
+      </Stack>
+    </UnstyledButton>
+  )
+  return (
+    <SimpleGrid cols={2} spacing="sm">
+      <FileButton accept="image/*" capture="environment" onChange={(file) => void onPick(file, 'image')}>
+        {(props) => choice(<IconCamera size={30} color="var(--mantine-color-cyan-8)" aria-hidden />, 'Prendre en photo', 'Appareil photo', props)}
+      </FileButton>
+      <FileButton accept="application/pdf" onChange={(file) => void onPick(file, 'pdf')}>
+        {(props) => choice(<IconFileUpload size={30} color="var(--mantine-color-cyan-8)" aria-hidden />, 'Importer un PDF', '2 Mo maximum', props)}
+      </FileButton>
+    </SimpleGrid>
+  )
+}
+
+const scanName = (scan: Scan) => scan.name ?? (scan.kind === 'pdf' ? 'PV (PDF)' : 'Photo du PV')
+
+function ScanPreview({ scan, onReplace }: { scan: Scan; onReplace: () => void }) {
+  const [zoom, setZoom] = useState(false)
+  return (
+    <Paper withBorder radius="md" p={10}>
+      <Group gap={12} wrap="nowrap">
+        {scan.kind === 'pdf'
+          ? <ThemeIcon size={72} radius="md" variant="light" color="red"><IconFileTypePdf size={34} aria-hidden /></ThemeIcon>
+          : (
+            <UnstyledButton onClick={() => setZoom(true)} aria-label="Agrandir la photo du PV" style={{ flexShrink: 0 }}>
+              <Image src={scan.previewUrl} alt="Photo du procès-verbal" w={72} h={92} radius="md" fit="cover" />
+            </UnstyledButton>
+          )}
+        {zoom && <PhotoLightbox photos={[scan.previewUrl]} index={0} onIndexChange={() => undefined} onClose={() => setZoom(false)} />}
+        <Box style={{ minWidth: 0 }}>
+          <Text fz={14} fw={700} style={{ wordBreak: 'break-word' }}>{scanName(scan)}</Text>
+          <Text fz={12.5} c="dimmed">{scan.kind === 'pdf' ? 'PDF' : 'Photo compressée'}{scan.size ? ` · ${formatBytes(scan.size)}` : ''}</Text>
+          <Group gap={8} mt={8}>
+            <Button component="a" href={scan.previewUrl} target="_blank" rel="noopener noreferrer" variant="default" size="xs" h={40}
+              leftSection={<IconEye size={16} />}>Voir</Button>
+            <Button variant="default" size="xs" h={40} leftSection={<IconReplace size={16} />} onClick={onReplace}>Remplacer</Button>
+          </Group>
+        </Box>
+      </Group>
+    </Paper>
+  )
+}
+
+/** Desktop, avant l'ajout : grande zone où glisser le PV (ou cliquer pour le choisir). */
+function DesktopScanDrop({ onDrop, onReject }: { onDrop: (file: File | undefined) => void; onReject: () => void }) {
+  return (
+    <Dropzone
+      onDrop={(files) => onDrop(files[0])} onReject={onReject} multiple={false}
+      accept={['application/pdf', ...IMAGE_TYPES]} radius="md" mih={360}
+      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', borderWidth: 2 }}
+    >
+      <Stack gap={6} align="center" ta="center" style={{ pointerEvents: 'none' }}>
+        <IconFileUpload size={44} color="var(--mantine-color-cyan-8)" aria-hidden />
+        <Text fz={16} fw={700}>Glissez le PV ici</Text>
+        <Text fz={13.5} c="dimmed">ou cliquez pour choisir le fichier</Text>
+        <Text fz={12.5} c="dimmed" mt={6}>PDF (2 Mo maximum) ou photo (JPEG, PNG, WebP)</Text>
+      </Stack>
+    </Dropzone>
+  )
+}
+
+/** Desktop, après l'ajout : grand aperçu du PV à lire pendant la saisie ; la photo s'agrandit au clic. */
+function DesktopScanPreview({ scan, onReplace }: { scan: Scan; onReplace: () => void }) {
+  const [zoom, setZoom] = useState(false)
+  const previewHeight = 'calc(100vh - 290px)'
+  let preview: ReactNode
+  if (scan.kind === 'image') {
+    preview = (
+      <UnstyledButton onClick={() => setZoom(true)} aria-label="Agrandir la photo du PV" style={{ display: 'block', width: '100%' }}>
+        <Image src={scan.previewUrl} alt="Photo du procès-verbal" mah={previewHeight} mih={240} fit="contain" radius="md" bg="gray.1" />
+      </UnstyledButton>
+    )
+  } else if (scan.previewUrl.startsWith('blob:')) {
+    // PDF qu'on vient de choisir ; un PV déjà enregistré ne peut pas s'intégrer (X-Frame-Options du serveur)
+    preview = <Box component="iframe" src={scan.previewUrl} title="Aperçu du PV" w="100%" h={previewHeight} mih={300}
+      style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 8 }} />
+  } else {
+    preview = (
+      <Center h={240} bg="red.0" style={{ borderRadius: 8 }}>
+        <Stack gap={6} align="center"><IconFileTypePdf size={44} color="var(--mantine-color-red-7)" aria-hidden /><Text fz={13} c="dimmed">PV enregistré (PDF)</Text></Stack>
+      </Center>
+    )
+  }
+  return (
+    <Stack gap={10}>
+      {preview}
+      {zoom && <PhotoLightbox photos={[scan.previewUrl]} index={0} onIndexChange={() => undefined} onClose={() => setZoom(false)} />}
+      <Group gap={8} wrap="nowrap" justify="space-between">
+        <Box style={{ minWidth: 0 }}>
+          <Text fz={14} fw={700} truncate>{scanName(scan)}</Text>
+          <Text fz={12.5} c="dimmed">{scan.kind === 'pdf' ? 'PDF' : 'Photo compressée'}{scan.size ? ` · ${formatBytes(scan.size)}` : ''}</Text>
+        </Box>
+        <Group gap={8} wrap="nowrap">
+          <Button component="a" href={scan.previewUrl} target="_blank" rel="noopener noreferrer" variant="default" size="xs" h={36}
+            leftSection={<IconExternalLink size={16} />}>Ouvrir</Button>
+          <Button variant="default" size="xs" h={36} leftSection={<IconReplace size={16} />} onClick={onReplace}>Remplacer</Button>
+        </Group>
+      </Group>
+    </Stack>
+  )
+}
+
+function ScanError({ error }: { error: string }) {
+  const big = error.startsWith('big:')
+  const bigPhoto = error.startsWith('bigphoto:')
+  return (
+    <Alert color="red" variant="light" icon={<IconFileAlert size={20} />} role="alert">
+      {big ? (
+        <><b>Ce PDF fait {error.slice(4)}, la limite est de 2 Mo.</b><br />Prenez plutôt le PV en photo : elle est compressée automatiquement.</>
+      ) : bigPhoto ? (
+        <><b>Cette photo fait encore {error.slice(9)} une fois compressée, la limite est de 2 Mo.</b><br />Reprenez la photo en cadrant seulement le PV.</>
+      ) : (
+        <><b>Format non accepté.</b><br />Importez un PDF ou prenez le PV en photo (JPEG, PNG, WebP).</>
+      )}
+    </Alert>
+  )
+}
+
+function ExpiryHint({ manual, computed, result, kind, months, rulesLoaded, vehicleTypeLabel, onReset }: {
+  manual: boolean; computed: string | null; result: TechnicalControlResultEnum | null; kind: TechnicalControlKindEnum
+  months: number | null | undefined; rulesLoaded: boolean; vehicleTypeLabel: string; onReset: () => void
+}) {
+  if (manual) {
+    return (
+      <Group gap={4} component="span" wrap="wrap">
+        <IconPencil size={14} />Modifiée à la main.
+        {computed && <Anchor component="button" type="button" fz="inherit" onClick={onReset}>Revenir au calcul ({ctDate(computed)})</Anchor>}
+      </Group>
+    )
+  }
+  if (!computed) {
+    if (result === TechnicalControlResultEnum.favorable && !rulesLoaded) return <>Calcul en attente des règles de contrôle technique…</>
+    return result === TechnicalControlResultEnum.favorable && months == null
+      ? <>CT non requis pour ce type de véhicule : saisissez la date du PV si besoin.</>
+      : <>Calculée dès que la date et le résultat sont saisis.</>
+  }
+  if (result !== TechnicalControlResultEnum.favorable) {
+    return result === TechnicalControlResultEnum.major_defects
+      ? <>Délai légal de 2 mois pour faire la contre-visite (non modifiable).</>
+      : <>Validité limitée au jour du contrôle (non modifiable).</>
+  }
+  const base = kind === TechnicalControlKindEnum.counter_visit ? "CT d'origine" : 'Date du contrôle'
+  return <>{base} + {months} mois ({vehicleTypeLabel}), moins un jour : dernier jour valide. Modifiable si le PV indique autre chose.</>
+}
+
+function DefectEditor({ index, defect, isMobile, labelError, onChange, onRemove }: {
+  index: number; defect: LocalDefect; isMobile: boolean; labelError: boolean; onChange: (patch: Partial<LocalDefect>) => void; onRemove: () => void
+}) {
+  return (
+    <Paper withBorder radius="md" p="sm">
+      <Stack gap={8}>
+        <Group justify="space-between">
+          <Text fz={13} fw={700}>Défaillance {index + 1}</Text>
+          <ActionIcon variant="subtle" color="red" size={44} aria-label={`Supprimer la défaillance ${index + 1}`} onClick={onRemove}><IconTrash size={18} /></ActionIcon>
+        </Group>
+        <SegmentedControl
+          fullWidth value={defect.severity} onChange={(value) => onChange({ severity: value as DefectSeverityEnum })}
+          color={SEVERITY_COLOR[defect.severity]} aria-label="Gravité"
+          data={SEVERITIES.map((severity) => {
+            const Icon = SEVERITY_ICON[severity]
+            return { value: severity, label: <Group gap={4} justify="center" wrap="nowrap" mih={40}><Icon size={15} />{defectSeverityLabelMap[severity]}</Group> }
+          })}
+        />
+        <SimpleGrid cols={isMobile ? 1 : 2} spacing={8} style={isMobile ? undefined : { gridTemplateColumns: 'minmax(0, 1fr) 160px' }}>
+          <TextInput placeholder="Libellé (obligatoire)" aria-label="Libellé" size="md" styles={FIELD_48} value={defect.label} onChange={(e) => onChange({ label: e.currentTarget.value })}
+            error={labelError ? 'Le libellé est obligatoire.' : undefined} />
+          <TextInput placeholder="Code (facultatif)" aria-label="Code" size="md" value={defect.code} onChange={(e) => onChange({ code: e.currentTarget.value })}
+            styles={MONO_FIELD_48} />
+        </SimpleGrid>
+      </Stack>
+    </Paper>
+  )
+}
+
+export default TechnicalControlForm

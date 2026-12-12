@@ -967,6 +967,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/garage/technical-control/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Contrôles techniques et contre-visites (story 4.1). Pas de suppression : le scan conservé fait preuve. */
+        get: operations["api_garage_technical_control_list"];
+        put?: never;
+        /** @description Contrôles techniques et contre-visites (story 4.1). Pas de suppression : le scan conservé fait preuve. */
+        post: operations["api_garage_technical_control_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/garage/technical-control/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Contrôles techniques et contre-visites (story 4.1). Pas de suppression : le scan conservé fait preuve. */
+        get: operations["api_garage_technical_control_retrieve"];
+        /** @description Contrôles techniques et contre-visites (story 4.1). Pas de suppression : le scan conservé fait preuve. */
+        put: operations["api_garage_technical_control_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Contrôles techniques et contre-visites (story 4.1). Pas de suppression : le scan conservé fait preuve. */
+        patch: operations["api_garage_technical_control_partial_update"];
+        trace?: never;
+    };
     "/api/parking/": {
         parameters: {
             query?: never;
@@ -1401,6 +1438,29 @@ export interface components {
          * @enum {string}
          */
         ContractStatusEnum: ContractStatusEnum;
+        /**
+         * @description * `expired` - CT expiré
+         *     * `critical_defects` - Défaillances critiques
+         *     * `counter_visit_overdue` - Contre-visite non faite
+         * @enum {string}
+         */
+        CtImmobilizedReasonEnum: CtImmobilizedReasonEnum;
+        /**
+         * @description * `valid` - Valide
+         *     * `expiring_soon` - Expire bientôt
+         *     * `counter_visit_pending` - Contre-visite en attente
+         *     * `immobilized` - Immobilisé
+         *     * `not_required` - Non requis
+         * @enum {string}
+         */
+        CtStatusEnum: CtStatusEnum;
+        /**
+         * @description * `minor` - Mineure
+         *     * `major` - Majeure
+         *     * `critical` - Critique
+         * @enum {string}
+         */
+        DefectSeverityEnum: DefectSeverityEnum;
         EndContract: {
             price: number;
             deposit: number;
@@ -1584,6 +1644,12 @@ export interface components {
              * @description Délai (jours) après la validation pendant lequel tout garagiste peut modifier une fiche de contrôle ; au-delà, seule une personne autorisée à modifier une fiche validée le peut
              */
             inspection_edit_days?: number;
+            /**
+             * Format: int64
+             * @description Nombre de jours avant la date limite de validité du contrôle technique à partir duquel le CT est signalé « expire bientôt »
+             */
+            ct_alert_days?: number;
+            readonly ct_rules: components["schemas"]["TechnicalControlRule"][];
         };
         MaintenanceCounts: {
             overdue: number;
@@ -1833,12 +1899,35 @@ export interface components {
             description?: string;
             photos?: string[];
         };
+        MutationTechnicalControl: {
+            readonly id: number;
+            vehicle: number;
+            kind?: components["schemas"]["TechnicalControlKindEnum"];
+            original?: number | null;
+            /** Format: date */
+            date: string;
+            result: components["schemas"]["TechnicalControlResultEnum"];
+            /**
+             * Format: date
+             * @description Date limite de validité (dernier jour valide)
+             */
+            expiry_date?: string | null;
+            /** Format: int64 */
+            mileage: number;
+            plate_read?: string;
+            center?: string;
+            report_number?: string;
+            /** Format: uri */
+            scan?: string | null;
+            defects?: components["schemas"]["TechnicalControlDefect"][];
+        };
         MutationVehicle: {
             readonly id: number;
             /** Format: uri */
             photo?: string;
             parking?: number;
             readonly action: components["schemas"]["Action"];
+            readonly technical_control: components["schemas"]["VehicleTechnicalControl"] | null;
             type?: components["schemas"]["VehicleTypeEnum"];
             transmission?: components["schemas"]["TransmissionEnum"];
             fuel_type?: components["schemas"]["FuelTypeEnum"];
@@ -2043,6 +2132,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["TaskCatalog"][];
         };
+        PaginatedTechnicalControlList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["TechnicalControl"][];
+        };
         PaginatedUserList: {
             /** @example 123 */
             count: number;
@@ -2244,12 +2348,35 @@ export interface components {
             road_test_notes?: string;
             wear_measurements?: components["schemas"]["MutationWearMeasurement"][];
         };
+        PatchedMutationTechnicalControl: {
+            readonly id?: number;
+            vehicle?: number;
+            kind?: components["schemas"]["TechnicalControlKindEnum"];
+            original?: number | null;
+            /** Format: date */
+            date?: string;
+            result?: components["schemas"]["TechnicalControlResultEnum"];
+            /**
+             * Format: date
+             * @description Date limite de validité (dernier jour valide)
+             */
+            expiry_date?: string | null;
+            /** Format: int64 */
+            mileage?: number;
+            plate_read?: string;
+            center?: string;
+            report_number?: string;
+            /** Format: uri */
+            scan?: string | null;
+            defects?: components["schemas"]["TechnicalControlDefect"][];
+        };
         PatchedMutationVehicle: {
             readonly id?: number;
             /** Format: uri */
             photo?: string;
             parking?: number;
             readonly action?: components["schemas"]["Action"];
+            readonly technical_control?: components["schemas"]["VehicleTechnicalControl"] | null;
             type?: components["schemas"]["VehicleTypeEnum"];
             transmission?: components["schemas"]["TransmissionEnum"];
             fuel_type?: components["schemas"]["FuelTypeEnum"];
@@ -2320,6 +2447,7 @@ export interface components {
             photo?: string;
             readonly parking?: components["schemas"]["Parking"];
             readonly action?: components["schemas"]["Action"];
+            readonly technical_control?: components["schemas"]["VehicleTechnicalControl"] | null;
             type?: components["schemas"]["VehicleTypeEnum"];
             transmission?: components["schemas"]["TransmissionEnum"];
             fuel_type?: components["schemas"]["FuelTypeEnum"];
@@ -2398,6 +2526,7 @@ export interface components {
          *     * `migration` - Migration initiale
          *     * `creation` - Création du véhicule
          *     * `manual_edit` - Modification manuelle
+         *     * `technical_control` - Contrôle technique
          * @enum {string}
          */
         SourceEnum: SourceEnum;
@@ -2440,6 +2569,91 @@ export interface components {
              */
             icon?: components["schemas"]["IconEnum"];
         };
+        TechnicalControl: {
+            readonly id: number;
+            vehicle: number;
+            readonly created_by: components["schemas"]["User"];
+            kind?: components["schemas"]["TechnicalControlKindEnum"];
+            readonly original: components["schemas"]["TechnicalControlLink"] | null;
+            readonly counter_visit: components["schemas"]["TechnicalControlLink"] | null;
+            /** Format: date */
+            date: string;
+            result: components["schemas"]["TechnicalControlResultEnum"];
+            /** Format: date */
+            readonly expiry_date: string | null;
+            expiry_date_source?: components["schemas"]["TechnicalControlExpirySourceEnum"];
+            /** Format: int64 */
+            mileage: number;
+            readonly mileage_entry: components["schemas"]["InspectionMileageEntry"] | null;
+            plate_read?: string;
+            center?: string;
+            report_number?: string;
+            readonly scan: components["schemas"]["TechnicalControlScan"];
+            readonly defects: components["schemas"]["TechnicalControlDefect"][];
+            readonly defect_counts: components["schemas"]["TechnicalControlDefectCounts"];
+            readonly can_edit: boolean;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        TechnicalControlDefect: {
+            readonly id: number;
+            severity: components["schemas"]["DefectSeverityEnum"];
+            label: string;
+            code?: string;
+        };
+        TechnicalControlDefectCounts: {
+            critical: number;
+            major: number;
+            minor: number;
+        };
+        /**
+         * @description * `computed` - Calculée
+         *     * `read` - Saisie
+         * @enum {string}
+         */
+        TechnicalControlExpirySourceEnum: TechnicalControlExpirySourceEnum;
+        /**
+         * @description * `periodic` - CT périodique
+         *     * `counter_visit` - Contre-visite
+         * @enum {string}
+         */
+        TechnicalControlKindEnum: TechnicalControlKindEnum;
+        TechnicalControlLink: {
+            id: number;
+            /** Format: date */
+            date: string;
+            result: components["schemas"]["TechnicalControlResultEnum"];
+        };
+        /**
+         * @description * `favorable` - Favorable
+         *     * `major_defects` - Défavorable — défaillances majeures
+         *     * `critical_defects` - Défavorable — défaillances critiques
+         * @enum {string}
+         */
+        TechnicalControlResultEnum: TechnicalControlResultEnum;
+        TechnicalControlRule: {
+            vehicle_type: components["schemas"]["VehicleTypeEnum"];
+            /** @description Décocher si ce type de véhicule n'est pas soumis au CT */
+            required?: boolean;
+            /**
+             * Format: int64
+             * @description Durée de validité d'un CT favorable (mois) : 24 pour une voiture, 36 pour un deux-roues
+             */
+            periodicity_months?: number | null;
+        };
+        TechnicalControlScan: {
+            url: string;
+            kind: components["schemas"]["TechnicalControlScanKindEnum"];
+            size: number | null;
+        };
+        /**
+         * @description * `pdf` - PDF
+         *     * `image` - Photo
+         * @enum {string}
+         */
+        TechnicalControlScanKindEnum: TechnicalControlScanKindEnum;
         TokenObtainPair: {
             email: string;
             password: string;
@@ -2486,6 +2700,7 @@ export interface components {
             photo?: string;
             readonly parking: components["schemas"]["Parking"];
             readonly action: components["schemas"]["Action"];
+            readonly technical_control: components["schemas"]["VehicleTechnicalControl"] | null;
             type?: components["schemas"]["VehicleTypeEnum"];
             transmission?: components["schemas"]["TransmissionEnum"];
             fuel_type?: components["schemas"]["FuelTypeEnum"];
@@ -2515,6 +2730,20 @@ export interface components {
          * @enum {string}
          */
         VehicleStatusEnum: VehicleStatusEnum;
+        /** @description Statut du CT d'un véhicule, calculé par garage.alerts (choix identiques, vérifiés par un test). */
+        VehicleTechnicalControl: {
+            id: number | null;
+            /** Format: date */
+            date: string | null;
+            kind: (components["schemas"]["TechnicalControlKindEnum"] | components["schemas"]["NullEnum"]) | null;
+            result: (components["schemas"]["TechnicalControlResultEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** Format: date */
+            expiry_date: string | null;
+            status: components["schemas"]["CtStatusEnum"];
+            immobilized_reason: (components["schemas"]["CtImmobilizedReasonEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** Format: date */
+            counter_visit_deadline: string | null;
+        };
         /**
          * @description * `voiture` - Voiture
          *     * `scouter` - Scooter
@@ -4803,6 +5032,134 @@ export interface operations {
             };
         };
     };
+    api_garage_technical_control_list: {
+        parameters: {
+            query?: {
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+                vehicle?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedTechnicalControlList"];
+                };
+            };
+        };
+    };
+    api_garage_technical_control_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MutationTechnicalControl"];
+                "application/x-www-form-urlencoded": components["schemas"]["MutationTechnicalControl"];
+                "multipart/form-data": components["schemas"]["MutationTechnicalControl"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechnicalControl"];
+                };
+            };
+        };
+    };
+    api_garage_technical_control_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Contrôle technique. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechnicalControl"];
+                };
+            };
+        };
+    };
+    api_garage_technical_control_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Contrôle technique. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MutationTechnicalControl"];
+                "application/x-www-form-urlencoded": components["schemas"]["MutationTechnicalControl"];
+                "multipart/form-data": components["schemas"]["MutationTechnicalControl"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechnicalControl"];
+                };
+            };
+        };
+    };
+    api_garage_technical_control_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Contrôle technique. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedMutationTechnicalControl"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedMutationTechnicalControl"];
+                "multipart/form-data": components["schemas"]["PatchedMutationTechnicalControl"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechnicalControl"];
+                };
+            };
+        };
+    };
     api_parking_list: {
         parameters: {
             query?: {
@@ -5826,6 +6183,23 @@ export enum ContractStatusEnum {
     over = "over",
     payed = "payed"
 }
+export enum CtImmobilizedReasonEnum {
+    expired = "expired",
+    critical_defects = "critical_defects",
+    counter_visit_overdue = "counter_visit_overdue"
+}
+export enum CtStatusEnum {
+    valid = "valid",
+    expiring_soon = "expiring_soon",
+    counter_visit_pending = "counter_visit_pending",
+    immobilized = "immobilized",
+    not_required = "not_required"
+}
+export enum DefectSeverityEnum {
+    minor = "minor",
+    major = "major",
+    critical = "critical"
+}
 export enum FuelTypeEnum {
     essence = "essence",
     diesel = "diesel",
@@ -5902,7 +6276,25 @@ export enum SourceEnum {
     correction = "correction",
     migration = "migration",
     creation = "creation",
-    manual_edit = "manual_edit"
+    manual_edit = "manual_edit",
+    technical_control = "technical_control"
+}
+export enum TechnicalControlExpirySourceEnum {
+    computed = "computed",
+    read = "read"
+}
+export enum TechnicalControlKindEnum {
+    periodic = "periodic",
+    counter_visit = "counter_visit"
+}
+export enum TechnicalControlResultEnum {
+    favorable = "favorable",
+    major_defects = "major_defects",
+    critical_defects = "critical_defects"
+}
+export enum TechnicalControlScanKindEnum {
+    pdf = "pdf",
+    image = "image"
 }
 export enum TransmissionEnum {
     manuelle = "manuelle",

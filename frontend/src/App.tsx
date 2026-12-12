@@ -36,6 +36,7 @@ import './style/global.css'
 import 'mantine-datatable/styles.css';
 import {Layout} from "./components/layout";
 import '@mantine/dates/styles.css';
+import '@mantine/dropzone/styles.css';
 import '@mantine/notifications/styles.css';
 import '@mantine/charts/styles.css';
 import {useNotificationProvider} from "./providers/notificationProvider";
@@ -54,6 +55,8 @@ import InterventionStepper from "./pages/garage/intervention/InterventionStepper
 import InspectionCreate from "./pages/garage/inspection/InspectionCreate";
 import InspectionStepper from "./pages/garage/inspection/InspectionStepper";
 import InspectionShow from "./pages/garage/inspection/InspectionShow";
+import TechnicalControlShow from "./pages/garage/technicalControl/TechnicalControlShow";
+import TechnicalControlForm from "./pages/garage/technicalControl/TechnicalControlForm";
 import InterventionList from "./pages/garage/intervention/InterventionList";
 import InterventionEditStepperRoute from "./pages/garage/intervention/InterventionEditStepper";
 import RequirePermission from "./components/RequirePermission";
@@ -178,6 +181,14 @@ function App() {
                                     permKey: 'garage.view_inspectionsheet',
                                     hide: true,
                                 },
+                            },
+                            {
+                                name: "garage/technical-control",
+                                meta: {
+                                    label: "Contrôles techniques",
+                                    permKey: 'garage.view_technicalcontrol',
+                                    hide: true,
+                                },
                             }
                         ]}
                         options={{
@@ -236,6 +247,9 @@ function App() {
                                         <Route path=":id" element={<VehicleShow />} />
                                         <Route path=":id/transfer" element={<VehicleTransfer />} />
                                         <Route path=":id/inspection/:inspectionId" element={<InspectionShow origin="vehicle" />} />
+                                        <Route path=":id/technical-control/create" element={<TechnicalControlForm />} />
+                                        <Route path=":id/technical-control/:ctId" element={<TechnicalControlShow />} />
+                                        <Route path=":id/technical-control/:ctId/edit" element={<TechnicalControlForm />} />
                                     </Route>
                                     <Route path="/contract" element={<RequirePermission permKey="api.view_contract"><Outlet /></RequirePermission>}>
                                         <Route index element={<ContractList />} />
