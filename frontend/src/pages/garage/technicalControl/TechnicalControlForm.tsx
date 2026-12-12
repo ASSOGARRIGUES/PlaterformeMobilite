@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useCreate, useGo, useInvalidate, useList, useOne, useUpdate } from '@refinedev/core'
 import {
-  ActionIcon, Alert, Anchor, Badge, Box, Button, Center, FileButton, Group, Image, Loader, NumberInput, Paper, Radio, SegmentedControl,
+  ActionIcon, Alert, Anchor, Badge, Box, Button, Center, FileButton, Group, Image, Loader, Modal, NumberInput, Paper, Radio, SegmentedControl,
   Select, SimpleGrid, Stack, Text, TextInput, ThemeIcon, Title, UnstyledButton, useMantineTheme,
 } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
@@ -11,7 +11,7 @@ import { useMediaQuery } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import {
   IconAlertTriangle, IconArrowLeft, IconCalculator, IconCamera, IconCertificate, IconDeviceFloppy, IconEye, IconFileAlert,
-  IconExternalLink, IconFileTypePdf, IconFileUpload, IconHistory, IconInfoCircle, IconLock, IconPencil, IconPlus, IconReplace,
+  IconExternalLink, IconFileSearch, IconFileTypePdf, IconFileUpload, IconHistory, IconInfoCircle, IconLock, IconPencil, IconPlus, IconReplace,
   IconRotateClockwise2, IconTrash, IconCheck,
 } from '@tabler/icons-react'
 import Compressor from 'compressorjs'
@@ -184,9 +184,12 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   const [defectLabelErrors, setDefectLabelErrors] = useState(false)
   const [signalementErrors, setSignalementErrors] = useState(false)
 
-  // ── Lecture du PV (story 4.2) : création seulement ; une saisie de la personne n'est jamais écrasée (D6)
+  // ── Lecture du PV (story 4.2) : à la création ; en modification, proposée par une modale quand le scan est remplacé
+  // (décision de Simon du 2026-12-12). Une saisie de la personne n'est jamais écrasée (D6)
   const reader = usePvReader()
-  const readerOn = !editing
+  const [rereading, setRereading] = useState(false)
+  const [rereadFile, setRereadFile] = useState<File | null>(null)
+  const readerOn = !editing || rereading
   const touched = useRef(new Set<CtFormField>(counterVisitOf ? ['kind', 'original'] : []))
   const [toCheck, setToCheck] = useState<Set<CtFormField>>(new Set())
   const [prefill, setPrefill] = useState<Pick<Prefill, 'filled' | 'expiryNote'> & { plate: boolean } | null>(null)
@@ -281,9 +284,10 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     if (expected === 'pdf') {
       if (!isPdfFile(file)) { setScanError('type'); return }
       if (file.size > SCAN_PDF_MAX_BYTES) { setScanError(`big:${formatBytes(file.size)}`); return }
-      if (readerOn) void reader.read(file)
+      if (!editing) void reader.read(file)
       try {
         setScan({ dataUrl: await readAsBase64(file), previewUrl: URL.createObjectURL(file), kind: 'pdf', size: file.size, name: file.name })
+        if (editing) setRereadFile(file)
       } catch {
         reader.cancel()
         setScanError('type')
@@ -292,7 +296,7 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     }
     if (!isImageFile(file)) { setScanError('type'); return }
     // OCR sur la photo d'origine : la version compressée (envoyée au serveur) se lit nettement moins bien (spike)
-    if (readerOn) void reader.read(file)
+    if (!editing) void reader.read(file)
     let compressed: File
     try {
       compressed = await compressPhoto(file)
@@ -304,6 +308,16 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     if (compressed.size > SCAN_PDF_MAX_BYTES) { reader.cancel(); setScanError(`bigphoto:${formatBytes(compressed.size)}`); return }
     const dataUrl = await readAsBase64(compressed)
     setScan({ dataUrl, previewUrl: dataUrl, kind: 'image', size: compressed.size })
+    if (editing) setRereadFile(file)  // photo d'origine, comme à la création
+  }
+  /** Modification : lire le nouveau PV. Les défaillances déjà enregistrées, le genre et le CT d'origine ne changent pas. */
+  const confirmReread = () => {
+    if (!rereadFile) return
+    for (const field of ['kind', 'original'] as CtFormField[]) touched.current.add(field)
+    if (defects.some((d) => d.id != null)) touched.current.add('defects')
+    setRereading(true)
+    void reader.read(rereadFile)
+    setRereadFile(null)
   }
   // Glisser-déposer (desktop) : PDF ou photo selon le fichier
   const dropScan = (file: File | undefined) => { if (file) void pickScan(file, isPdfFile(file) ? 'pdf' : 'image') }
@@ -413,6 +427,19 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
       {readerOn && <PvReadingBanner state={reader} filled={prefill?.filled ?? 0} toCheck={checkCount} onCancel={reader.cancel} />}
       {scanError && <ScanError error={scanError} />}
       {errors.scan && <Text c="red.8" fz={13} fw={600}>{errors.scan}</Text>}
+      <Modal opened={rereadFile != null} onClose={() => setRereadFile(null)} title="Lire le nouveau PV ?" centered>
+        <Stack gap="md">
+          <Text fz={14}>
+            Les champs du formulaire seront remplacés par les valeurs lues sur le nouveau PV, à vérifier avant
+            d’enregistrer. Ce que vous avez modifié sur cette page est gardé
+            {defects.some((d) => d.id != null) ? ', ainsi que les défaillances déjà enregistrées' : ''}.
+          </Text>
+          <Group justify="flex-end" gap="sm">
+            <Button variant="default" mih={44} onClick={() => setRereadFile(null)}>Non, garder les valeurs</Button>
+            <Button mih={44} leftSection={<IconFileSearch size={18} />} onClick={confirmReread}>Lire le PV</Button>
+          </Group>
+        </Stack>
+      </Modal>
     </FormSection>
   )
 
@@ -773,9 +800,7 @@ function DefectEditor({ index, defect, isMobile, labelError, onChange, onRemove 
       <Stack gap={8}>
         <Group justify="space-between">
           <Text fz={13} fw={700}>Défaillance {index + 1}</Text>
-          {defect.saved.some((s) => s.dismissedAt)
-            ? <Badge variant="outline" color="gray" tt="none" size="sm">Signalement écarté</Badge>
-            : <ActionIcon variant="subtle" color="red" size={44} aria-label={`Supprimer la défaillance ${index + 1}`} onClick={onRemove}><IconTrash size={18} /></ActionIcon>}
+          <ActionIcon variant="subtle" color="red" size={44} aria-label={`Supprimer la défaillance ${index + 1}`} onClick={onRemove}><IconTrash size={18} /></ActionIcon>
         </Group>
         <SegmentedControl
           fullWidth value={defect.severity} onChange={(value) => onChange({ severity: value as DefectSeverityEnum })}

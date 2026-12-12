@@ -585,7 +585,7 @@ class TechnicalControlViewSet(GarageMultiActionMixin, mixins.CreateModelMixin, m
         """Écarte un signalement issu d'une défaillance de CT (story 4.2). Pas d'AuditLog : dismissed_at/by font trace."""
         control = self.get_object()
         signalement = get_object_or_404(
-            TechnicalControlSignalement.objects.select_for_update(), pk=signalement_pk, defect__technical_control=control,
+            TechnicalControlSignalement.objects.select_for_update(), pk=signalement_pk, technical_control=control,
         )
         mark_signalement_dismissed(request, control.vehicle, signalement, 'technical_control')
         return Response(status=204)

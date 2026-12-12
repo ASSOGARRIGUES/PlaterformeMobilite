@@ -211,19 +211,21 @@ def load_maintenance_data(vehicles) -> dict:
     # Signalements de CT (story 4.2) : sheet_id = id du CT, task_id = id du signalement (plusieurs par défaillance)
     ct_signalements = (
         TechnicalControlSignalement.objects
-        .filter(defect__technical_control__vehicle_id__in=vehicle_ids)
-        .select_related('defect__technical_control__created_by', 'catalog_task')
+        .filter(technical_control__vehicle_id__in=vehicle_ids)
+        .select_related('defect', 'technical_control__created_by', 'catalog_task')
     )
     for signalement in ct_signalements:
-        defect = signalement.defect
-        control = defect.technical_control
-        severity = 'Défaillance ' + defect.get_severity_display().lower() + (f' ({defect.code})' if defect.code else '')
+        defect = signalement.defect  # None : défaillance supprimée, signalement écarté gardé comme trace
+        control = signalement.technical_control
+        severity = '' if defect is None else (
+            'Défaillance ' + defect.get_severity_display().lower() + (f' ({defect.code})' if defect.code else '')
+        )
         task = signalement.catalog_task
         occurrences_by_vehicle[control.vehicle_id].append(TaskOccurrence(
             task_id=signalement.id, sheet_id=control.id, vehicle_id=control.vehicle_id, type='planned',
             catalog_task_id=signalement.catalog_task_id,
             name=task.name if task else signalement.name,
-            description=f'{defect.label} — {severity}',
+            description=f'{defect.label} — {severity}' if defect is not None else '',
             wear_level=None, sheet_start_date=control.date, sheet_start_mileage=control.mileage,
             catalog_icon=task.icon if task else None,
             dismissed=signalement.dismissed_at is not None, sheet_kind='technical_control',

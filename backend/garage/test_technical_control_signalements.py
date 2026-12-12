@@ -56,7 +56,7 @@ class TechnicalControlSignalementTestCase(TechnicalControlAPIBase):
     MINOR = {'severity': 'minor', 'label': 'Feu de brouillard mal orienté', 'code': '4.5.2.a.1'}
 
     def sig(self, control):
-        return TechnicalControlSignalement.objects.get(defect__technical_control=control)
+        return TechnicalControlSignalement.objects.get(technical_control=control)
 
     # ── création ──
 
@@ -138,12 +138,18 @@ class TechnicalControlSignalementTestCase(TechnicalControlAPIBase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(defect.signalements.count(), 1)
 
-    def test_patch_cannot_remove_saved_signalement(self):
-        control = self.create_unfavorable([{**self.MAJOR, 'signalements': [self.FREE]}])
+    def test_patch_removes_open_signalement_but_keeps_dismissed_one(self):
+        control = self.create_unfavorable([{**self.MAJOR, 'signalements': [self.FREE, self.task(self.brakes)]}])
         defect = control.defects.get()
+        free, brakes = defect.signalements.order_by('id')
+        TechnicalControlSignalement.objects.filter(pk=brakes.pk).update(dismissed_at=DISMISSED_AT)
         response = self.patch(control, {'defects': [{'id': defect.id, **self.MAJOR, 'signalements': []}]})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(list(defect.signalements.values_list('id', flat=True)), [brakes.id])
+        # La tâche d'un signalement écarté gardé ne peut pas être reprise sur la même défaillance
+        response = self.patch(control, {'defects': [{'id': defect.id, 'signalements': [self.task(self.brakes)]}]})
         self.assertEqual(response.status_code, 400)
-        self.assertIn('Entretien', str(response.data))
+        self.assertIn('écarté', str(response.data))
 
     def test_patch_cannot_turn_defect_with_signalement_minor(self):
         control = self.create_unfavorable([{**self.MAJOR, 'signalements': [self.FREE]}])
@@ -161,19 +167,26 @@ class TechnicalControlSignalementTestCase(TechnicalControlAPIBase):
         response = self.patch(control, {'defects': [{'id': defect.id, 'signalements': [{'id': self.sig(third).id}]}]})
         self.assertEqual(response.status_code, 400)
 
-    def test_patch_deletes_defect_with_open_signalement_but_not_dismissed_one(self):
+    def test_patch_deletes_defect_and_open_signalements_but_keeps_dismissed_ones(self):
         control = self.create_unfavorable([{**self.MAJOR, 'signalements': [self.FREE]}, self.MINOR])
         major, minor = control.defects.order_by('id')
         response = self.patch(control, {'defects': [{'id': minor.id, **self.MINOR}]})
         self.assertEqual(response.status_code, 200, response.data)
         self.assertFalse(TechnicalControlDefect.objects.filter(pk=major.pk).exists())
-        self.assertFalse(TechnicalControlSignalement.objects.filter(defect_id=major.pk).exists())
+        self.assertFalse(TechnicalControlSignalement.objects.filter(technical_control=control).exists())
 
         control = self.create_unfavorable([{**self.MAJOR, 'signalements': [self.FREE]}], vehicle=self.vehicle, mileage=10600)
-        TechnicalControlSignalement.objects.filter(pk=self.sig(control).pk).update(dismissed_at=DISMISSED_AT)
+        sig = self.sig(control)
+        TechnicalControlSignalement.objects.filter(pk=sig.pk).update(dismissed_at=DISMISSED_AT)
         response = self.patch(control, {'defects': []})
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('écarté', str(response.data))
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertFalse(control.defects.exists())
+        sig.refresh_from_db()
+        self.assertIsNone(sig.defect)  # trace de l'écartement gardée
+        self.assertIsNotNone(sig.dismissed_at)
+        self.assertEqual(self.signalements(), [])
+        response = self.client.get(f'/api/garage/maintenance/{self.vehicle.id}/')
+        self.assertEqual(response.status_code, 200)
 
     def test_patch_keeps_archived_or_inapplicable_task_of_saved_signalement(self):
         control = self.create_unfavorable([{**self.MAJOR, 'signalements': [self.task(self.brakes)]}])
@@ -327,5 +340,5 @@ class TechnicalControlSignalementTestCase(TechnicalControlAPIBase):
             scan='garage/technical_control/x.pdf',
         )
         defect = TechnicalControlDefect.objects.create(technical_control=control, **self.MAJOR)
-        sig = TechnicalControlSignalement.objects.create(defect=defect, name='Freins')
+        sig = TechnicalControlSignalement.objects.create(technical_control=control, defect=defect, name='Freins')
         self.assertEqual(self.client.post(self.dismiss_url(control, sig)).status_code, 404)

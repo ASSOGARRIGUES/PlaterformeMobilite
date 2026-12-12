@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/no-empty-function */
 import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { TechnicalControl } from '../types/garage'
@@ -21,6 +21,10 @@ vi.mock('@refinedev/core', () => ({
 vi.mock('../hooks/useAccessControl', () => ({ default: () => ({ isAuthorized: () => true }) }))
 vi.mock('../hooks/garage/useGarageConfig', () => ({
   useGarageConfig: () => ({ ctRules: [{ vehicle_type: 'voiture', required: true, periodicity_months: 24 }] }),
+}))
+const readPv = vi.fn()
+vi.mock('../hooks/garage/usePvReader', () => ({
+  usePvReader: () => ({ status: 'idle', progress: 0, reading: null, read: readPv, cancel: vi.fn(), preload: vi.fn() }),
 }))
 vi.mock('@mantine/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mantine/hooks')>()),
@@ -69,5 +73,23 @@ describe('TechnicalControlForm — date limite de validité', () => {
     renderEdit()
     expect(expiryInput().hasAttribute('data-read-only')).toBe(false)
     expect(screen.getByText(/Modifiable si le PV indique autre chose/)).toBeTruthy()
+  })
+})
+
+describe('TechnicalControlForm — nouveau PV en modification', () => {
+  it('remplacer le scan propose de lire le nouveau PV', async () => {
+    URL.createObjectURL = () => 'blob:pv'
+    URL.revokeObjectURL = () => {}
+    record = control()
+    renderEdit()
+    expect(readPv).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Remplacer' }))
+    const input = document.querySelector('input[accept="application/pdf"]') as HTMLInputElement
+    const file = new File(['%PDF-1.4'], 'pv.pdf', { type: 'application/pdf' })
+    fireEvent.change(input, { target: { files: [file] } })
+    await waitFor(() => expect(screen.getByText('Lire le nouveau PV ?')).toBeTruthy())
+    expect(readPv).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Lire le PV' }))
+    expect(readPv).toHaveBeenCalledWith(file)
   })
 })
