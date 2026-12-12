@@ -55,7 +55,7 @@ Pendant la lecture, je peux déjà remplir des champs : **ce que je saisis n'est
 
 **Si la lecture échoue** (photo illisible, document qui n'est pas un PV), un message l'indique : je garde le scan et je remplis le formulaire à la main, comme d'habitude. Un contrôle **volontaire**, un PV de **poids lourd** ou un PV d'**avant mai 2018** est signalé : je vérifie que c'est le bon document.
 
-*La lecture ne se fait qu'à l'ajout d'un CT. Quand je modifie un CT et que je remplace son scan, rien n'est relu.*
+*Quand je modifie un CT et que je remplace son scan, une fenêtre me propose de **lire le nouveau PV** : les champs sont remplacés par les valeurs lues (à vérifier), sauf ce que j'ai déjà changé sur la page, le genre, le CT d'origine et les défaillances déjà enregistrées. « Non, garder les valeurs » ne lit rien.*
 
 ## 2 ter. Je crée les signalements
 
@@ -73,7 +73,7 @@ Dans l'onglet **Entretien**, le signalement indique son origine : **CT du 24/04 
 
 ![Onglet Entretien, section « À prévoir » : signalement « Biellettes » issu du CT, avec la défaillance et son code, et le lien « CT du 24/04 ».](img/ct-signalement-entretien-mobile.png)
 
-*Un signalement créé ne se retire plus quand je modifie le CT (je peux seulement ajouter des tâches) : s'il est en trop, un responsable l'écarte depuis l'onglet Entretien (voir [J'écarte un signalement](garage-ecarter-un-signalement.md)). Si je supprime la défaillance elle-même, ses signalements disparaissent avec elle. Sur le détail du CT, chaque signalement de la défaillance a son badge **Signalement · nom de la tâche**.*
+*Quand je modifie le CT, je peux ajouter des tâches à une défaillance ou **retirer un signalement** (croix à côté de son nom) : il disparaît de l'onglet Entretien. Si je supprime la défaillance elle-même, ses signalements disparaissent avec elle. Seule exception : un signalement déjà **écarté** par un responsable est gardé, comme trace de l'écartement. Sur le détail du CT, chaque signalement de la défaillance a son badge **Signalement · nom de la tâche**.*
 
 *Le kilométrage du PV entre dans l'historique kilométrique du véhicule. S'il est plus bas que le dernier relevé connu à cette date, l'enregistrement est refusé. Pour corriger un kilométrage déjà enregistré, je passe par l'historique kilométrique (responsables).*
 

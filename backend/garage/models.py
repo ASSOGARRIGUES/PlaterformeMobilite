@@ -566,8 +566,12 @@ class MaintenanceOverride(models.Model):
 class TechnicalControlSignalement(models.Model):
     """Story 4.2 : signalement « à prévoir » issu d'une défaillance majeure ou critique (FR-4.9). Une défaillance peut en
     porter plusieurs, un par tâche. Avec une tâche du catalogue, l'intervention qui la réalise le clôt ; un signalement
-    libre (nom saisi, choix explicite) n'est clos que par un écartement."""
-    defect = models.ForeignKey(TechnicalControlDefect, on_delete=models.CASCADE, related_name='signalements')
+    libre (nom saisi, choix explicite) n'est clos que par un écartement. Un signalement écarté survit à la suppression
+    de sa défaillance (defect devient null) : l'écartement reste tracé."""
+    technical_control = models.ForeignKey(TechnicalControl, on_delete=models.CASCADE, related_name='signalements')
+    defect = models.ForeignKey(
+        TechnicalControlDefect, null=True, blank=True, on_delete=models.SET_NULL, related_name='signalements',
+    )
     catalog_task = models.ForeignKey(
         TaskCatalog, null=True, blank=True, on_delete=models.PROTECT, related_name='technical_control_signalements',
     )

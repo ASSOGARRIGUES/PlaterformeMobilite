@@ -110,6 +110,17 @@ describe('SignalementStep', () => {
     expect(screen.getByText('Signalement créé')).toBeTruthy()
     expect(screen.getByText('Écarté le 02/11/2026')).toBeTruthy()
     expect(screen.getAllByRole('textbox', { name: 'Ajouter des tâches du catalogue' })).toHaveLength(2)
+    // Un signalement se retire ; un signalement écarté reste (trace de l'écartement)
+    expect(screen.getByRole('button', { name: 'Retirer le signalement « Disques et plaquettes »' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Retirer le signalement « Pneu »' })).toBeNull()
+  })
+
+  it('retirer un signalement enregistré le sort de la liste', () => {
+    const onChange = vi.fn()
+    const saved = [{ id: 5, catalogTaskId: 3, name: 'Disques et plaquettes' }, { id: 6, catalogTaskId: null, name: 'Freins' }]
+    wrap(<SignalementStep vehicleType="voiture" onChange={onChange} defects={[defect({ signalement: false, saved })]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Retirer le signalement « Freins »' }))
+    expect(onChange).toHaveBeenCalledWith(1, { saved: [saved[0]] })
   })
 
   it('contre-visite : note sur une défaillance déjà signalée au CT d’origine', () => {

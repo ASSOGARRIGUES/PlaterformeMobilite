@@ -1065,9 +1065,9 @@ class MutationTechnicalControlSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _check_defects(defects, instance, vehicle):
-        """Défaillances en PATCH (D7) : ids de ce CT seulement ; un signalement créé ne change plus et ne se retire pas
-        (il s'écarte) ; une défaillance dont un signalement a été écarté ne se supprime pas (dismissed_at en est la
-        trace). Un signalement porte une tâche du catalogue ou, par choix explicite, un nom de tâche libre."""
+        """Défaillances en PATCH (D7) : ids de ce CT seulement ; un signalement créé ne change plus, mais se retire
+        (décision de Simon du 2026-12-12). Un signalement porte une tâche du catalogue ou, par choix explicite, un nom
+        de tâche libre."""
         existing = {d.id: d for d in instance.defects.prefetch_related('signalements')} if instance is not None else {}
         sent_ids = set()
         for defect in defects:
@@ -1124,27 +1124,25 @@ class MutationTechnicalControlSerializer(serializers.ModelSerializer):
                     if task.id in tasks:
                         raise serializers.ValidationError({'defects': f"La tâche « {task.name} » est choisie deux fois."})
                     tasks.add(task.id)
-            if set(saved) - kept:
-                raise serializers.ValidationError({
-                    'defects': "Un signalement déjà créé ne peut pas être retiré : écartez-le depuis l'onglet Entretien."
-                })
-        for defect_id, defect in existing.items():
-            if defect_id not in sent_ids and any(sig.dismissed_at is not None for sig in defect.signalements.all()):
-                raise serializers.ValidationError({
-                    'defects': "Un signalement de cette défaillance a été écarté : elle ne peut plus être supprimée."
-                })
+            for sig_id, sig in saved.items():
+                # Un signalement écarté non renvoyé reste attaché à la défaillance : sa tâche ne peut pas être reprise
+                if sig_id not in kept and sig.dismissed_at is not None and sig.catalog_task_id in tasks:
+                    raise serializers.ValidationError({
+                        'defects': f"La tâche « {sig.catalog_task.name} » a déjà un signalement écarté sur cette défaillance."
+                    })
 
     @staticmethod
     def _sync_defects(control, defects):
-        """Met à jour par id, crée les nouvelles, supprime les absentes (ids et écartements conservés) ; crée les
-        nouveaux signalements (ceux qui ont un id ne changent pas, voir _check_defects)."""
+        """Met à jour par id, crée les nouvelles, supprime les absentes ; crée les nouveaux signalements et supprime
+        ceux qui ne sont plus envoyés. Un signalement écarté n'est jamais supprimé : retiré ou privé de sa défaillance,
+        il reste (sans défaillance) comme trace de l'écartement."""
         existing = {d.id: d for d in control.defects.all()}
         kept = set()
         fields = ['severity', 'label', 'code']
         for data in defects:
             data = dict(data)
             defect_id = data.pop('id', None)
-            signalements = data.pop('signalements', None) or []
+            signalements = data.pop('signalements', None)
             if defect_id is not None and defect_id in existing:
                 defect = existing[defect_id]
                 for field in fields:
@@ -1154,13 +1152,19 @@ class MutationTechnicalControlSerializer(serializers.ModelSerializer):
                 kept.add(defect_id)
             else:
                 defect = TechnicalControlDefect.objects.create(technical_control=control, **data)
-            for sig in signalements:
+            if signalements is not None and defect_id is not None:
+                kept_signalements = [sig['id'] for sig in signalements if sig.get('id') is not None]
+                defect.signalements.exclude(id__in=kept_signalements).filter(dismissed_at__isnull=True).delete()
+            for sig in signalements or []:
                 if sig.get('id') is None:
                     task = sig.get('catalog_task')
                     TechnicalControlSignalement.objects.create(
-                        defect=defect, catalog_task=task, name='' if task else (sig.get('name') or '').strip(),
+                        technical_control=control, defect=defect, catalog_task=task,
+                        name='' if task else (sig.get('name') or '').strip(),
                     )
-        control.defects.exclude(id__in=kept).filter(id__in=existing.keys()).delete()
+        removed = control.defects.exclude(id__in=kept).filter(id__in=existing.keys())
+        TechnicalControlSignalement.objects.filter(defect__in=removed, dismissed_at__isnull=True).delete()
+        removed.delete()
 
     def create(self, validated_data):
         defects = validated_data.pop('defects', [])

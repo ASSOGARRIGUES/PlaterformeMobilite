@@ -66,12 +66,17 @@ export function SignalementStep({ defects, vehicleType, showErrors = false, onCh
                 </Group>
               )}
               {defect.saved.map((s) => (
-                <Group key={s.id} gap={6}>
-                  <IconFlag size={15} color="var(--mantine-color-orange-7)" aria-hidden />
-                  <Text fz={13.5}>{s.name}</Text>
+                <Group key={s.id} gap={6} wrap="nowrap">
+                  <IconFlag size={15} color="var(--mantine-color-orange-7)" aria-hidden style={{ flexShrink: 0 }} />
+                  <Text fz={13.5} style={{ flex: 1 }}>{s.name}</Text>
                   <Badge variant="outline" color={s.dismissedAt ? 'gray' : 'orange'} tt="none" size="sm">
                     {s.dismissedAt ? `Écarté le ${ctDate(s.dismissedAt)}` : 'Signalement créé'}
                   </Badge>
+                  {!s.dismissedAt && (
+                    // Un signalement écarté reste (trace de l'écartement) ; les autres se retirent
+                    <CloseButton size={36} aria-label={`Retirer le signalement « ${s.name} »`}
+                      onClick={() => onChange(defect.key, { saved: defect.saved.filter((x) => x.id !== s.id) })} />
+                  )}
                 </Group>
               ))}
               {checked && (
