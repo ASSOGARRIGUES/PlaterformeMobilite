@@ -1,4 +1,4 @@
-import { ReactNode } from 'react'
+import { ReactNode, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useGo, useOne, useShow } from '@refinedev/core'
 import {
@@ -7,10 +7,11 @@ import {
 } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import {
-  IconAlertTriangle, IconArrowLeft, IconChevronRight, IconCircleCheck, IconCornerDownRight, IconExternalLink, IconFileTypePdf,
-  IconPencil, IconRotateClockwise2,
+  IconAlertTriangle, IconArrowLeft, IconChevronRight, IconCircleCheck, IconCornerDownRight, IconFileTypePdf,
+  IconListCheck, IconPencil, IconRotateClockwise2,
 } from '@tabler/icons-react'
 import { ErrorComponent } from '../../../components/ErrorComponent'
+import { ScanViewer } from '../../../components/garage/technicalControl/ScanViewer'
 import {
   defectSeverityLabelMap, humanizeNumber, technicalControlResultCodeMap, technicalControlResultColorMap, technicalControlResultLabelMap,
 } from '../../../constants'
@@ -20,7 +21,8 @@ import {
 } from '../../../components/garage/technicalControl/technicalControlUtils'
 import { TechnicalControl } from '../../../types/garage'
 import { Vehicle } from '../../../types/vehicle'
-import { TechnicalControlResultEnum } from '../../../types/schema.d'
+import { DefectSeverityEnum, TechnicalControlResultEnum } from '../../../types/schema.d'
+import { useReturnTo } from '../../../hooks/useReturnTo'
 
 const RESULT_HINT: Record<TechnicalControlResultEnum, string> = {
   [TechnicalControlResultEnum.favorable]: 'Aucune défaillance majeure ni critique',
@@ -36,6 +38,7 @@ const TechnicalControlShow = () => {
   const theme = useMantineTheme()
   const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
   const go = useGo()
+  const returnTo = useReturnTo()
   const { queryResult } = useShow<TechnicalControl>({ resource: 'garage/technical-control', id: ctId })
   const { data: vehicleData } = useOne<Vehicle>({ resource: 'vehicle', id: vehicleId, queryOptions: { enabled: !!vehicleId } })
   const control = queryResult.data?.data
@@ -57,7 +60,7 @@ const TechnicalControlShow = () => {
     ) : <Center h="60vh"><Loader /></Center>
   }
 
-  const back = () => go({ to: `/vehicle/${vehicleId}`, query: { tab: 'technical-controls' } })
+  const back = () => returnTo(`/vehicle/${vehicleId}?tab=technical-controls`)
   const edit = () => go({ to: `${technicalControlRoute(Number(vehicleId), control.id)}/edit` })
   const openOther = (otherId: number) => go({ to: technicalControlRoute(Number(vehicleId), otherId) })
   const vehicleLine = vehicle ? (
@@ -95,7 +98,7 @@ const TechnicalControlShow = () => {
   )
 
   const result = <ResultSection control={control} onOpen={openOther} />
-  const defects = <DefectsSection control={control} />
+  const defects = <DefectsSection control={control} onSignalements={() => go({ to: `${technicalControlRoute(Number(vehicleId), control.id)}/signalements` })} />
   const report = <ReportSection control={control} vehicleImat={vehicle?.imat} />
 
   if (isMobile) {
@@ -195,8 +198,9 @@ function ResultSection({ control, onOpen }: { control: TechnicalControl; onOpen:
   )
 }
 
-function DefectsSection({ control }: { control: TechnicalControl }) {
+function DefectsSection({ control, onSignalements }: { control: TechnicalControl; onSignalements: () => void }) {
   const defects = sortDefectsBySeverity(control.defects)
+  const signalable = control.can_edit && defects.some((d) => d.severity !== DefectSeverityEnum.minor)
   return (
     <Section title={`Défaillances${defects.length ? ` (${defects.length})` : ''}`}>
       {defects.length ? (
@@ -229,12 +233,19 @@ function DefectsSection({ control }: { control: TechnicalControl }) {
       ) : (
         <Group gap={6} c="teal.8"><IconCircleCheck size={18} aria-hidden /><Text fz={14}>Aucune défaillance relevée.</Text></Group>
       )}
+      {signalable && (
+        // Étape « suivi d'entretien » (revue epic 4) : ajouter ou retirer des signalements après coup
+        <Button variant="default" mih={44} leftSection={<IconListCheck size={18} />} style={{ alignSelf: 'flex-start' }} onClick={onSignalements}>
+          Gérer les signalements
+        </Button>
+      )}
     </Section>
   )
 }
 
 function ReportSection({ control, vehicleImat }: { control: TechnicalControl; vehicleImat: string | undefined }) {
   const isPdf = control.scan.kind === 'pdf'
+  const [viewing, setViewing] = useState(false)
   const rows: [string, ReactNode][] = [
     ['Centre', control.center || <Text component="span" c="dimmed" inherit>non renseigné</Text>],
     ['N° de PV', control.report_number ? <Text component="span" ff="monospace" inherit>{control.report_number}</Text> : <Text component="span" c="dimmed" inherit>non renseigné</Text>],
@@ -244,21 +255,21 @@ function ReportSection({ control, vehicleImat }: { control: TechnicalControl; ve
   ]
   return (
     <Section title="Procès-verbal">
-      <Group gap={12} wrap="nowrap">
-        {isPdf ? (
-          <ThemeIcon size={72} radius="md" variant="light" color="red"><IconFileTypePdf size={34} aria-hidden /></ThemeIcon>
-        ) : (
-          <Image src={control.scan.url} alt="Photo du procès-verbal" w={72} h={92} radius="md" fit="cover" />
-        )}
-        <Box style={{ minWidth: 0 }}>
-          <Text fz={14} fw={700}>{isPdf ? 'PV (PDF)' : 'Photo du PV'}</Text>
-          <Text fz={12.5} c="dimmed">{formatBytes(control.scan.size)}</Text>
-        </Box>
-      </Group>
-      <Button component="a" href={control.scan.url} target="_blank" rel="noopener noreferrer" variant="default" fullWidth mih={48}
-        leftSection={<IconExternalLink size={18} />}>
-        Ouvrir le PV
-      </Button>
+      <UnstyledButton onClick={() => setViewing(true)} aria-label="Afficher le PV">
+        <Group gap={12} wrap="nowrap">
+          {isPdf ? (
+            <ThemeIcon size={72} radius="md" variant="light" color="red"><IconFileTypePdf size={34} aria-hidden /></ThemeIcon>
+          ) : (
+            <Image src={control.scan.url} alt="Photo du procès-verbal" w={72} h={92} radius="md" fit="cover" />
+          )}
+          <Box style={{ minWidth: 0 }}>
+            <Text fz={14} fw={700}>{isPdf ? 'PV (PDF)' : 'Photo du PV'}</Text>
+            <Text fz={12.5} c="dimmed">{formatBytes(control.scan.size)}</Text>
+            <Text fz={12.5} c="cyan.8" fw={600}>Afficher</Text>
+          </Box>
+        </Group>
+      </UnstyledButton>
+      {viewing && <ScanViewer url={control.scan.url} kind={control.scan.kind} onClose={() => setViewing(false)} />}
       <Stack gap={8}>
         {rows.map(([label, value]) => (
           <Box key={label}>

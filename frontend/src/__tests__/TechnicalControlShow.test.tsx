@@ -57,7 +57,7 @@ describe('TechnicalControlShow', () => {
     const labels = screen.getAllByRole('listitem').map((item) => item.textContent)
     expect(labels[0]).toContain('Feu stop')
     expect(labels[1]).toContain('Essuie-glace usé')
-    expect(screen.getByRole('link', { name: 'Ouvrir le PV' }).getAttribute('href')).toBe('http://x/api/media/garage/a.pdf?sig=1')
+    expect(screen.getByRole('button', { name: 'Afficher le PV' })).toBeTruthy()
     expect(screen.queryByText(/Ne correspond pas/)).toBeNull()
   })
 

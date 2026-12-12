@@ -54,6 +54,9 @@ class VehicleTechnicalControlSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=STATUS_CHOICES)
     immobilized_reason = serializers.ChoiceField(choices=REASON_CHOICES, allow_null=True)
     counter_visit_deadline = serializers.DateField(allow_null=True)
+    # Explication du calcul (info-bulle, revue epic 4) : date du CT d'origine d'une contre-visite, validité lue ou calculée
+    original_date = serializers.DateField(allow_null=True)
+    expiry_date_read = serializers.BooleanField()
 
 
 class VehicleSerializer(DynamicDepthSerializer):
@@ -350,7 +353,9 @@ class ContractSerializer(serializers.ModelSerializer):
         return contract
 
     def validate_vehicle(self, value):
-        if value.status != 'available':
+        # Story 4.3 : un véhicule en maintenance passe ici ; la vue le bloque (condition « status_maintenance »,
+        # outrepassable par un responsable). Un véhicule loué reste refusé.
+        if value.status not in ('available', 'maintenance'):
             raise serializers.ValidationError("Le véhicule n'est pas disponible")
         return value
 

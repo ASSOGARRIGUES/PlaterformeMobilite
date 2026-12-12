@@ -31,3 +31,13 @@ const model = readdirSync(fra).map((dir) => join(fra, dir, 'fra.traineddata.gz')
 if (!model) throw new Error(`Modèle fra « best_int » introuvable dans ${fra}`)
 copyFileSync(model, join(out, 'lang', 'fra.traineddata.gz'))
 console.log(`OCR : fichiers de tesseract.js ${version} copiés dans public/ocr/${version}/`)
+
+// Décodeurs WebAssembly de pdf.js (JBIG2, JPEG 2000, CCITT des PDF scannés…) : sans eux, les pages scannées s'affichent
+// brouillées ou vides (revue epic 4). Dossier à la version de pdf.js, pour la même raison de cache PWA.
+const pdfjsPkg = require.resolve('pdfjs-dist/package.json')
+const pdfjsVersion = JSON.parse(readFileSync(pdfjsPkg, 'utf8')).version
+const pdfjsOut = join(base, `pdfjs-${pdfjsVersion}`)
+mkdirSync(pdfjsOut, { recursive: true })
+const wasmDir = join(dirname(pdfjsPkg), 'wasm')
+for (const file of readdirSync(wasmDir).filter((f) => /^(jbig2|openjpeg|qcms)/.test(f))) copyFileSync(join(wasmDir, file), join(pdfjsOut, file))
+console.log(`OCR : décodeurs de pdf.js ${pdfjsVersion} copiés dans public/ocr/pdfjs-${pdfjsVersion}/`)

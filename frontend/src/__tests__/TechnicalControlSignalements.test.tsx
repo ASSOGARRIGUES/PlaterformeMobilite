@@ -8,12 +8,12 @@ vi.mock('@refinedev/core', () => ({ useList: () => ({ data: { data: [{ id: 3, na
 
 import { SignalementStep } from '../components/garage/technicalControl/SignalementStep'
 import {
-  NEW_SIGNALEMENT, type SignalementDefect, defectMatchKey, signalementError, signalementsPayload,
+  NEW_SIGNALEMENT, type SignalementDefect, defectMatchKey, newSignalementCount, signalementError, signalementsPayload, stepPayload, toStepDefects,
 } from '../components/garage/technicalControl/signalementUtils'
 import { SheetAccessContext, SheetLink } from '../components/garage/maintenance/TaskRowParts'
 import { sheetLinkLabel, sheetRoute, signalementAuthor } from '../components/garage/maintenance/maintenanceUtils'
 import { DefectSeverityEnum, MaintenanceSheetKindEnum } from '../types/schema.d'
-import { MaintenanceSignalement, MaintenanceSummary } from '../types/garage'
+import { MaintenanceSignalement, MaintenanceSummary, TechnicalControl } from '../types/garage'
 
 beforeAll(() => {
   // Combobox de Mantine (Select) : jsdom n'a pas ResizeObserver
@@ -155,8 +155,30 @@ describe('signalementUtils', () => {
     expect(signalementsPayload(d({ saved, taskIds: [4, 7], free: true, freeName: ' Freins ' }))).toEqual([
       { id: 5 }, { catalog_task: 4 }, { catalog_task: 7 }, { name: 'Freins' },
     ])
-    expect(signalementsPayload(d({ saved, taskIds: [4], signalement: false }))).toEqual([{ id: 5 }])
+    // Défaillance déjà signalée (case grisée, non cochée) : les tâches ajoutées sont envoyées
+    expect(signalementsPayload(d({ saved, taskIds: [4], signalement: false }))).toEqual([{ id: 5 }, { catalog_task: 4 }])
+    expect(signalementsPayload(d({ taskIds: [4], signalement: false }))).toEqual([])
     expect(signalementsPayload(d({ severity: DefectSeverityEnum.minor, taskIds: [4] }))).toEqual([])
+  })
+
+  it("étape « suivi d'entretien » : défaillances du CT, envoi de toutes par id, décompte des nouveaux", () => {
+    const control = {
+      defects: [
+        { id: 1, severity: DefectSeverityEnum.critical, label: 'Freins', code: '1.2', signalements: [] },
+        { id: 2, severity: DefectSeverityEnum.major, label: 'Rotule', code: '', signalements: [{ id: 9, catalog_task: 4, catalog_task_name: 'Rotule', name: '', dismissed_at: null }] },
+        { id: 3, severity: DefectSeverityEnum.minor, label: 'Essuie-glace', code: '', signalements: [] },
+      ],
+    } as unknown as TechnicalControl
+    const steps = toStepDefects(control)
+    expect(steps.map((s) => s.signalement)).toEqual([true, false, false])
+    steps[0] = { ...steps[0], taskIds: [7, 8] }
+    steps[1] = { ...steps[1], taskIds: [5] }
+    expect(stepPayload(steps)).toEqual([
+      { id: 1, severity: 'critical', label: 'Freins', code: '1.2', signalements: [{ catalog_task: 7 }, { catalog_task: 8 }] },
+      { id: 2, severity: 'major', label: 'Rotule', code: '', signalements: [{ id: 9 }, { catalog_task: 5 }] },
+      { id: 3, severity: 'minor', label: 'Essuie-glace', code: '', signalements: [] },
+    ])
+    expect(newSignalementCount(steps)).toBe(3)
   })
 
   it('rapprochement par code, sinon par libellé', () => {

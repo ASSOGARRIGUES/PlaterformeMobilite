@@ -101,6 +101,11 @@ class MaintenanceConfig(models.Model):
         validators=[MinValueValidator(1)],
         help_text="Durée (heures) pendant laquelle une fiche de contrôle ouverte reste reprenable"
     )
+    ct_major_defects_block = models.BooleanField(
+        default=True,
+        help_text="Un CT défavorable pour défaillances majeures (S) bloque le véhicule pendant le délai de contre-visite "
+                  "(outrepassable par un responsable). Décoché : simple alerte."
+    )
     inspection_edit_days = models.PositiveSmallIntegerField(
         default=3,
         help_text="Délai (jours) après la validation pendant lequel tout garagiste peut modifier une fiche de contrôle ; "
@@ -522,6 +527,39 @@ class TechnicalControlDefect(models.Model):
 
     def __str__(self):
         return f"{self.get_severity_display()} — {self.label[:50]}"
+
+
+class MaintenanceOverride(models.Model):
+    """Outrepassement motivé d'un blocage (story 4.3, FR-7.3) : couvre les clés des conditions outrepassables actives,
+    pour une seule action (remise en disponible, création, prolongation ou renouvellement de contrat)."""
+    CONTEXT_CHOICES = [
+        ('set_available', 'Remise en disponible'),
+        ('contract_create', 'Création ou prolongation de contrat'),
+    ]
+
+    vehicle = models.ForeignKey('api.Vehicle', on_delete=models.CASCADE, related_name='maintenance_overrides')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='maintenance_overrides')
+    created_at = models.DateTimeField(auto_now_add=True)
+    reason = models.TextField()
+    context = models.CharField(max_length=20, choices=CONTEXT_CHOICES)
+    condition_keys = models.JSONField(default=list, help_text="Clés des conditions couvertes")
+    # Enregistré avec l'action qu'il débloque, dans la même transaction (décision de Simon du 2026-12-12)
+    contract = models.ForeignKey(
+        'api.Contract', null=True, blank=True, on_delete=models.SET_NULL, related_name='maintenance_overrides',
+        help_text="Contrat créé, prolongé ou renouvelé grâce à l'outrepassement",
+    )
+    vehicle_status = models.CharField(
+        max_length=20, blank=True, help_text="Statut du véhicule juste avant l'action débloquée",
+    )
+
+    class Meta:
+        verbose_name = "Outrepassement de blocage"
+        verbose_name_plural = "Outrepassements de blocage"
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['vehicle', 'context'])]
+
+    def __str__(self):
+        return f"{self.vehicle} — {self.get_context_display()} — {self.created_at:%d/%m/%Y}"
 
 
 class TechnicalControlSignalement(models.Model):

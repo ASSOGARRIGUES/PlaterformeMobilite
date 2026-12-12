@@ -10,6 +10,7 @@ import routerBindings, {
 
 import * as Sentry from "@sentry/react";
 import { BrowserRouter, Outlet, Route, Routes } from "react-router-dom";
+import { HistoryTracker } from "./hooks/useReturnTo";
 import { authProvider } from "./providers/auth-provider";
 import { Login } from "./pages/login";
 import {API_URL, APP_TITLE} from "./constants";
@@ -57,6 +58,7 @@ import InspectionStepper from "./pages/garage/inspection/InspectionStepper";
 import InspectionShow from "./pages/garage/inspection/InspectionShow";
 import TechnicalControlShow from "./pages/garage/technicalControl/TechnicalControlShow";
 import TechnicalControlForm from "./pages/garage/technicalControl/TechnicalControlForm";
+import TechnicalControlSignalements from "./pages/garage/technicalControl/TechnicalControlSignalements";
 import InterventionList from "./pages/garage/intervention/InterventionList";
 import InterventionEditStepperRoute from "./pages/garage/intervention/InterventionEditStepper";
 import RequirePermission from "./components/RequirePermission";
@@ -94,6 +96,7 @@ function App() {
 
     return (
         <BrowserRouter>
+            <HistoryTracker />
             <MantineProvider
                 // theme={RefineThemes.Blue}
                 theme={theme}
@@ -250,6 +253,7 @@ function App() {
                                         <Route path=":id/technical-control/create" element={<TechnicalControlForm />} />
                                         <Route path=":id/technical-control/:ctId" element={<TechnicalControlShow />} />
                                         <Route path=":id/technical-control/:ctId/edit" element={<TechnicalControlForm />} />
+                                        <Route path=":id/technical-control/:ctId/signalements" element={<TechnicalControlSignalements />} />
                                     </Route>
                                     <Route path="/contract" element={<RequirePermission permKey="api.view_contract"><Outlet /></RequirePermission>}>
                                         <Route index element={<ContractList />} />

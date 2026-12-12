@@ -39,6 +39,7 @@ import useAccessControl from '../../../hooks/useAccessControl'
 import { InspectionSheet, MileageEntry } from '../../../types/garage'
 import dayjs from 'dayjs'
 import { IconEnum } from '../../../types/schema.d'
+import { useReturnTo } from '../../../hooks/useReturnTo'
 
 type Origin = 'vehicle' | 'contract'
 
@@ -52,7 +53,7 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
   const { id: originId, inspectionId } = useParams<{ id: string; inspectionId: string }>()
   const theme = useMantineTheme()
   const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
-  const go = useGo()
+  const returnTo = useReturnTo()
   const { isAuthorized } = useAccessControl()
   const { config, editDays, isLoading: configLoading, isError: configError, refetch: refetchConfig } = useGarageConfig()
 
@@ -88,7 +89,7 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
       })
     : 'none'
 
-  const back = () => go({ to: `/${origin}/${originId}`, query: { tab: 'inspections' } })
+  const back = () => returnTo(`/${origin}/${originId}?tab=inspections`)
   const openPhoto: OpenPhoto = (photos, index) => setPhoto({ photos, index })
 
   const vehicle = sheet.vehicle

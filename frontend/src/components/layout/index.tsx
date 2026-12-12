@@ -17,8 +17,8 @@ import {useLocation} from "react-router-dom";
  * le stepper fournit sa propre sortie (flèche retour du header). */
 const isFocusedFlowPath = (pathname: string) =>
     /^\/garage\/(intervention|inspection)\/(create|\d+)(\/edit)?\/?$/.test(pathname)
-    // Formulaire d'un contrôle technique : sa barre « Enregistrer » est collée en bas de l'écran
-    || /^\/vehicle\/\d+\/technical-control\/(create|\d+\/edit)\/?$/.test(pathname);
+    // Formulaire d'un contrôle technique et son étape « Suivi d'entretien » : leur barre d'actions est collée en bas
+    || /^\/vehicle\/\d+\/technical-control\/(create|\d+\/edit|\d+\/signalements)\/?$/.test(pathname);
 
 /** Pages de stepper (InterventionStepperShell) : elles affichent le bandeau « Hors ligne » dans leur flux. */
 const hasInlineOfflineBanner = (pathname: string) =>

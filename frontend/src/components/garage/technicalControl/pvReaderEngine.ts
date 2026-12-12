@@ -14,6 +14,8 @@ import { OCR_MAX_SIDE, OCR_PATHS, PDF_OCR_SCALE, SCAN_IMAGE_MIN_PX } from './pvR
 import { PvReadAborted, type OcrImage, type OcrResult, type PvEngine } from './readPv'
 
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
+/** Décodeurs WebAssembly de pdf.js (images JBIG2, CCITT… des PDF scannés), copiés par scripts/copy-ocr-assets.mjs. */
+const PDF_WASM_URL = `/ocr/pdfjs-${pdfjs.version}/`
 
 interface TextItemLike { str: string; transform: number[]; width: number }
 
@@ -43,7 +45,7 @@ export function itemsToLines(items: TextItemLike[]): string {
 
 async function openPdf(file: File) {
   const data = new Uint8Array(await file.arrayBuffer())
-  return pdfjs.getDocument({ data, verbosity: 0 })
+  return pdfjs.getDocument({ data, verbosity: 0, wasmUrl: PDF_WASM_URL })
 }
 
 /**
@@ -73,6 +75,29 @@ async function prepared(image: OcrImage, rotation: 0 | 90 | 180 | 270): Promise<
 }
 
 /** Libère la mémoire d'un canvas (les navigateurs mobiles la gardent tant que l'élément existe). */
+/** Pages d'un PDF rendues en images (visionneuse du PV) : un PDF ne s'affiche pas dans une iframe sur Android. */
+export async function renderPdfPages(url: string, maxPages = 8, scale = 2): Promise<{ pages: string[]; total: number }> {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`PDF inaccessible (${response.status})`)
+  const task = pdfjs.getDocument({ data: new Uint8Array(await response.arrayBuffer()), verbosity: 0, wasmUrl: PDF_WASM_URL })
+  const pdf = await task.promise
+  try {
+    const pages: string[] = []
+    for (let n = 1; n <= Math.min(pdf.numPages, maxPages); n++) {
+      const page = await pdf.getPage(n)
+      const viewport = page.getViewport({ scale })
+      const canvas = document.createElement('canvas')
+      canvas.width = viewport.width
+      canvas.height = viewport.height
+      await page.render({ canvas, viewport }).promise
+      pages.push(canvas.toDataURL('image/jpeg', 0.9))
+    }
+    return { pages, total: pdf.numPages }
+  } finally {
+    void task.destroy()
+  }
+}
+
 export function release(image: OcrImage) {
   if (image instanceof HTMLCanvasElement) { image.width = 0; image.height = 0 }
 }

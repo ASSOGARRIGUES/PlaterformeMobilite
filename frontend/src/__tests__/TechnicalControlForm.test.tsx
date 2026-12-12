@@ -77,6 +77,14 @@ describe('TechnicalControlForm — date limite de validité', () => {
 })
 
 describe('TechnicalControlForm — nouveau PV en modification', () => {
+  it("sans l'immatriculation lue, l'enregistrement est impossible ; sur mobile, la raison n'occupe pas l'écran", () => {
+    renderEdit()
+    const button = screen.getByRole('button', { name: /Enregistrer les modifications/ })
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    // Pas de texte sous le bouton sur mobile (revue epic 4) : la raison vient dans une notification au toucher
+    expect(screen.queryByText(/Pour enregistrer :/)).toBeNull()
+  })
+
   it('remplacer le scan propose de lire le nouveau PV', async () => {
     URL.createObjectURL = () => 'blob:pv'
     URL.revokeObjectURL = () => {}

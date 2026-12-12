@@ -1,45 +1,46 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useCreate, useGo, useInvalidate, useList, useOne, useUpdate } from '@refinedev/core'
 import {
-  ActionIcon, Alert, Anchor, Badge, Box, Button, Center, FileButton, Group, Image, Loader, Modal, NumberInput, Paper, Radio, SegmentedControl,
+  ActionIcon, Alert, Anchor, Badge, Box, Button, Collapse, Center, FileButton, Group, Image, Loader, Modal, NumberInput, Paper, Radio, SegmentedControl,
   Select, SimpleGrid, Stack, Text, TextInput, ThemeIcon, Title, UnstyledButton, useMantineTheme,
 } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
 import { Dropzone } from '@mantine/dropzone'
-import { useMediaQuery } from '@mantine/hooks'
+import { useHeadroom, useMediaQuery } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import {
-  IconAlertTriangle, IconArrowLeft, IconCalculator, IconCamera, IconCertificate, IconDeviceFloppy, IconEye, IconFileAlert,
-  IconExternalLink, IconFileSearch, IconFileTypePdf, IconFileUpload, IconHistory, IconInfoCircle, IconLock, IconPencil, IconPlus, IconReplace,
-  IconRotateClockwise2, IconTrash, IconCheck,
+  IconAlertTriangle, IconArrowLeft, IconCalculator, IconCamera, IconCertificate, IconDeviceFloppy, IconFileAlert,
+  IconFileSearch, IconFileTypePdf, IconFileUpload, IconHistory, IconInfoCircle, IconLock, IconPencil, IconPlus, IconReplace,
+  IconRotateClockwise2, IconTrash, IconCheck, IconEyeExclamation, IconArrowDown, IconCircleCheck, IconChevronDown, IconChevronUp,
 } from '@tabler/icons-react'
 import Compressor from 'compressorjs'
 import dayjs from 'dayjs'
 import { ErrorComponent } from '../../../components/ErrorComponent'
-import { PhotoLightbox } from '../../../components/garage/PhotoLightbox'
+import { ScanViewer } from '../../../components/garage/technicalControl/ScanViewer'
+import { usePdfPages } from '../../../hooks/garage/usePdfPages'
 import { MileageNotAppliedAlert } from '../../../components/garage/stepper/MileageNotAppliedAlert'
 import { readAsBase64 } from '../../../components/garage/taskCardUtils'
 import { SEVERITY_ICON } from '../../../components/garage/technicalControl/technicalControlIcons'
 import {
-  SCAN_PDF_MAX_BYTES, SEVERITY_COLOR, ctDate, defaultCtExpiry, formatBytes, platesDiffer,
+  SCAN_PDF_MAX_BYTES, SEVERITY_COLOR, ctDate, defaultCtExpiry, expiryTooSoon, formatBytes, platesDiffer, technicalControlRoute,
 } from '../../../components/garage/technicalControl/technicalControlUtils'
 import {
   defectSeverityLabelMap, humanizeNumber, technicalControlResultCodeMap, technicalControlResultColorMap, technicalControlResultLabelMap,
 } from '../../../constants'
 import { useGarageConfig } from '../../../hooks/garage/useGarageConfig'
 import { usePvReader } from '../../../hooks/garage/usePvReader'
-import { PvReadingBanner } from '../../../components/garage/technicalControl/PvReadingBanner'
-import { SignalementStep } from '../../../components/garage/technicalControl/SignalementStep'
+import { PvReadingBanner, PvReadingProgress } from '../../../components/garage/technicalControl/PvReadingBanner'
 import {
-  NEW_SIGNALEMENT, SignalementDefect, defectMatchKey, signalementError, signalementsPayload,
+  NEW_SIGNALEMENT, SignalementDefect, signalementsPayload,
 } from '../../../components/garage/technicalControl/signalementUtils'
 import { buildPrefill, type CtFormField, type Prefill } from '../../../components/garage/technicalControl/pvPrefill'
 import type { PvReading } from '../../../components/garage/technicalControl/pvParser'
 import useAccessControl from '../../../hooks/useAccessControl'
-import { MaintenanceSummary, MileageEntry, TechnicalControl, TechnicalControlPayload, TechnicalControlSaveResponse } from '../../../types/garage'
+import { MileageEntry, TechnicalControl, TechnicalControlPayload, TechnicalControlSaveResponse } from '../../../types/garage'
 import { Vehicle } from '../../../types/vehicle'
-import { DefectSeverityEnum, MaintenanceSheetKindEnum, TechnicalControlKindEnum, TechnicalControlResultEnum } from '../../../types/schema.d'
+import { DefectSeverityEnum, TechnicalControlKindEnum, TechnicalControlResultEnum } from '../../../types/schema.d'
+import { useReturnTo } from '../../../hooks/useReturnTo'
 
 const RESOURCE = 'garage/technical-control'
 const RESULT_HINT: Record<TechnicalControlResultEnum, string> = {
@@ -181,8 +182,9 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     })),
   })))
   const [errors, setErrors] = useState<FieldErrors>({})
+  // Défaillances compactes (revue epic 4, maquette v2 C) : une ligne par défaillance, une seule ouverte à la fois
+  const [openDefect, setOpenDefect] = useState<number | null>(null)
   const [defectLabelErrors, setDefectLabelErrors] = useState(false)
-  const [signalementErrors, setSignalementErrors] = useState(false)
 
   // ── Lecture du PV (story 4.2) : à la création ; en modification, proposée par une modale quand le scan est remplacé
   // (décision de Simon du 2026-12-12). Une saisie de la personne n'est jamais écrasée (D6)
@@ -198,6 +200,8 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     setToCheck((prev) => { if (!prev.has(field)) return prev; const next = new Set(prev); next.delete(field); return next })
   }
   const checking = (field: CtFormField) => toCheck.has(field)
+  const [confirmed, setConfirmed] = useState<Set<CtFormField>>(new Set())
+  const confirmField = (field: CtFormField) => { touch(field); setConfirmed((prev) => new Set(prev).add(field)) }
   const preloadReader = reader.preload
   useEffect(() => { if (readerOn) preloadReader() }, [readerOn, preloadReader])
   const applied = useRef<PvReading | null>(null)
@@ -245,28 +249,6 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
 
   const original = kind === TechnicalControlKindEnum.counter_visit ? origins.find((o) => o.id === originalId) : undefined
 
-  // Contre-visite (story 4.2) : une défaillance déjà signalée sur le CT d'origine, signalement encore ouvert (ni clos
-  // par une intervention ni écarté, d'où la synthèse d'entretien), n'est pas proposée : décochée une fois, avec une note.
-  const { data: maintenanceData } = useOne<MaintenanceSummary>({
-    resource: 'garage/maintenance', id: vehicle.id, queryOptions: { enabled: !!original && !!isAuthorized('garage.view_vehicle') },
-  })
-  const openOnOriginal = useMemo(() => {
-    const summary = maintenanceData?.data
-    if (!original || !summary) return new Set<string>()
-    const all = [...summary.signalements, ...summary.tasks.flatMap((t) => t.signalements)]
-    const openIds = new Set(all.filter((sig) => sig.sheet_kind === MaintenanceSheetKindEnum.technical_control && sig.sheet_id === original.id).map((sig) => sig.task_id))
-    return new Set(original.defects.filter((d) => (d.signalements ?? []).some((sig) => openIds.has(sig.id as number))).map(defectMatchKey))
-  }, [maintenanceData, original])
-  const dedupeDone = useRef(new Set<number>())
-  useEffect(() => {
-    if (!original || openOnOriginal.size === 0) return
-    const keys = new Set(defects
-      .filter((d) => d.id == null && !dedupeDone.current.has(d.key) && openOnOriginal.has(defectMatchKey(d)))
-      .map((d) => d.key))
-    if (keys.size === 0) return
-    keys.forEach((key) => dedupeDone.current.add(key))
-    setDefects((prev) => prev.map((d) => (keys.has(d.key) ? { ...d, signalement: false, alreadySignaledOn: original.date } : d)))
-  }, [defects, original, openOnOriginal])
   const computedExpiry = defaultCtExpiry({ kind, date: toIso(date), result, originalDate: original?.date, rule })
   // S et R : délai légal, toujours calculé ; seule la validité d'un A se corrige d'après le PV
   const expiryEditable = result === TechnicalControlResultEnum.favorable
@@ -276,7 +258,14 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   const { mutate: update, isLoading: updating } = useUpdate<TechnicalControlSaveResponse>()
   const saving = creating || updating
 
-  const back = () => go({ to: `/vehicle/${vehicle.id}`, query: { tab: 'technical-controls' } })
+  const returnTo = useReturnTo()
+  const navigate = useNavigate()
+  // Haut des éléments collants : sous l'en-tête de l'appli quand il est affiché (il se masque au défilement vers le bas),
+  // sous l'encoche dans la PWA (pas d'en-tête)
+  const headerPinned = useHeadroom({ fixedAt: 52 })
+  const standalone = useMediaQuery('(display-mode: standalone)')
+  const stickyTop = standalone && isMobile ? 'env(safe-area-inset-top)' : headerPinned ? '52px' : '0px'
+  const back = () => returnTo(`/vehicle/${vehicle.id}?tab=technical-controls`)
 
   const pickScan = async (file: File | null, expected: 'image' | 'pdf') => {
     if (!file) return
@@ -344,16 +333,27 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     setPrefill(null)
   }
 
+  // Lecture en cours : champs verrouillés, enregistrement impossible (revue epic 4, maquette v2 A)
+  const readingNow = readerOn && reader.status === 'reading'
   const counterVisitInvalid = kind === TechnicalControlKindEnum.counter_visit && !original
-  const canSave = !!scan && !!date && !!result && mileage !== '' && !counterVisitInvalid && !saving
+  const plateMissing = !plate.trim()
+  const plateWrong = platesDiffer(plate, vehicle.imat)
+  const expiryIncoherent = result === TechnicalControlResultEnum.favorable && expiryEditable && manualExpiry !== null
+    && expiryTooSoon(toIso(manualExpiry), toIso(date))
+  const canSave = !!scan && !!date && !!result && mileage !== '' && !counterVisitInvalid && !plateMissing && !plateWrong
+    && !expiryIncoherent && !readingNow && !saving
 
   const save = () => {
+    // Champs « à vérifier » restants : on y conduit la personne au lieu d'enregistrer
+    if (toCheck.size) {
+      document.querySelector('[data-to-check]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
     const isoDate = toIso(date)
     if (!isoDate || !result) return
-    if (defects.some((d) => !d.label.trim())) { setDefectLabelErrors(true); return }
+    const unnamed = defects.find((d) => !d.label.trim())
+    if (unnamed) { setDefectLabelErrors(true); setOpenDefect(unnamed.key); return }
     setDefectLabelErrors(false)
-    if (defects.some((d) => signalementError(d))) { setSignalementErrors(true); return }
-    setSignalementErrors(false)
     const payload: Partial<TechnicalControlPayload> = {
       kind,
       original: kind === TechnicalControlKindEnum.counter_visit ? originalId : null,
@@ -375,7 +375,11 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
       invalidate({ resource: RESOURCE, invalidates: ['all'] })
       const warning = data.warnings?.find((w) => w.code === 'mileage_not_applied')
       if (warning) showNotification({ color: 'orange', title: 'Kilométrage du véhicule non mis à jour', message: warning.message, autoClose: 10000 })
-      back()
+      // Étape 2 (revue epic 4) : impacter le suivi d'entretien, s'il y a une défaillance majeure ou critique sans
+      // signalement. Remplace le formulaire dans l'historique : le retour arrière ne ramène pas au formulaire rempli.
+      const toSignal = data.defects.some((d) => d.severity !== DefectSeverityEnum.minor && !(d.signalements ?? []).length)
+      if (toSignal) navigate(`${technicalControlRoute(vehicle.id, data.id)}/signalements`, { replace: true })
+      else back()
     }
     const onError = (error: unknown) => setErrors(apiFieldErrors(error))
     const notifications = {
@@ -394,71 +398,104 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     ? 'Modifier le contrôle technique'
     : kind === TechnicalControlKindEnum.counter_visit ? 'Enregistrer une contre-visite' : 'Ajouter un contrôle technique'
   const saveLabel = editing ? 'Enregistrer les modifications' : kind === TechnicalControlKindEnum.counter_visit ? 'Enregistrer la contre-visite' : 'Enregistrer le CT'
-  const plateDiffers = platesDiffer(plate, vehicle.imat)
+  const plateDiffers = plateWrong
   const plateAlertOnTop = !!prefill?.plate && plateDiffers  // plaque lue sur le PV : alerte en haut du formulaire (AC 10)
   const checkCount = toCheck.size
   const plateAlert = (
     <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />} role="alert">
       L'immatriculation lue (<Text component="span" ff="monospace" fw={700} inherit className="sentry-mask">{plate}</Text>) ne correspond pas à celle du
-      véhicule (<Text component="span" ff="monospace" fw={700} inherit className="sentry-mask">{vehicle.imat}</Text>). <b>Vérifiez que le PV est le bon.</b>
+      véhicule (<Text component="span" ff="monospace" fw={700} inherit className="sentry-mask">{vehicle.imat}</Text>). <b>Ce PV ne peut pas être enregistré pour ce véhicule</b> : vérifiez que c'est le bon PV, ou corrigez l'immatriculation si elle a été mal lue.
     </Alert>
   )
-  const checkLabel = (text: string, field: CtFormField) => checking(field) ? (
-    <Group gap={6} component="span" wrap="nowrap">
-      {text}
-      <Badge size="sm" color="orange" variant="light" tt="none">À vérifier</Badge>
-      <Anchor component="button" type="button" fz={12.5} onClick={() => touch(field)} aria-label={`${text} : c'est bon`}>
-        <Group gap={2} component="span" wrap="nowrap"><IconCheck size={13} />C'est bon</Group>
-      </Anchor>
-    </Group>
-  ) : text
+  // Champ « à vérifier » (revue epic 4, maquette v2 B) : l'état est sur le champ, l'action « Confirmer » SOUS le champ,
+  // pour que deux libellés côte à côte restent alignés. Le bloc porte la cible du bouton « Suivant ».
+  const withCheck = (field: CtFormField, text: string, control: ReactNode) => (
+    <Box data-to-check={checking(field) || undefined} style={{ minWidth: 0 }}>
+      {control}
+      {checking(field) ? (
+        <Group gap={8} mt={6} wrap="wrap">
+          <Group gap={4} wrap="nowrap"><IconEyeExclamation size={15} color="var(--mantine-color-orange-8)" aria-hidden /><Text fz={12.5} fw={600} c="orange.9">Lu sur le PV, à vérifier</Text></Group>
+          <Button size="compact-sm" variant="outline" color="orange" leftSection={<IconCheck size={14} />} onClick={() => confirmField(field)}
+            aria-label={`${text} : confirmer la valeur lue`}>Confirmer</Button>
+        </Group>
+      ) : confirmed.has(field) && (
+        <Group gap={4} mt={6} wrap="nowrap"><IconCircleCheck size={14} color="var(--mantine-color-teal-8)" aria-hidden /><Text fz={12.5} fw={600} c="teal.8">Valeur lue confirmée</Text></Group>
+      )}
+    </Box>
+  )
+  const nextToCheck = () => document.querySelector('[data-to-check]')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  const checkSummary = checkCount > 0 ? (
+    <Paper radius="md" p={8} pl={12} bg="orange.0" style={{ border: '1px solid var(--mantine-color-orange-6)' }}>
+      <Group gap={8} wrap="nowrap">
+        <IconEyeExclamation size={18} color="var(--mantine-color-orange-8)" aria-hidden />
+        <Text fz={13.5} fw={600} c="orange.9" style={{ flex: 1 }}>{checkCount} champ{checkCount > 1 ? 's' : ''} lu{checkCount > 1 ? 's' : ''} sur le PV à vérifier</Text>
+        <Button size="compact-md" variant="outline" color="orange" rightSection={<IconArrowDown size={16} />} onClick={nextToCheck}>Suivant</Button>
+      </Group>
+    </Paper>
+  ) : prefill && confirmed.size > 0 ? (
+    <Paper radius="md" p={8} pl={12} bg="teal.0" style={{ border: '1px solid var(--mantine-color-teal-3)' }}>
+      <Group gap={8} wrap="nowrap"><IconCircleCheck size={18} color="var(--mantine-color-teal-8)" aria-hidden /><Text fz={13.5} fw={600} c="teal.9">Tous les champs lus sont vérifiés.</Text></Group>
+    </Paper>
+  ) : null
   const showMileageWarning = !editing && !!latestEntry && !!date && dayjs(latestEntry.date).isAfter(dayjs(date), 'day')
 
+  const rereadModal = (
+    <Modal opened={rereadFile != null} onClose={() => setRereadFile(null)} title="Lire le nouveau PV ?" centered>
+      <Stack gap="md">
+        <Text fz={14}>
+          Les champs du formulaire seront remplacés par les valeurs lues sur le nouveau PV, à vérifier avant
+          d’enregistrer. Ce que vous avez modifié sur cette page est gardé
+          {defects.some((d) => d.id != null) ? ', ainsi que les défaillances déjà enregistrées' : ''}.
+        </Text>
+        <Group justify="flex-end" gap="sm">
+          <Button variant="default" mih={44} onClick={() => setRereadFile(null)}>Non, garder les valeurs</Button>
+          <Button mih={44} leftSection={<IconFileSearch size={18} />} onClick={confirmReread}>Lire le PV</Button>
+        </Group>
+      </Stack>
+    </Modal>
+  )
   const scanSection = (
     <FormSection n={1} title="Scan du PV" hint={editing ? undefined : 'obligatoire'}>
       {isMobile ? (
-        scan ? <ScanPreview scan={scan} onReplace={replaceScan} /> : <ScanChoice onPick={pickScan} />
+        !scan && <ScanChoice onPick={pickScan} />
       ) : (
-        scan ? <DesktopScanPreview scan={scan} onReplace={replaceScan} /> : <DesktopScanDrop onDrop={dropScan} onReject={() => setScanError('type')} />
+        scan ? (
+          <DesktopScanPreview scan={scan} onReplace={replaceScan}
+            overlay={readingNow ? <PvReadingProgress state={reader} onCancel={reader.cancel} /> : null} />
+        ) : <DesktopScanDrop onDrop={dropScan} onReject={() => setScanError('type')} />
       )}
       {readerOn && !scan && (
         <Text fz={12.5} c="dimmed">Le formulaire se remplit tout seul à partir du PV. Pour une photo : PV à plat, bien éclairé, cadré sur la page.</Text>
       )}
-      {readerOn && <PvReadingBanner state={reader} filled={prefill?.filled ?? 0} toCheck={checkCount} onCancel={reader.cancel} />}
+      {readerOn && !readingNow && (
+        <PvReadingBanner state={reader} filled={prefill?.filled ?? 0} toCheck={checkCount} onCancel={reader.cancel} withSummary={!isMobile} />
+      )}
       {scanError && <ScanError error={scanError} />}
       {errors.scan && <Text c="red.8" fz={13} fw={600}>{errors.scan}</Text>}
-      <Modal opened={rereadFile != null} onClose={() => setRereadFile(null)} title="Lire le nouveau PV ?" centered>
-        <Stack gap="md">
-          <Text fz={14}>
-            Les champs du formulaire seront remplacés par les valeurs lues sur le nouveau PV, à vérifier avant
-            d’enregistrer. Ce que vous avez modifié sur cette page est gardé
-            {defects.some((d) => d.id != null) ? ', ainsi que les défaillances déjà enregistrées' : ''}.
-          </Text>
-          <Group justify="flex-end" gap="sm">
-            <Button variant="default" mih={44} onClick={() => setRereadFile(null)}>Non, garder les valeurs</Button>
-            <Button mih={44} leftSection={<IconFileSearch size={18} />} onClick={confirmReread}>Lire le PV</Button>
-          </Group>
-        </Stack>
-      </Modal>
+      {rereadModal}
     </FormSection>
   )
 
   const fields = (
     <>
+      {checkSummary}
       {plateAlertOnTop && plateAlert}
       <FormSection n={2} title="Contrôle">
-        {checking('kind') && <Text fz={13} c="orange.8">{checkLabel('Genre du contrôle lu sur le PV', 'kind')}</Text>}
-        <SegmentedControl
+        {withCheck('kind', 'Genre du contrôle', <SegmentedControl
           fullWidth size="md" value={kind}
-          onChange={(value) => { touch('kind'); setKind(value as TechnicalControlKindEnum); if (value === TechnicalControlKindEnum.periodic) setOriginalId(null) }}
+          onChange={(value) => {
+            touch('kind'); setKind(value as TechnicalControlKindEnum)
+            // CT périodique : le champ « CT d'origine » disparaît, il ne doit plus rester à vérifier (revue de code)
+            if (value === TechnicalControlKindEnum.periodic) { setOriginalId(null); touch('original') }
+          }}
           data={[
             { value: TechnicalControlKindEnum.periodic, label: <Group gap={6} justify="center" wrap="nowrap" mih={40}><IconCertificate size={18} />CT périodique</Group> },
             { value: TechnicalControlKindEnum.counter_visit, label: <Group gap={6} justify="center" wrap="nowrap" mih={40}><IconRotateClockwise2 size={18} />Contre-visite</Group> },
           ]}
-        />
-        {kind === TechnicalControlKindEnum.counter_visit && (
+        />)}
+        {kind === TechnicalControlKindEnum.counter_visit && withCheck('original', "CT d'origine", (
           <Select
-            label={checkLabel("CT d'origine", 'original')} required size="md" styles={toCheckStyles(FIELD_48, checking('original'))}
+            label={"CT d'origine"} required size="md" styles={toCheckStyles(FIELD_48, checking('original'))}
             placeholder={origins.length ? 'Choisir le CT défavorable' : 'Aucun CT défavorable enregistré'}
             data={origins.map((o) => ({ value: String(o.id), label: `${ctDate(o.date)} · ${technicalControlResultCodeMap[o.result]} · ${technicalControlResultLabelMap[o.result].replace('Défavorable — ', '')}` }))}
             value={originalId != null ? String(originalId) : null}
@@ -466,15 +503,15 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
             error={errors.original} inputWrapperOrder={DESCRIPTION_BELOW}
             description={<Group gap={4} component="span" wrap="nowrap"><IconInfoCircle size={14} />La validité d'une contre-visite favorable part de la date du CT d'origine.</Group>}
           />
-        )}
+        ))}
         <SimpleGrid cols={isMobile ? 1 : 2} spacing="sm">
-          <DatePickerInput
-            label={checkLabel('Date du contrôle', 'date')} aria-label="Date du contrôle" required size="md" styles={toCheckStyles(FIELD_48, checking('date'))} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
+          {withCheck('date', 'Date du contrôle', <DatePickerInput
+            label={'Date du contrôle'} aria-label="Date du contrôle" required size="md" styles={toCheckStyles(FIELD_48, checking('date'))} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
             value={date} onChange={(value) => { touch('date'); setDate(value) }} maxDate={new Date()} minDate={original ? fromIso(original.date) ?? undefined : undefined}
             error={errors.date}
-          />
-          <NumberInput
-            label={checkLabel('Kilométrage relevé', 'mileage')} required size="md" styles={toCheckStyles(FIELD_48, checking('mileage'))} thousandSeparator=" " rightSection={<Text fz={14} c="dimmed" pr={8}>km</Text>}
+          />)}
+          {withCheck('mileage', 'Kilométrage relevé', <NumberInput
+            label={'Kilométrage relevé'} required size="md" styles={toCheckStyles(FIELD_48, checking('mileage'))} thousandSeparator=" " rightSection={<Text fz={14} c="dimmed" pr={8}>km</Text>}
             rightSectionWidth={44} min={0} allowDecimal={false} placeholder="Ex. 140 500" disabled={editing}
             value={mileage} onChange={(value) => { touch('mileage'); setMileage(value === '' ? '' : Number(value)) }}
             error={errors.mileage} inputWrapperOrder={DESCRIPTION_BELOW}
@@ -483,14 +520,13 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
             ) : (
               <Group gap={4} component="span" wrap="nowrap"><IconHistory size={14} />Dernier relevé : {humanizeNumber(vehicle.kilometer)} km</Group>
             )}
-          />
+          />)}
         </SimpleGrid>
         {showMileageWarning && latestEntry && <MileageNotAppliedAlert moreRecentEntry={latestEntry} />}
       </FormSection>
 
       <FormSection n={3} title="Résultat">
-        {checking('result') && <Text fz={13} c="orange.8">{checkLabel('Résultat lu sur le PV', 'result')}</Text>}
-        <Radio.Group value={result} onChange={(value) => { touch('result'); setResult(value as TechnicalControlResultEnum) }} error={errors.result}>
+        {withCheck('result', 'Résultat', <Radio.Group value={result} onChange={(value) => { touch('result'); setResult(value as TechnicalControlResultEnum) }} error={errors.result}>
           <Stack gap={8}>
             {Object.values(TechnicalControlResultEnum).map((value) => {
               const color = technicalControlResultColorMap[value]
@@ -512,9 +548,9 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
               )
             })}
           </Stack>
-        </Radio.Group>
-        <DatePickerInput
-          label={checkLabel('Date limite de validité', 'expiry_date')} aria-label="Date limite de validité" size="md" styles={toCheckStyles(FIELD_48, checking('expiry_date'))} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
+        </Radio.Group>)}
+        {withCheck('expiry_date', 'Date limite de validité', <DatePickerInput
+          label={'Date limite de validité'} aria-label="Date limite de validité" size="md" styles={toCheckStyles(FIELD_48, checking('expiry_date'))} valueFormat="DD/MM/YYYY" placeholder="jj/mm/aaaa"
           leftSection={result && !expiryEditable ? <IconLock size={18} /> : <IconCalculator size={18} />}
           readOnly={!expiryEditable} minDate={date ?? undefined}
           value={expiry} onChange={(value) => { touch('expiry_date'); setManualExpiry(value) }} error={errors.expiry_date} inputWrapperOrder={DESCRIPTION_BELOW}
@@ -522,7 +558,16 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
             rulesLoaded={rulesLoaded} vehicleTypeLabel={vehicle.type === 'scouter' ? 'scooter' : 'voiture'}
             readFromPv={!!prefill?.expiryNote?.kept && toIso(manualExpiry) === prefill.expiryNote.read}
             onReset={() => { touch('expiry_date'); setManualExpiry(null) }} />}
-        />
+        />)}
+        {expiryIncoherent && !checking('expiry_date') && (
+          <Text fz={13} c="red.7">Incohérente pour un CT favorable (moins de 6 mois après le contrôle) : vérifiez la date du PV ou utilisez la date calculée.</Text>
+        )}
+        {prefill?.expiryNote && !prefill.expiryNote.kept && expiryEditable && (
+          <Alert color="orange" variant="light" icon={<IconAlertTriangle size={18} />}>
+            Le PV indique une validité au {ctDate(prefill.expiryNote.read)}, incohérente pour un CT favorable (moins de 6 mois
+            après le contrôle) : la date calculée est retenue. Vérifiez la date du contrôle et celle lue sur le PV.
+          </Alert>
+        )}
         {prefill?.expiryNote && !prefill.expiryNote.kept && !expiryEditable && (
           <Alert color="blue" variant="light" icon={<IconInfoCircle size={18} />}>
             Le PV indique une validité au {ctDate(prefill.expiryNote.read)} ; la date retenue est le délai légal
@@ -532,62 +577,117 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
       </FormSection>
 
       <FormSection n={4} title="Défaillances" hint={defects.length ? `${defects.length} défaillance${defects.length > 1 ? 's' : ''}` : 'aucune'}>
-        {defects.map((defect, index) => (
-          <DefectEditor
-            key={defect.key} index={index} defect={defect} isMobile={isMobile} labelError={defectLabelErrors && !defect.label.trim()}
-            onChange={(patch) => {
-              touch('defects')
-              setDefects(defects.map((d) => (d.key !== defect.key ? d : patch.severity ? withSeverity({ ...d, ...patch }, patch.severity) : { ...d, ...patch })))
-            }}
-            onRemove={() => { touch('defects'); setDefects(defects.filter((d) => d.key !== defect.key)) }}
-          />
-        ))}
+        {defects.length > 0 && <DefectCounts defects={defects} />}
+        {defects.length > 0 && (
+          <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
+            {defects.map((defect, index) => (
+              <DefectRow
+                key={defect.key} index={index} defect={defect} isMobile={isMobile} labelError={defectLabelErrors && !defect.label.trim()}
+                opened={openDefect === defect.key} onToggle={() => setOpenDefect(openDefect === defect.key ? null : defect.key)}
+                onChange={(patch) => {
+                  touch('defects')
+                  setDefects(defects.map((d) => (d.key !== defect.key ? d : patch.severity ? withSeverity({ ...d, ...patch }, patch.severity) : { ...d, ...patch })))
+                }}
+                onRemove={() => { touch('defects'); setOpenDefect(null); setDefects(defects.filter((d) => d.key !== defect.key)) }}
+              />
+            ))}
+          </Paper>
+        )}
         {errors.defects && <Text c="red.8" fz={13} fw={600}>{errors.defects}</Text>}
         <Button variant="default" fullWidth mih={48} leftSection={<IconPlus size={18} />} style={{ borderStyle: 'dashed' }}
-          onClick={() => { touch('defects'); setDefects([...defects, { key: nextKey.current++, severity: DefectSeverityEnum.major, label: '', code: '', ...NEW_SIGNALEMENT, signalement: true }]) }}>
+          onClick={() => {
+            touch('defects')
+            const key = nextKey.current++
+            setDefects([...defects, { key, severity: DefectSeverityEnum.major, label: '', code: '', ...NEW_SIGNALEMENT, signalement: true }])
+            setOpenDefect(key)
+          }}>
           Ajouter une défaillance
         </Button>
       </FormSection>
 
-      {defects.some((d) => d.severity !== DefectSeverityEnum.minor) && (
-        <FormSection n={5} title="Créer des signalements" hint={`${defects.filter((d) => (d.signalement || d.saved.length > 0) && d.severity !== DefectSeverityEnum.minor).length} coché(s)`}>
-          <SignalementStep
-            defects={defects} vehicleType={vehicle.type ?? ''} showErrors={signalementErrors}
-            onChange={(key, patch) => { touch('defects'); setDefects(defects.map((d) => (d.key === key ? { ...d, ...patch } : d))) }}
-          />
-        </FormSection>
-      )}
-
-      <FormSection n={defects.some((d) => d.severity !== DefectSeverityEnum.minor) ? 6 : 5} title="Informations du PV" hint="facultatif">
-        <TextInput label={checkLabel('Immatriculation lue sur le PV', 'plate')} size="md" placeholder="Ex. AB-123-CD" value={plate}
+      <FormSection n={5} title="Informations du PV">
+        {withCheck('plate', 'Immatriculation lue sur le PV', <TextInput label={'Immatriculation lue sur le PV'} required size="md" placeholder="Ex. AB-123-CD" value={plate}
           onChange={(e) => { touch('plate'); setPlate(e.currentTarget.value) }}
-          error={errors.plate_read} styles={toCheckStyles(MONO_FIELD_48, checking('plate'))} className="sentry-mask" />
+          error={errors.plate_read || (plateDiffers ? 'Différente de celle du véhicule' : undefined)} styles={toCheckStyles(MONO_FIELD_48, checking('plate'))} className="sentry-mask" />)}
         {plateDiffers && !plateAlertOnTop && plateAlert}
         <SimpleGrid cols={isMobile ? 1 : 2} spacing="sm">
-          <TextInput label={checkLabel('Centre de contrôle', 'center')} size="md" styles={toCheckStyles(FIELD_48, checking('center'))} placeholder="Nom du centre" value={center} className="sentry-mask"
-            onChange={(e) => { touch('center'); setCenter(e.currentTarget.value) }} error={errors.center} />
-          <TextInput label={checkLabel('Numéro de PV', 'report_number')} size="md" placeholder="N° du procès-verbal" value={reportNumber} className="sentry-mask"
+          {withCheck('center', 'Centre de contrôle', <TextInput label={'Centre de contrôle'} size="md" styles={toCheckStyles(FIELD_48, checking('center'))} placeholder="Nom du centre" value={center} className="sentry-mask"
+            onChange={(e) => { touch('center'); setCenter(e.currentTarget.value) }} error={errors.center} />)}
+          {withCheck('report_number', 'Numéro de PV', <TextInput label={'Numéro de PV'} size="md" placeholder="N° du procès-verbal" value={reportNumber} className="sentry-mask"
             onChange={(e) => { touch('report_number'); setReportNumber(e.currentTarget.value) }}
-            error={errors.report_number} styles={toCheckStyles(MONO_FIELD_48, checking('report_number'))} />
+            error={errors.report_number} styles={toCheckStyles(MONO_FIELD_48, checking('report_number'))} />)}
         </SimpleGrid>
       </FormSection>
     </>
   )
 
+  // Pendant la lecture, les champs sont grisés et verrouillés (fieldset désactivé) : on ne saisit pas une valeur que la
+  // lecture remplacerait. « Saisir à la main » reste hors du fieldset.
+  const lockedFields = readingNow ? (
+    <Box pos="relative">
+      {/* Sur mobile, le bandeau collé du scan dit déjà que la lecture est en cours */}
+      {!isMobile && (
+        <Center pos="sticky" top={`calc(${stickyTop} + 16px)`} mb={-44} style={{ zIndex: 4, pointerEvents: 'none' }}>
+          <Group gap={8} bg="dark.7" c="white" px={14} py={8} style={{ borderRadius: 99, boxShadow: '0 6px 18px rgba(0,0,0,.18)' }}>
+            <IconLock size={16} aria-hidden /><Text fz={13} fw={600}>Lecture du PV en cours…</Text>
+          </Group>
+        </Center>
+      )}
+      <Box component="fieldset" disabled m={0} p={0} style={{ border: 0, minWidth: 0, opacity: 0.4, filter: 'grayscale(.4)' }} aria-busy>
+        <Stack gap="lg">{fields}</Stack>
+      </Box>
+    </Box>
+  ) : fields
+  // Mobile, une fois le scan ajouté : il vit dans le bandeau collé ; restent ici les messages et la modale de relecture
+  const scanSectionExtras = (
+    <>
+      {readerOn && !readingNow && <PvReadingBanner state={reader} filled={prefill?.filled ?? 0} toCheck={checkCount} onCancel={reader.cancel} withSummary={false} />}
+      {scanError && <ScanError error={scanError} />}
+      {errors.scan && <Text c="red.8" fz={13} fw={600}>{errors.scan}</Text>}
+      {rereadModal}
+    </>
+  )
+
   const generalError = errors._ || errors.vehicle
-  const missingScan = !scan
+  // Ce qui empêche d'enregistrer, dit en clair à côté du bouton (revue epic 4) : toutes les raisons, pas seulement la première
+  const blockReasons = [
+    !scan && 'ajoutez le scan du PV',
+    readingNow && 'attendez la fin de la lecture du PV',
+    !date && 'saisissez la date du contrôle',
+    mileage === '' && 'saisissez le kilométrage',
+    !result && 'choisissez le résultat',
+    counterVisitInvalid && "choisissez le CT d'origine",
+    expiryIncoherent && 'corrigez la date limite de validité',
+    plateMissing && "saisissez l'immatriculation lue sur le PV",
+    plateWrong && "l'immatriculation du PV ne correspond pas au véhicule",
+    checkCount > 0 && `validez ${checkCount > 1 ? `les ${checkCount} champs` : 'le champ'} « à vérifier »`,
+  ].filter(Boolean) as string[]
+  const blockHint = blockReasons.length
+    ? `Pour enregistrer : ${blockReasons.join(' ; ')}.`
+    : null
   const saveBar = (
     <Stack gap={6}>
       {generalError && <Alert color="red" variant="light" icon={<IconFileAlert size={18} />}>{generalError}</Alert>}
       <Group justify="flex-end" wrap="nowrap">
-        {!isMobile && missingScan && <Text fz={12.5} c="dimmed" mr="auto">Ajoutez le scan du PV pour enregistrer.</Text>}
+        {!isMobile && blockHint && <Text fz={13} c="orange.8" fw={600} mr="auto">{blockHint}</Text>}
         {!isMobile && <Button variant="default" onClick={back}>Annuler</Button>}
-        <Button color="cyan" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving} disabled={!canSave}
-          leftSection={<IconDeviceFloppy size={18} />} onClick={save}>
-          {saveLabel}{checkCount ? ` (${checkCount} champ${checkCount > 1 ? 's' : ''} à vérifier)` : ''}
-        </Button>
+        {checkCount > 0 ? (
+          // Champs « à vérifier » restants : le bouton y conduit au lieu d'enregistrer (maquette v2 B2)
+          <Button color="orange" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined}
+            leftSection={<IconEyeExclamation size={18} />} onClick={nextToCheck}>
+            Vérifier {checkCount} champ{checkCount > 1 ? 's' : ''}
+          </Button>
+        ) : (
+          // Mobile : pas de texte sous le bouton (trop de place, revue epic 4) ; le bouton grisé reste touchable et dit
+          // pourquoi l'enregistrement est impossible
+          <Button color="cyan" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving}
+            disabled={!canSave && !(isMobile && blockHint)} data-disabled={!canSave || undefined} aria-disabled={!canSave}
+            leftSection={<IconDeviceFloppy size={18} />}
+            onClick={canSave ? save : () => showNotification({ color: 'orange', title: 'Enregistrement impossible', message: blockHint })}>
+            {saveLabel}
+          </Button>
+        )}
       </Group>
-      {isMobile && missingScan && <Text fz={12.5} c="dimmed" ta="center">Ajoutez le scan du PV pour enregistrer.</Text>}
     </Stack>
   )
 
@@ -610,7 +710,11 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     return (
       <Stack gap={0} style={{ minWidth: 0 }}>
         {header}
-        <Stack gap="lg" p="sm" pb={24}>{scanSection}{fields}</Stack>
+        {scan && (
+          <MobileScanStrip scan={scan} top={stickyTop} reader={readerOn ? reader : null} filled={prefill?.filled ?? 0} toCheck={checkCount}
+            onNext={nextToCheck} onReplace={replaceScan} />
+        )}
+        <Stack gap="lg" p="sm" pb={24}>{scan ? scanSectionExtras : scanSection}{lockedFields}</Stack>
         <Paper p="sm" shadow="md" style={{ position: 'sticky', bottom: 0, zIndex: 5, borderTop: '1px solid var(--mantine-color-default-border)' }}>{saveBar}</Paper>
       </Stack>
     )
@@ -619,8 +723,8 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     <Stack gap="md">
       {header}
       <Box style={{ display: 'grid', gridTemplateColumns: 'minmax(340px, 5fr) minmax(0, 7fr)', gap: 14, alignItems: 'start' }}>
-        <Paper shadow="sm" p="md" style={{ position: 'sticky', top: 8 }}>{scanSection}</Paper>
-        <Paper shadow="sm" p="md"><Stack gap="lg">{fields}{saveBar}</Stack></Paper>
+        <Paper shadow="sm" p="md" style={{ position: 'sticky', top: `calc(${stickyTop} + 8px)`, transition: 'top 150ms' }}>{scanSection}</Paper>
+        <Paper shadow="sm" p="md"><Stack gap="lg">{lockedFields}{saveBar}</Stack></Paper>
       </Box>
     </Stack>
   )
@@ -663,29 +767,55 @@ function ScanChoice({ onPick }: { onPick: (file: File | null, expected: 'image' 
 
 const scanName = (scan: Scan) => scan.name ?? (scan.kind === 'pdf' ? 'PV (PDF)' : 'Photo du PV')
 
-function ScanPreview({ scan, onReplace }: { scan: Scan; onReplace: () => void }) {
+/** Mobile, une fois le scan ajouté (revue epic 4, maquette v2 A1/B1) : bandeau collé en haut, toujours visible. Il porte
+ * la miniature (ouvre la visionneuse), la lecture en cours et son résultat, et l'action utile du moment. */
+function MobileScanStrip({ scan, top, reader, filled, toCheck, onNext, onReplace }: {
+  scan: Scan; top: string; reader: ReturnType<typeof usePvReader> | null; filled: number; toCheck: number
+  onNext: () => void; onReplace: () => void
+}) {
   const [zoom, setZoom] = useState(false)
+  const reading = reader?.status === 'reading'
+  const thumb = (
+    <UnstyledButton onClick={() => setZoom(true)} aria-label="Afficher le PV" style={{ flexShrink: 0, alignSelf: 'flex-start' }}>
+      {scan.kind === 'pdf'
+        ? <ThemeIcon size={44} radius="md" variant="light" color="red"><IconFileTypePdf size={24} aria-hidden /></ThemeIcon>
+        : <Image src={scan.previewUrl} alt="Photo du procès-verbal" w={40} h={52} radius="sm" fit="cover" />}
+    </UnstyledButton>
+  )
+  let title: ReactNode = scanName(scan)
+  let sub: ReactNode = `${scan.kind === 'pdf' ? 'PDF' : 'Photo compressée'}${scan.size ? ` · ${formatBytes(scan.size)}` : ''}`
+  if (reader?.status === 'done') {
+    // Libellés courts : à 360 px, le bandeau porte aussi « Vérifier » et « Remplacer »
+    title = <Group gap={6} wrap="nowrap" component="span"><IconCircleCheck size={16} color="var(--mantine-color-teal-8)" aria-hidden />PV lu · {filled} champ{filled > 1 ? 's' : ''}</Group>
+    sub = toCheck ? <Text component="span" fz={12.5} fw={700} c="orange.9">{toCheck} à vérifier</Text> : 'Tout est vérifié'
+  } else if (reader?.status === 'failed') {
+    title = 'PV non lu'
+    sub = 'Champs à saisir à la main'
+  }
   return (
-    <Paper withBorder radius="md" p={10}>
-      <Group gap={12} wrap="nowrap">
-        {scan.kind === 'pdf'
-          ? <ThemeIcon size={72} radius="md" variant="light" color="red"><IconFileTypePdf size={34} aria-hidden /></ThemeIcon>
-          : (
-            <UnstyledButton onClick={() => setZoom(true)} aria-label="Agrandir la photo du PV" style={{ flexShrink: 0 }}>
-              <Image src={scan.previewUrl} alt="Photo du procès-verbal" w={72} h={92} radius="md" fit="cover" />
-            </UnstyledButton>
+    <Paper px="sm" py={8} radius={0} shadow="xs" style={{ position: 'sticky', top, zIndex: 6, borderBottom: '1px solid var(--mantine-color-default-border)', transition: 'top 150ms' }}>
+      <Group gap={10} wrap="nowrap" align="center">
+        {thumb}
+        <Box style={{ flex: 1, minWidth: 0 }}>
+          {reading && reader ? <PvReadingProgress state={reader} onCancel={reader.cancel} /> : (
+            <>
+              <Text component="div" fz={13.5} fw={700} truncate>{title}</Text>
+              <Text component="div" fz={12.5} c="dimmed" truncate>{sub}</Text>
+            </>
           )}
-        {zoom && <PhotoLightbox photos={[scan.previewUrl]} index={0} onIndexChange={() => undefined} onClose={() => setZoom(false)} />}
-        <Box style={{ minWidth: 0 }}>
-          <Text fz={14} fw={700} style={{ wordBreak: 'break-word' }}>{scanName(scan)}</Text>
-          <Text fz={12.5} c="dimmed">{scan.kind === 'pdf' ? 'PDF' : 'Photo compressée'}{scan.size ? ` · ${formatBytes(scan.size)}` : ''}</Text>
-          <Group gap={8} mt={8}>
-            <Button component="a" href={scan.previewUrl} target="_blank" rel="noopener noreferrer" variant="default" size="xs" h={40}
-              leftSection={<IconEye size={16} />}>Voir</Button>
-            <Button variant="default" size="xs" h={40} leftSection={<IconReplace size={16} />} onClick={onReplace}>Remplacer</Button>
-          </Group>
         </Box>
+        {!reading && toCheck > 0 && (
+          <>
+            <Button variant="outline" color="orange" size="compact-md" mih={40} leftSection={<IconArrowDown size={16} />} onClick={onNext}>Vérifier</Button>
+            {/* Remplacer reste accessible (ex. PV d'un autre véhicule) : en icône quand « Vérifier » prend la place */}
+            <ActionIcon variant="default" size={40} aria-label="Remplacer le scan" onClick={onReplace}><IconReplace size={18} /></ActionIcon>
+          </>
+        )}
+        {!reading && toCheck === 0 && (
+          <Button variant="default" size="compact-md" mih={40} leftSection={<IconReplace size={16} />} onClick={onReplace}>Remplacer</Button>
+        )}
       </Group>
+      {zoom && <ScanViewer url={scan.previewUrl} kind={scan.kind} onClose={() => setZoom(false)} />}
     </Paper>
   )
 }
@@ -708,40 +838,42 @@ function DesktopScanDrop({ onDrop, onReject }: { onDrop: (file: File | undefined
   )
 }
 
-/** Desktop, après l'ajout : grand aperçu du PV à lire pendant la saisie ; la photo s'agrandit au clic. */
-function DesktopScanPreview({ scan, onReplace }: { scan: Scan; onReplace: () => void }) {
+/** Desktop, après l'ajout : grand aperçu du PV à lire pendant la saisie (1re page pour un PDF) ; il s'agrandit au clic. */
+function DesktopScanPreview({ scan, onReplace, overlay }: { scan: Scan; onReplace: () => void; overlay?: ReactNode }) {
   const [zoom, setZoom] = useState(false)
-  const previewHeight = 'calc(100vh - 290px)'
-  let preview: ReactNode
-  if (scan.kind === 'image') {
-    preview = (
-      <UnstyledButton onClick={() => setZoom(true)} aria-label="Agrandir la photo du PV" style={{ display: 'block', width: '100%' }}>
-        <Image src={scan.previewUrl} alt="Photo du procès-verbal" mah={previewHeight} mih={240} fit="contain" radius="md" bg="gray.1" />
-      </UnstyledButton>
-    )
-  } else if (scan.previewUrl.startsWith('blob:')) {
-    // PDF qu'on vient de choisir ; un PV déjà enregistré ne peut pas s'intégrer (X-Frame-Options du serveur)
-    preview = <Box component="iframe" src={scan.previewUrl} title="Aperçu du PV" w="100%" h={previewHeight} mih={300}
-      style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 8 }} />
-  } else {
-    preview = (
-      <Center h={240} bg="red.0" style={{ borderRadius: 8 }}>
-        <Stack gap={6} align="center"><IconFileTypePdf size={44} color="var(--mantine-color-red-7)" aria-hidden /><Text fz={13} c="dimmed">PV enregistré (PDF)</Text></Stack>
-      </Center>
-    )
-  }
+  const pdf = usePdfPages(scan.kind === 'pdf' ? scan.previewUrl : null)
+  // Toute la colonne (aperçu, nom, messages de lecture) tient dans l'écran, même en 1366 × 768 (revue epic 4)
+  const previewHeight = 'calc(100vh - 400px)'
+  const image = scan.kind === 'image' ? scan.previewUrl : pdf.pages?.[0]
+  const preview: ReactNode = image ? (
+    <Image src={image} alt="Procès-verbal" mah={previewHeight} mih={240} fit="contain" radius="md" bg="gray.1" />
+  ) : (
+    <Center h={240} bg="red.0" style={{ borderRadius: 8 }}>
+      <Stack gap={6} align="center">
+        {pdf.error ? <IconFileTypePdf size={44} color="var(--mantine-color-red-7)" aria-hidden /> : <Loader size="sm" color="red" />}
+        <Text fz={13} c="dimmed">{pdf.error ? 'PV (PDF)' : 'Affichage du PV…'}</Text>
+      </Stack>
+    </Center>
+  )
   return (
     <Stack gap={10}>
-      {preview}
-      {zoom && <PhotoLightbox photos={[scan.previewUrl]} index={0} onIndexChange={() => undefined} onClose={() => setZoom(false)} />}
+      <Box pos="relative">
+        <UnstyledButton onClick={() => setZoom(true)} aria-label="Afficher le PV" style={{ display: 'block', width: '100%', cursor: 'zoom-in' }}>
+          {preview}
+        </UnstyledButton>
+        {overlay && (
+          <Paper withBorder radius="md" p="sm" shadow="md" pos="absolute" left={10} right={10} bottom={10} style={{ borderColor: 'var(--mantine-color-cyan-3)' }}>
+            {overlay}
+          </Paper>
+        )}
+      </Box>
+      {zoom && <ScanViewer url={scan.previewUrl} kind={scan.kind} onClose={() => setZoom(false)} />}
       <Group gap={8} wrap="nowrap" justify="space-between">
         <Box style={{ minWidth: 0 }}>
           <Text fz={14} fw={700} truncate>{scanName(scan)}</Text>
           <Text fz={12.5} c="dimmed">{scan.kind === 'pdf' ? 'PDF' : 'Photo compressée'}{scan.size ? ` · ${formatBytes(scan.size)}` : ''}</Text>
         </Box>
         <Group gap={8} wrap="nowrap">
-          <Button component="a" href={scan.previewUrl} target="_blank" rel="noopener noreferrer" variant="default" size="xs" h={36}
-            leftSection={<IconExternalLink size={16} />}>Ouvrir</Button>
           <Button variant="default" size="xs" h={36} leftSection={<IconReplace size={16} />} onClick={onReplace}>Remplacer</Button>
         </Group>
       </Group>
@@ -789,38 +921,75 @@ function ExpiryHint({ manual, computed, result, kind, months, rulesLoaded, vehic
       : <>Validité limitée au jour du contrôle (non modifiable).</>
   }
   const base = kind === TechnicalControlKindEnum.counter_visit ? "CT d'origine" : 'Date du contrôle'
-  return <>{base} + {months} mois ({vehicleTypeLabel}), moins un jour : dernier jour valide. Modifiable si le PV indique autre chose.</>
+  return <>{base} + {months} mois ({vehicleTypeLabel}). Modifiable si le PV indique autre chose.</>
 }
 
-function DefectEditor({ index, defect, isMobile, labelError, onChange, onRemove }: {
-  index: number; defect: LocalDefect; isMobile: boolean; labelError: boolean; onChange: (patch: Partial<LocalDefect>) => void; onRemove: () => void
-}) {
+/** Résumé des défaillances par gravité (icône et texte, pas seulement la couleur). */
+function DefectCounts({ defects }: { defects: LocalDefect[] }) {
   return (
-    <Paper withBorder radius="md" p="sm">
-      <Stack gap={8}>
-        <Group justify="space-between">
-          <Text fz={13} fw={700}>Défaillance {index + 1}</Text>
-          <ActionIcon variant="subtle" color="red" size={44} aria-label={`Supprimer la défaillance ${index + 1}`} onClick={onRemove}><IconTrash size={18} /></ActionIcon>
+    <Group gap={6}>
+      {SEVERITIES.slice().reverse().map((severity) => {
+        const n = defects.filter((d) => d.severity === severity).length
+        if (!n) return null
+        const Icon = SEVERITY_ICON[severity]
+        return (
+          <Badge key={severity} variant="light" color={SEVERITY_COLOR[severity]} leftSection={<Icon size={13} aria-hidden />} tt="none">
+            {n} {defectSeverityLabelMap[severity].toLowerCase()}{n > 1 ? 's' : ''}
+          </Badge>
+        )
+      })}
+    </Group>
+  )
+}
+
+/** Une défaillance sur une ligne de 48 px (gravité, libellé, code) ; toucher la ligne l'ouvre pour la modifier en place. */
+function DefectRow({ index, defect, isMobile, labelError, opened, onToggle, onChange, onRemove }: {
+  index: number; defect: LocalDefect; isMobile: boolean; labelError: boolean; opened: boolean
+  onToggle: () => void; onChange: (patch: Partial<LocalDefect>) => void; onRemove: () => void
+}) {
+  const Icon = SEVERITY_ICON[defect.severity]
+  return (
+    <Box style={{ borderTop: index ? '1px solid var(--mantine-color-default-border)' : undefined }}>
+      <UnstyledButton onClick={onToggle} aria-expanded={opened} w="100%" mih={48} px={10} py={6}
+        aria-label={`Défaillance ${index + 1} : ${defect.label || 'sans libellé'}`}>
+        <Group gap={8} wrap="nowrap">
+          <Badge variant="light" color={SEVERITY_COLOR[defect.severity]} leftSection={<Icon size={13} aria-hidden />} tt="none" style={{ flexShrink: 0 }}>
+            {defectSeverityLabelMap[defect.severity]}
+          </Badge>
+          <Text fz={14} truncate style={{ flex: 1 }} c={defect.label ? undefined : labelError ? 'red.7' : 'dimmed'}>
+            {defect.label || (labelError ? 'Libellé manquant' : 'Nouvelle défaillance')}
+          </Text>
+          {defect.code && !isMobile && <Text ff="monospace" fz={12} c="dimmed" style={{ flexShrink: 0 }}>{defect.code}</Text>}
+          {opened ? <IconChevronUp size={18} aria-hidden /> : <IconChevronDown size={18} aria-hidden />}
         </Group>
-        <SegmentedControl
-          fullWidth value={defect.severity} onChange={(value) => onChange({ severity: value as DefectSeverityEnum })}
-          color={SEVERITY_COLOR[defect.severity]} aria-label="Gravité"
-          data={SEVERITIES.map((severity) => {
-            const Icon = SEVERITY_ICON[severity]
-            return {
-              value: severity, disabled: defect.saved.length > 0 && severity === DefectSeverityEnum.minor,
-              label: <Group gap={4} justify="center" wrap="nowrap" mih={40}><Icon size={15} />{defectSeverityLabelMap[severity]}</Group>,
-            }
-          })}
-        />
-        <SimpleGrid cols={isMobile ? 1 : 2} spacing={8} style={isMobile ? undefined : { gridTemplateColumns: 'minmax(0, 1fr) 160px' }}>
-          <TextInput placeholder="Libellé (obligatoire)" aria-label="Libellé" size="md" styles={FIELD_48} value={defect.label} onChange={(e) => onChange({ label: e.currentTarget.value })}
-            error={labelError ? 'Le libellé est obligatoire.' : undefined} />
-          <TextInput placeholder="Code (facultatif)" aria-label="Code" size="md" value={defect.code} onChange={(e) => onChange({ code: e.currentTarget.value })}
-            styles={MONO_FIELD_48} />
-        </SimpleGrid>
-      </Stack>
-    </Paper>
+      </UnstyledButton>
+      <Collapse in={opened}>
+        <Stack gap={8} p="sm" bg="gray.0" style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}>
+          <SegmentedControl
+            fullWidth value={defect.severity} onChange={(value) => onChange({ severity: value as DefectSeverityEnum })}
+            color={SEVERITY_COLOR[defect.severity]} aria-label="Gravité"
+            data={SEVERITIES.map((severity) => {
+              const SeverityIcon = SEVERITY_ICON[severity]
+              return {
+                value: severity, disabled: defect.saved.length > 0 && severity === DefectSeverityEnum.minor,
+                label: <Group gap={4} justify="center" wrap="nowrap" mih={40}><SeverityIcon size={15} />{defectSeverityLabelMap[severity]}</Group>,
+              }
+            })}
+          />
+          <SimpleGrid cols={isMobile ? 1 : 2} spacing={8} style={isMobile ? undefined : { gridTemplateColumns: 'minmax(0, 1fr) 160px' }}>
+            <TextInput placeholder="Libellé (obligatoire)" aria-label="Libellé" size="md" styles={FIELD_48} value={defect.label} onChange={(e) => onChange({ label: e.currentTarget.value })}
+              error={labelError ? 'Le libellé est obligatoire.' : undefined} />
+            <TextInput placeholder="Code (facultatif)" aria-label="Code" size="md" value={defect.code} onChange={(e) => onChange({ code: e.currentTarget.value })}
+              styles={MONO_FIELD_48} />
+          </SimpleGrid>
+          <Group justify="space-between">
+            <Button variant="outline" color="red" size="sm" mih={40} leftSection={<IconTrash size={16} />} onClick={onRemove}
+              aria-label={`Supprimer la défaillance ${index + 1}`}>Supprimer</Button>
+            <Button size="sm" mih={40} leftSection={<IconCheck size={16} />} onClick={onToggle}>OK</Button>
+          </Group>
+        </Stack>
+      </Collapse>
+    </Box>
   )
 }
 

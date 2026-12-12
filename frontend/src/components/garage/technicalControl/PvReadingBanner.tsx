@@ -16,36 +16,41 @@ const WARNING_LABEL: Record<PvWarning, string> = {
   not_a_report: 'Ce document ne ressemble pas à un procès-verbal de contrôle technique.',
 }
 
+/** Lecture en cours, en compact (revue epic 4) : bandeau collé du scan sur mobile, par-dessus l'aperçu sur desktop. */
+export function PvReadingProgress({ state, onCancel }: { state: Pick<PvReaderState, 'step' | 'progress'>; onCancel: () => void }) {
+  const ocr = state.step === 'ocr'
+  return (
+    <Stack gap={6} role="status" aria-live="polite">
+      <Group gap={8} wrap="nowrap">
+        <Loader size={16} />
+        <Text fz={13.5} fw={700} style={{ flex: 1 }}>Lecture du PV en cours…</Text>
+        <Button variant="default" size="compact-sm" mih={36} leftSection={<IconHandStop size={15} />} onClick={onCancel}>Saisir à la main</Button>
+      </Group>
+      <Progress value={ocr ? state.progress * 100 : 100} animated={!ocr} striped={!ocr} size="sm" aria-label="Progression de la lecture" />
+      <Text fz={12.5} c="dimmed">{STEP_LABEL[state.step ?? 'loading']}{ocr ? ` ${Math.round(state.progress * 100)} %` : ''}</Text>
+    </Stack>
+  )
+}
+
 /**
  * Bandeau de lecture du PV sous le scan (story 4.2) : maquette E1 (lecture en cours), puis résumé, échec ou
  * avertissements (états non maquettés, à revoir avec la maquette).
  */
-export function PvReadingBanner({ state, filled, toCheck, onCancel }: {
+export function PvReadingBanner({ state, filled, toCheck, onCancel, withSummary = true }: {
   state: Pick<PvReaderState, 'status' | 'step' | 'progress' | 'reading'>
   filled: number
   toCheck: number
   onCancel: () => void
+  /** Résumé « PV lu » ; sur mobile, le bandeau du scan le porte déjà (seuls les avertissements restent ici). */
+  withSummary?: boolean
 }) {
   const warnings = state.reading?.warnings ?? []
   const warningList = warnings.length > 0 && (
     <Stack gap={2} mt={4}>{warnings.map((w) => <Text key={w} fz={13}>• {WARNING_LABEL[w]}</Text>)}</Stack>
   )
 
-  if (state.status === 'reading') {
-    const ocr = state.step === 'ocr'
-    return (
-      <Alert color="blue" variant="light" icon={<Loader size={18} />} role="status" aria-live="polite" title="Lecture du PV en cours…">
-        <Stack gap={6}>
-          <Text fz={13}>{STEP_LABEL[state.step ?? 'loading']}{ocr ? ` ${Math.round(state.progress * 100)} %` : ''}</Text>
-          {ocr && <Progress value={state.progress * 100} size="sm" aria-label="Progression de la lecture" />}
-          <Text fz={12.5} c="dimmed">Vous pouvez déjà remplir les champs : vos saisies ne seront pas remplacées.</Text>
-          <Group>
-            <Button variant="subtle" size="compact-sm" mih={44} leftSection={<IconHandStop size={16} />} onClick={onCancel}>Saisir à la main</Button>
-          </Group>
-        </Stack>
-      </Alert>
-    )
-  }
+  if (state.status === 'reading') return <PvReadingProgress state={state} onCancel={onCancel} />
+  if (state.status === 'done' && !withSummary && !warnings.length) return null
   if (state.status === 'done') {
     return (
       <Alert color={warnings.length ? 'orange' : 'teal'} variant="light" icon={warnings.length ? <IconAlertTriangle size={18} /> : <IconCircleCheck size={18} />} role="status">

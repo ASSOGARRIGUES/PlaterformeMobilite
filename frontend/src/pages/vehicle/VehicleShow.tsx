@@ -37,6 +37,9 @@ import {MaintenanceInfoLine} from "../../components/garage/maintenance/Maintenan
 import VehicleMobileHeader from "../../components/Vehicle/VehicleMobileHeader";
 import {TechnicalControlsPanel} from "../../components/garage/technicalControl/TechnicalControlsPanel";
 
+/** Onglets accessibles par ?tab= (retour depuis un contrôle, un CT, un formulaire ou un lien). */
+const VEHICLE_TABS = ['maintenance', 'inspections', 'technical-controls', 'contracts', 'mileage'];
+
 const VehicleShowContent = () => {
 
     const theme = useMantineTheme();
@@ -72,9 +75,15 @@ const VehicleShowContent = () => {
 
     // Tabs contrôlés : le défaut dépend de whoami (asynchrone) tant que l'utilisateur n'a rien choisi
     // ?tab=inspections / technical-controls / mileage : retour sur l'onglet depuis un contrôle, un CT ou son formulaire
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const tabParam = searchParams.get('tab');
-    const [chosenTab, setChosenTab] = useState<string | null>(tabParam === 'inspections' || tabParam === 'technical-controls' || tabParam === 'mileage' ? tabParam : null);
+    const [chosenTab, setChosen] = useState<string | null>(tabParam && VEHICLE_TABS.includes(tabParam) ? tabParam : null);
+    // L'onglet choisi est écrit dans l'adresse (sans nouvelle entrée d'historique) : un retour arrière depuis un
+    // contrôle ou un CT revient sur le bon onglet (revue de code epic 4)
+    const setChosenTab = (tab: string | null) => {
+        setChosen(tab);
+        if (tab) setSearchParams((params) => { params.set('tab', tab); return params }, {replace: true});
+    };
     const defaultTab = isAuthorized(['garage.view_vehicle', 'garage.manage_intervention']) ? 'maintenance' : 'contracts';
     const activeTab = chosenTab ?? defaultTab;
 

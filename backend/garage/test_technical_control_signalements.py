@@ -29,7 +29,11 @@ class TechnicalControlSignalementTestCase(TechnicalControlAPIBase):
     # ── helpers ──
 
     def create_unfavorable(self, defects, **extra):
-        return self.create_ct(result='major_defects', date=self.ct_date.isoformat(), defects=defects, **extra)
+        # Un CT par date et par véhicule (pas de doublon) : les suivants reculent d'un jour
+        date = self.ct_date
+        while TechnicalControl.objects.filter(vehicle=extra.get('vehicle', self.vehicle), kind='periodic', date=date).exists():
+            date -= datetime.timedelta(days=1)
+        return self.create_ct(result='major_defects', date=date.isoformat(), defects=defects, **extra)
 
     def signalements(self, vehicle=None):
         vehicle = vehicle or self.vehicle
