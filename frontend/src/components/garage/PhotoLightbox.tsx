@@ -1,13 +1,15 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { ActionIcon, Image, Text } from '@mantine/core'
-import { IconX, IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
+import { ActionIcon, Group, Image, Text } from '@mantine/core'
+import { IconX, IconChevronLeft, IconChevronRight, IconZoomIn, IconZoomOut, IconZoomReset } from '@tabler/icons-react'
 
 type PhotoLightboxProps = {
   photos: string[]
   index: number
   onIndexChange: (index: number) => void
   onClose: () => void
+  /** Mot du compteur : « Photo 1/3 » par défaut, « Page 1/2 » pour un PDF. */
+  itemLabel?: string
 }
 
 const navButtonStyle: CSSProperties = {
@@ -16,9 +18,29 @@ const navButtonStyle: CSSProperties = {
   color: '#fff',
 }
 
-/** Visionneuse plein écran (overlay en portal) : flèches/compteur restent en position fixe, jamais poussés hors champ par la taille de l'image (retour design story 2.6). */
-export function PhotoLightbox({ photos, index, onIndexChange, onClose }: PhotoLightboxProps) {
+const MIN_SCALE = 1
+const MAX_SCALE = 5
+const clamp = (scale: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale))
+
+/**
+ * Visionneuse plein écran (overlay en portal) : flèches/compteur restent en position fixe, jamais poussés hors champ par
+ * la taille de l'image (retour design story 2.6). Zoom (revue epic 4) : molette, pincement, double-clic ou boutons + / − ;
+ * une image zoomée se déplace en la glissant.
+ */
+export function PhotoLightbox({ photos, index, onIndexChange, onClose, itemLabel = 'Photo' }: PhotoLightboxProps) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const [scale, setScale] = useState(1)
+  const [offset, setOffset] = useState({ x: 0, y: 0 })
+  // Pointeurs actifs (pincement à deux doigts, glisser à un) et point de départ du geste en cours
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
+  const gesture = useRef<{ distance: number; scale: number; x: number; y: number; offset: { x: number; y: number } } | null>(null)
+
+  const zoomTo = (next: number) => {
+    const value = clamp(next)
+    setScale(value)
+    if (value === 1) setOffset({ x: 0, y: 0 })
+  }
+  useEffect(() => { setScale(1); setOffset({ x: 0, y: 0 }) }, [index])
 
   useEffect(() => {
     containerRef.current?.focus()
@@ -26,10 +48,43 @@ export function PhotoLightbox({ photos, index, onIndexChange, onClose }: PhotoLi
       if (e.key === 'Escape') onClose()
       if (photos.length > 1 && e.key === 'ArrowLeft') onIndexChange((index - 1 + photos.length) % photos.length)
       if (photos.length > 1 && e.key === 'ArrowRight') onIndexChange((index + 1) % photos.length)
+      if (e.key === '+' || e.key === '=') setScale((s) => clamp(s * 1.5))
+      if (e.key === '-') zoomTo(scale / 1.5)
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [index, photos.length, onClose, onIndexChange])
+  }, [index, photos.length, onClose, onIndexChange, scale])
+
+  const onWheel = (e: ReactWheelEvent) => zoomTo(scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2))
+
+  const startGesture = () => {
+    const points = [...pointers.current.values()]
+    const distance = points.length === 2 ? Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y) : 0
+    gesture.current = { distance, scale, x: points[0]?.x ?? 0, y: points[0]?.y ?? 0, offset }
+  }
+  const onPointerDown = (e: ReactPointerEvent) => {
+    e.stopPropagation()
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    startGesture()
+  }
+  const onPointerMove = (e: ReactPointerEvent) => {
+    if (!pointers.current.has(e.pointerId) || !gesture.current) return
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const points = [...pointers.current.values()]
+    if (points.length === 2 && gesture.current.distance) {
+      zoomTo(gesture.current.scale * Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y) / gesture.current.distance)
+    } else if (points.length === 1 && scale > 1) {
+      const dx = e.clientX - gesture.current.x
+      const dy = e.clientY - gesture.current.y
+      setOffset({ x: gesture.current.offset.x + dx, y: gesture.current.offset.y + dy })
+    }
+  }
+  const onPointerUp = (e: ReactPointerEvent) => {
+    pointers.current.delete(e.pointerId)
+    if (pointers.current.size) startGesture()
+    else gesture.current = null
+  }
 
   return createPortal(
     <div
@@ -38,6 +93,7 @@ export function PhotoLightbox({ photos, index, onIndexChange, onClose }: PhotoLi
       aria-modal="true"
       tabIndex={-1}
       onClick={onClose}
+      onWheel={onWheel}
       style={{
         position: 'fixed',
         inset: 0,
@@ -47,13 +103,26 @@ export function PhotoLightbox({ photos, index, onIndexChange, onClose }: PhotoLi
         alignItems: 'center',
         justifyContent: 'center',
         outline: 'none',
+        overflow: 'hidden',
+        touchAction: 'none',
       }}
     >
       <Image
         src={photos[index]}
         fit="contain"
+        draggable={false}
         onClick={(e) => e.stopPropagation()}
-        style={{ width: 'min(78vw, 640px)', maxHeight: '76vh', borderRadius: 12 }}
+        onDoubleClick={(e) => { e.stopPropagation(); zoomTo(scale > 1 ? 1 : 2.5) }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        style={{
+          width: 'min(90vw, 900px)', maxHeight: '84vh', borderRadius: 12, userSelect: 'none',
+          transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
+          transition: gesture.current ? 'none' : 'transform 120ms ease-out',
+          cursor: scale > 1 ? 'grab' : 'zoom-in',
+        }}
       />
 
       <ActionIcon
@@ -67,13 +136,30 @@ export function PhotoLightbox({ photos, index, onIndexChange, onClose }: PhotoLi
         <IconX size={22} />
       </ActionIcon>
 
+      <Group gap={8} style={{ position: 'fixed', bottom: 22, right: 26 }} onClick={(e) => e.stopPropagation()}>
+        <ActionIcon variant="filled" radius="xl" size={44} aria-label="Dézoomer" disabled={scale <= MIN_SCALE}
+          onClick={() => zoomTo(scale / 1.5)} style={{ ...navButtonStyle, position: 'static' }}>
+          <IconZoomOut size={22} />
+        </ActionIcon>
+        {scale > 1 && (
+          <ActionIcon variant="filled" radius="xl" size={44} aria-label="Taille d'origine"
+            onClick={() => zoomTo(1)} style={{ ...navButtonStyle, position: 'static' }}>
+            <IconZoomReset size={22} />
+          </ActionIcon>
+        )}
+        <ActionIcon variant="filled" radius="xl" size={44} aria-label="Zoomer" disabled={scale >= MAX_SCALE}
+          onClick={() => zoomTo(scale * 1.5)} style={{ ...navButtonStyle, position: 'static' }}>
+          <IconZoomIn size={22} />
+        </ActionIcon>
+      </Group>
+
       {photos.length > 1 && (
         <>
           <ActionIcon
             variant="filled"
             radius="xl"
             size={52}
-            aria-label="Photo précédente"
+            aria-label={`${itemLabel} précédente`}
             onClick={(e) => {
               e.stopPropagation()
               onIndexChange((index - 1 + photos.length) % photos.length)
@@ -86,7 +172,7 @@ export function PhotoLightbox({ photos, index, onIndexChange, onClose }: PhotoLi
             variant="filled"
             radius="xl"
             size={52}
-            aria-label="Photo suivante"
+            aria-label={`${itemLabel} suivante`}
             onClick={(e) => {
               e.stopPropagation()
               onIndexChange((index + 1) % photos.length)
@@ -109,7 +195,7 @@ export function PhotoLightbox({ photos, index, onIndexChange, onClose }: PhotoLi
               borderRadius: 999,
             }}
           >
-            Photo {index + 1}/{photos.length}
+            {itemLabel} {index + 1}/{photos.length}
           </Text>
         </>
       )}

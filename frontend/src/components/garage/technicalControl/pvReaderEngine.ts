@@ -73,6 +73,29 @@ async function prepared(image: OcrImage, rotation: 0 | 90 | 180 | 270): Promise<
 }
 
 /** Libère la mémoire d'un canvas (les navigateurs mobiles la gardent tant que l'élément existe). */
+/** Pages d'un PDF rendues en images (visionneuse du PV) : un PDF ne s'affiche pas dans une iframe sur Android. */
+export async function renderPdfPages(url: string, maxPages = 8, scale = 2): Promise<string[]> {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`PDF inaccessible (${response.status})`)
+  const task = pdfjs.getDocument({ data: new Uint8Array(await response.arrayBuffer()), verbosity: 0 })
+  const pdf = await task.promise
+  try {
+    const pages: string[] = []
+    for (let n = 1; n <= Math.min(pdf.numPages, maxPages); n++) {
+      const page = await pdf.getPage(n)
+      const viewport = page.getViewport({ scale })
+      const canvas = document.createElement('canvas')
+      canvas.width = viewport.width
+      canvas.height = viewport.height
+      await page.render({ canvas, viewport }).promise
+      pages.push(canvas.toDataURL('image/jpeg', 0.9))
+    }
+    return pages
+  } finally {
+    void task.destroy()
+  }
+}
+
 export function release(image: OcrImage) {
   if (image instanceof HTMLCanvasElement) { image.width = 0; image.height = 0 }
 }

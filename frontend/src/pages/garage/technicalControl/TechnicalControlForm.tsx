@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useCreate, useGo, useInvalidate, useList, useOne, useUpdate } from '@refinedev/core'
 import {
-  ActionIcon, Alert, Anchor, Badge, Box, Button, Center, FileButton, Group, Image, Loader, Modal, NumberInput, Paper, Radio, SegmentedControl,
+  ActionIcon, Alert, Anchor, Box, Button, Center, FileButton, Group, Image, Loader, Modal, NumberInput, Paper, Radio, SegmentedControl,
   Select, SimpleGrid, Stack, Text, TextInput, ThemeIcon, Title, UnstyledButton, useMantineTheme,
 } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
@@ -10,14 +10,15 @@ import { Dropzone } from '@mantine/dropzone'
 import { useMediaQuery } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import {
-  IconAlertTriangle, IconArrowLeft, IconCalculator, IconCamera, IconCertificate, IconDeviceFloppy, IconEye, IconFileAlert,
-  IconExternalLink, IconFileSearch, IconFileTypePdf, IconFileUpload, IconHistory, IconInfoCircle, IconLock, IconPencil, IconPlus, IconReplace,
+  IconAlertTriangle, IconArrowLeft, IconCalculator, IconCamera, IconCertificate, IconDeviceFloppy, IconFileAlert,
+  IconFileSearch, IconFileTypePdf, IconFileUpload, IconHistory, IconInfoCircle, IconLock, IconPencil, IconPlus, IconReplace,
   IconRotateClockwise2, IconTrash, IconCheck,
 } from '@tabler/icons-react'
 import Compressor from 'compressorjs'
 import dayjs from 'dayjs'
 import { ErrorComponent } from '../../../components/ErrorComponent'
-import { PhotoLightbox } from '../../../components/garage/PhotoLightbox'
+import { ScanViewer } from '../../../components/garage/technicalControl/ScanViewer'
+import { usePdfPages } from '../../../hooks/garage/usePdfPages'
 import { MileageNotAppliedAlert } from '../../../components/garage/stepper/MileageNotAppliedAlert'
 import { readAsBase64 } from '../../../components/garage/taskCardUtils'
 import { SEVERITY_ICON } from '../../../components/garage/technicalControl/technicalControlIcons'
@@ -694,20 +695,16 @@ function ScanPreview({ scan, onReplace }: { scan: Scan; onReplace: () => void })
   return (
     <Paper withBorder radius="md" p={10}>
       <Group gap={12} wrap="nowrap">
-        {scan.kind === 'pdf'
-          ? <ThemeIcon size={72} radius="md" variant="light" color="red"><IconFileTypePdf size={34} aria-hidden /></ThemeIcon>
-          : (
-            <UnstyledButton onClick={() => setZoom(true)} aria-label="Agrandir la photo du PV" style={{ flexShrink: 0 }}>
-              <Image src={scan.previewUrl} alt="Photo du procès-verbal" w={72} h={92} radius="md" fit="cover" />
-            </UnstyledButton>
-          )}
-        {zoom && <PhotoLightbox photos={[scan.previewUrl]} index={0} onIndexChange={() => undefined} onClose={() => setZoom(false)} />}
+        <UnstyledButton onClick={() => setZoom(true)} aria-label="Afficher le PV" style={{ flexShrink: 0 }}>
+          {scan.kind === 'pdf'
+            ? <ThemeIcon size={72} radius="md" variant="light" color="red"><IconFileTypePdf size={34} aria-hidden /></ThemeIcon>
+            : <Image src={scan.previewUrl} alt="Photo du procès-verbal" w={72} h={92} radius="md" fit="cover" />}
+        </UnstyledButton>
+        {zoom && <ScanViewer url={scan.previewUrl} kind={scan.kind} onClose={() => setZoom(false)} />}
         <Box style={{ minWidth: 0 }}>
           <Text fz={14} fw={700} style={{ wordBreak: 'break-word' }}>{scanName(scan)}</Text>
           <Text fz={12.5} c="dimmed">{scan.kind === 'pdf' ? 'PDF' : 'Photo compressée'}{scan.size ? ` · ${formatBytes(scan.size)}` : ''}</Text>
           <Group gap={8} mt={8}>
-            <Button component="a" href={scan.previewUrl} target="_blank" rel="noopener noreferrer" variant="default" size="xs" h={40}
-              leftSection={<IconEye size={16} />}>Voir</Button>
             <Button variant="default" size="xs" h={40} leftSection={<IconReplace size={16} />} onClick={onReplace}>Remplacer</Button>
           </Group>
         </Box>
@@ -734,40 +731,34 @@ function DesktopScanDrop({ onDrop, onReject }: { onDrop: (file: File | undefined
   )
 }
 
-/** Desktop, après l'ajout : grand aperçu du PV à lire pendant la saisie ; la photo s'agrandit au clic. */
+/** Desktop, après l'ajout : grand aperçu du PV à lire pendant la saisie (1re page pour un PDF) ; il s'agrandit au clic. */
 function DesktopScanPreview({ scan, onReplace }: { scan: Scan; onReplace: () => void }) {
   const [zoom, setZoom] = useState(false)
+  const pdf = usePdfPages(scan.kind === 'pdf' ? scan.previewUrl : null)
   const previewHeight = 'calc(100vh - 290px)'
-  let preview: ReactNode
-  if (scan.kind === 'image') {
-    preview = (
-      <UnstyledButton onClick={() => setZoom(true)} aria-label="Agrandir la photo du PV" style={{ display: 'block', width: '100%' }}>
-        <Image src={scan.previewUrl} alt="Photo du procès-verbal" mah={previewHeight} mih={240} fit="contain" radius="md" bg="gray.1" />
-      </UnstyledButton>
-    )
-  } else if (scan.previewUrl.startsWith('blob:')) {
-    // PDF qu'on vient de choisir ; un PV déjà enregistré ne peut pas s'intégrer (X-Frame-Options du serveur)
-    preview = <Box component="iframe" src={scan.previewUrl} title="Aperçu du PV" w="100%" h={previewHeight} mih={300}
-      style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 8 }} />
-  } else {
-    preview = (
-      <Center h={240} bg="red.0" style={{ borderRadius: 8 }}>
-        <Stack gap={6} align="center"><IconFileTypePdf size={44} color="var(--mantine-color-red-7)" aria-hidden /><Text fz={13} c="dimmed">PV enregistré (PDF)</Text></Stack>
-      </Center>
-    )
-  }
+  const image = scan.kind === 'image' ? scan.previewUrl : pdf.pages?.[0]
+  const preview: ReactNode = image ? (
+    <Image src={image} alt="Procès-verbal" mah={previewHeight} mih={240} fit="contain" radius="md" bg="gray.1" />
+  ) : (
+    <Center h={240} bg="red.0" style={{ borderRadius: 8 }}>
+      <Stack gap={6} align="center">
+        {pdf.error ? <IconFileTypePdf size={44} color="var(--mantine-color-red-7)" aria-hidden /> : <Loader size="sm" color="red" />}
+        <Text fz={13} c="dimmed">{pdf.error ? 'PV (PDF)' : 'Affichage du PV…'}</Text>
+      </Stack>
+    </Center>
+  )
   return (
     <Stack gap={10}>
-      {preview}
-      {zoom && <PhotoLightbox photos={[scan.previewUrl]} index={0} onIndexChange={() => undefined} onClose={() => setZoom(false)} />}
+      <UnstyledButton onClick={() => setZoom(true)} aria-label="Afficher le PV" style={{ display: 'block', width: '100%', cursor: 'zoom-in' }}>
+        {preview}
+      </UnstyledButton>
+      {zoom && <ScanViewer url={scan.previewUrl} kind={scan.kind} onClose={() => setZoom(false)} />}
       <Group gap={8} wrap="nowrap" justify="space-between">
         <Box style={{ minWidth: 0 }}>
           <Text fz={14} fw={700} truncate>{scanName(scan)}</Text>
           <Text fz={12.5} c="dimmed">{scan.kind === 'pdf' ? 'PDF' : 'Photo compressée'}{scan.size ? ` · ${formatBytes(scan.size)}` : ''}</Text>
         </Box>
         <Group gap={8} wrap="nowrap">
-          <Button component="a" href={scan.previewUrl} target="_blank" rel="noopener noreferrer" variant="default" size="xs" h={36}
-            leftSection={<IconExternalLink size={16} />}>Ouvrir</Button>
           <Button variant="default" size="xs" h={36} leftSection={<IconReplace size={16} />} onClick={onReplace}>Remplacer</Button>
         </Group>
       </Group>

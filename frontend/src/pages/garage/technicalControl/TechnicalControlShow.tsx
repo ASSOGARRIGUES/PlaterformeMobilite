@@ -1,4 +1,4 @@
-import { ReactNode } from 'react'
+import { ReactNode, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useGo, useOne, useShow } from '@refinedev/core'
 import {
@@ -7,10 +7,11 @@ import {
 } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import {
-  IconAlertTriangle, IconArrowLeft, IconChevronRight, IconCircleCheck, IconCornerDownRight, IconExternalLink, IconFileTypePdf,
+  IconAlertTriangle, IconArrowLeft, IconChevronRight, IconCircleCheck, IconCornerDownRight, IconFileTypePdf,
   IconPencil, IconRotateClockwise2,
 } from '@tabler/icons-react'
 import { ErrorComponent } from '../../../components/ErrorComponent'
+import { ScanViewer } from '../../../components/garage/technicalControl/ScanViewer'
 import {
   defectSeverityLabelMap, humanizeNumber, technicalControlResultCodeMap, technicalControlResultColorMap, technicalControlResultLabelMap,
 } from '../../../constants'
@@ -235,6 +236,7 @@ function DefectsSection({ control }: { control: TechnicalControl }) {
 
 function ReportSection({ control, vehicleImat }: { control: TechnicalControl; vehicleImat: string | undefined }) {
   const isPdf = control.scan.kind === 'pdf'
+  const [viewing, setViewing] = useState(false)
   const rows: [string, ReactNode][] = [
     ['Centre', control.center || <Text component="span" c="dimmed" inherit>non renseigné</Text>],
     ['N° de PV', control.report_number ? <Text component="span" ff="monospace" inherit>{control.report_number}</Text> : <Text component="span" c="dimmed" inherit>non renseigné</Text>],
@@ -244,21 +246,21 @@ function ReportSection({ control, vehicleImat }: { control: TechnicalControl; ve
   ]
   return (
     <Section title="Procès-verbal">
-      <Group gap={12} wrap="nowrap">
-        {isPdf ? (
-          <ThemeIcon size={72} radius="md" variant="light" color="red"><IconFileTypePdf size={34} aria-hidden /></ThemeIcon>
-        ) : (
-          <Image src={control.scan.url} alt="Photo du procès-verbal" w={72} h={92} radius="md" fit="cover" />
-        )}
-        <Box style={{ minWidth: 0 }}>
-          <Text fz={14} fw={700}>{isPdf ? 'PV (PDF)' : 'Photo du PV'}</Text>
-          <Text fz={12.5} c="dimmed">{formatBytes(control.scan.size)}</Text>
-        </Box>
-      </Group>
-      <Button component="a" href={control.scan.url} target="_blank" rel="noopener noreferrer" variant="default" fullWidth mih={48}
-        leftSection={<IconExternalLink size={18} />}>
-        Ouvrir le PV
-      </Button>
+      <UnstyledButton onClick={() => setViewing(true)} aria-label="Afficher le PV">
+        <Group gap={12} wrap="nowrap">
+          {isPdf ? (
+            <ThemeIcon size={72} radius="md" variant="light" color="red"><IconFileTypePdf size={34} aria-hidden /></ThemeIcon>
+          ) : (
+            <Image src={control.scan.url} alt="Photo du procès-verbal" w={72} h={92} radius="md" fit="cover" />
+          )}
+          <Box style={{ minWidth: 0 }}>
+            <Text fz={14} fw={700}>{isPdf ? 'PV (PDF)' : 'Photo du PV'}</Text>
+            <Text fz={12.5} c="dimmed">{formatBytes(control.scan.size)}</Text>
+            <Text fz={12.5} c="cyan.8" fw={600}>Afficher</Text>
+          </Box>
+        </Group>
+      </UnstyledButton>
+      {viewing && <ScanViewer url={control.scan.url} kind={control.scan.kind} onClose={() => setViewing(false)} />}
       <Stack gap={8}>
         {rows.map(([label, value]) => (
           <Box key={label}>
