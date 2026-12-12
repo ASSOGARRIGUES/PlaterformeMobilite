@@ -57,7 +57,7 @@ Les garagistes n'ont **aucune** permission `api.*` : ils n'ouvrent ni les pages 
 | `garage.view_technicalcontrol` | Voir l'onglet **CT** de la fiche véhicule, le détail d'un contrôle technique et son **procès-verbal**. La ligne « Contrôle technique » des Informations, elle, est visible par **toute personne qui voit le véhicule**. |
 | `garage.add_technicalcontrol` | **Ajouter un CT** ou une contre-visite, et **modifier les CT qu'on a soi-même saisis**. Voir [J'enregistre un contrôle technique](garage-enregistrer-un-controle-technique.md). |
 | `garage.change_technicalcontrol` | Modifier **tous** les contrôles techniques, quel qu'en soit l'auteur. Aucune permission ne permet de supprimer un CT. |
-| `garage.dismiss_signalement` | **Écarter un signalement** d'entretien (bouton **Écarter** de l'onglet Entretien), pour une erreur de saisie uniquement. Voir [J'écarte un signalement](garage-ecarter-un-signalement.md). |
+| `garage.dismiss_signalement` | **Écarter un signalement** d'entretien (bouton **Écarter** de l'onglet Entretien), pour une erreur de saisie uniquement, y compris un signalement issu d'une défaillance de **contrôle technique** (il n'est pas nécessaire de pouvoir voir les CT). Voir [J'écarte un signalement](garage-ecarter-un-signalement.md). |
 
 ## 4. Exemple : le bouton « Écarter »
 

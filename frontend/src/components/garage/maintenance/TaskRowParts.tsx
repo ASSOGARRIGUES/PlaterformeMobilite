@@ -1,10 +1,10 @@
-import { ReactNode } from 'react'
+import { createContext, ReactNode, useContext } from 'react'
 import { Anchor, Avatar, Badge, Button, Group, Image, Paper, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import { IconAlertOctagon, IconArrowRight, IconGauge, IconHistory, IconX } from '@tabler/icons-react'
 import { humanizeDate, humanizeNumber } from '../../../constants'
 import { MaintenanceSignalement } from '../../../types/garage'
 import { MaintenanceSheetKindEnum } from '../../../types/schema.d'
-import { formatShortDate, initials, sinceLabel } from './maintenanceUtils'
+import { formatShortDate, initials, sheetLinkLabel, sinceLabel } from './maintenanceUtils'
 import { formatMeasuredAt } from '../inspection/inspectionConsultUtils'
 
 export type OpenSheet = (sheetId: number, kind?: MaintenanceSheetKindEnum) => void
@@ -12,11 +12,19 @@ export type OpenPhotos = (photos: string[]) => void
 export type OnDismiss = (signalement: MaintenanceSignalement) => void
 
 /** Lien explicite vers une fiche : les cartes elles-mêmes ne sont pas cliquables. Rien sans `onOpenSheet` (ex. PWA installée dans le stepper). */
-export function SheetLink({ sheetId, onOpenSheet, kind = MaintenanceSheetKindEnum.intervention }: { sheetId: number; onOpenSheet?: OpenSheet; kind?: MaintenanceSheetKindEnum }) {
+/** Genres que l'utilisateur peut ouvrir (story 4.2 : un CT demande view_technicalcontrol). Par défaut : tous. */
+export const SheetAccessContext = createContext<(kind: MaintenanceSheetKindEnum) => boolean>(() => true)
+
+export function SheetLink({ sheetId, onOpenSheet, kind = MaintenanceSheetKindEnum.intervention, date }: {
+  sheetId: number; onOpenSheet?: OpenSheet; kind?: MaintenanceSheetKindEnum; date?: string | null
+}) {
+  const canOpen = useContext(SheetAccessContext)
   if (!onOpenSheet) return null
+  const label = sheetLinkLabel(kind, sheetId, date)
+  if (!canOpen(kind)) return <Text component="span" inherit fw={600}>{label}</Text>
   return (
     <Anchor component="button" inherit fw={600} onClick={() => onOpenSheet(sheetId, kind)}>
-      {kind === MaintenanceSheetKindEnum.inspection ? 'Contrôle' : 'Fiche'} #{sheetId} <IconArrowRight size={12} style={{ verticalAlign: '-2px' }} />
+      {label} <IconArrowRight size={12} style={{ verticalAlign: '-2px' }} />
     </Anchor>
   )
 }
@@ -130,7 +138,7 @@ export function SignalementMeta({ signalement, author, today, onOpenSheet }: {
   return (
     <Text size="xs" c="dimmed">
       {[author, formatShortDate(signalement.sheet_date, today)].filter(Boolean).join(' · ')}
-      {onOpenSheet && <> · <SheetLink sheetId={signalement.sheet_id} kind={signalement.sheet_kind} onOpenSheet={onOpenSheet} /></>}
+      {onOpenSheet && <> · <SheetLink sheetId={signalement.sheet_id} kind={signalement.sheet_kind} date={signalement.sheet_date} onOpenSheet={onOpenSheet} /></>}
     </Text>
   )
 }

@@ -1,0 +1,68 @@
+# Fixture anonymisée (story 4.2) — Couche texte OCR d'un copieur, même page que 10.
+# Tiré d'un PV réel publié en ligne ; plaques, VIN, centres, adresses, téléphones, agréments, noms,
+# n° d'imprimé et de PV remplacés par des valeurs fictives de même format (outils/anonymiser.py).
+# Ne jamais remplacer par un texte non anonymisé.
+
+EXEMPLAIRE REMIS A L'USAGER
+Lil (LL   trs   AUTOSUR
+ONTROLE TECHNIQUE
+N° d'imprimé: X 000000001
+(   NATURE DU CONTRÔLE   YŸ   (3) DATE DU CONTRÔLE   né   N° DU PROCES-VERBAL   à
+Contrôle technique périodique   10/06/2022   90000001
+(7) RÉSULTAT DU CONTRÔLE   (6) DEFAILLANCES ET NIVEAUX DE GRAVITE
+Favorable   _/ Béfaillance(s) mineure(s)
+(   (8) LIMITE DE VALIDITÉ DU CONTRÔLE REALISE   N2.1.1.e.1. ETAT DU BOITIER OU DE LA CREMAILLERE DE DIRECTION : Manque
+|   d'étanchéité
+e   09/06/2024   5.2.3.e.1. PNEUMATIQUES : Usure anormale ou présence d'un corps étranger, ARD.
+fe   NATURE DU PROCHAIN CONTRÔLE   \\ 5.3.3.a.1. TUBES DE POUSSEE, JAMBES DE FORCE, TRIANGLES ET BRAS DE SUSPENSION
+: Détérioration d’un silentbloc de liaison au châssis ou à l'essieu, AVG,AVD.
+a   Contrôle technique périodique   1) 6.1.1.c.1. ETAT GENERAL DU CHASSIS : Corrosion, AV.
+Fe   IDENTIFICATION DU CENTRE DE CONTRÔLE
+Kilométrages relevés lors des précédents contrôles techniques depuis le 20
+mai 2018:
+N° D'AGRÉMENT : S000X001
+12/06/2020 : 81864km /
+(9) RAISON SOCIALE : AUTO CONTROLE EXEMPLE
+(3) COORDONNÉES :
+Tel. : 01.00.00.00.01
+1 RUE DE L'EXEMPLE
+\00000 VILLE-EXEMPLE
+>
+(9} IDENTIFICATION DU CONTROLEUR
+N° D'AGRÉMENT : 90000002
+NOM ET PRÉNOM : MARTIN Paul
+SIGNATURE :   OR
+Ny   <|À
+f
+IDENTIFICATION DU VEHICULE
+Date de 1 mise   |
+(2) Immatriculation et pays Date d‘immatriculation   en circulation
+DB-101-HB (FE)   LL( 12/02/2002 )
+Marque   Désignation commerciale
+7
+N   CITROEN   X   SAXO   )
+(1) N° dans la série du type (VIN)   [5] Catégorie internationale   Genre
+\__VF1EXEMPLE0000001 ) \( M1 JC vevP _)
+Type/CNIT   Energie   RS   @   él
+{-
+KL   MCT1002BN510   ) (   EG
+Document(s) présenté(s)   -   ake:
+Certificat d'immatriculation.   )
+NS
+(   i] KLOMETRAGE RELEVE
+88824   AVANT   ARRIERE
+Ke   G   D   G   D
+fe   INFORMATIONS SUR LE CONTROLE TECHNIQUE DEFAVORABLE   in, Ripage (-8 à + 8m/km):   +1.7m/Km
+Dissymétrie suspension (<30%):   2%   4%
+Forces verticales :   557daN   370daN
+‘   Frein de service :
+Forces de freinage :   166daN   176daN   62daN   72dan
+Déséquilibre (<20%):   6%   14%
+\S   4 Forces de freinage (efficacité) :   166daN   176daN   62daNn   72caN
+[Taux d'efficacité (= 50%}:   51%
+Frein de stationnement : Taux d'efficacité (= 18%): 18%
+à l'éch PP
+CO ralenti (< 0,5%): 0.02% CO ralenti accéléré (= 0,3%)}: 0.11% Lambda (0.97 à 1.03) : 1.004
+Feux de croisement (-2,5% à -0,5%}   2.4%   -1.8%
+)
+Poracon - Juillet 2917

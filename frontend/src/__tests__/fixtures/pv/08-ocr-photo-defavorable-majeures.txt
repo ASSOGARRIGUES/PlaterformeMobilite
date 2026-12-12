@@ -1,0 +1,61 @@
+# Fixture anonymisée (story 4.2) — OCR tesseract fra, photo simulée nette.
+# Tiré d'un PV réel publié en ligne ; plaques, VIN, centres, adresses, téléphones, agréments, noms,
+# n° d'imprimé et de PV remplacés par des valeurs fictives de même format (outils/anonymiser.py).
+# Ne jamais remplacer par un texte non anonymisé.
+PROCÈS-VERBAL sx
+DE CONTRÔLE TECHNIQUE
+N° D'IMPRIMÉ X 000000001 Exemplaire conservé par le centre
+NATURE DU CONTRÔLE (3) DATE DU CONTRÔLE N° DU PROCÈS-VERBAL
+Contrôle technique périodique N 24/04/2026 JE 90000001
+(TI RÉSULTAT ONICONTRÔLE (6) DÉFAILLANCES ET NIVEAUX DE GRAVITÉ
+Défavorable pour défaillances majeures
+Défaillances majeures :
+(8) LIMITE DE VALIDITÉ DU CONTRÔLE RÉALISÉ 1.1.14.a.2. TAMBOURS DE FREINS, DISQUES DE FREINS : Disque ou tambour usé
+AVG, AVD
+23/06/2026 5.2.3.d.2. PNEUMATIQUES : Pneumatique gravement endommagé, entaillé ou
+montage inadapté ARD, ARG
+NATURE DU PROCHAIN CONTRÔLE
+Contre-visite Défaillances mineures :
+4.5.2.a.1. RÉGLAGE (FEUX DE BROUILLARD AVANT) : Mauvaise orientation
+horizontale d’un feu de brouillard avant AVG
+IDENTIFICATION DU CENTRE DE CONTRÔLE
+Kilométrages relevés lors des précédents contrôles techniques depuis le 20 mai
+N° D'AGRÉMENT S000X001 2018 : 30/08/2022 : 49962 km / 29/08/2024 : 81470 km
+(9)RAISON SOCIALE : SASU EXEMPLE CONTROLE TECHNIQUE
+(3) COORDONNÉES: 1 RUE DE L'EXEMPLE
+00000 VILLE-EXEMPLE
+Tél : 01.00.00.00.01
+(9) IDENTITÉ DU CONTRÔLEUR
+N°D'AGRÉMENT: 90000002
+SIGNATURE :
+IDENTIFICATION DU VÉHICULE
+Date de 1ère mise
+(2) Immatriculation et pays Date d'immatriculation en circulation
+DB-101-HB (F) 04/02/2025 30/08/2018
+Marque Désignation commerciale
+OPEL CROSSLAND X
+(1) N° dans la série du type (VIN) (5) Catégorie internationale _ Genre
+Type / CNIT Energie
+VF1EXEMPLE0000001 ee
+Document(s) présenté(s) |
+(4)KILOMÉTRAGE RELEVÉ MESURES RÉALISÉES ET VALEURS LIMITES CORRESPONDANTES
+108250 AVANT ARRIERE
+G D SG D
+Ripage (-8 à +8 m/km) : +0.0 m/km
+Dissymétrie suspension (s 30%) : 0% 3%
+PROCÈS-VERBAL N° : DATE: Forces verticales : 806 dan 517 daN
+Frein de service
+N° D'AGRÉMENT DU CENTRE : ee 251 daN 214daN | 176 daN 169 daN
+Déséquilibre (<20%) : 15% 4%
+Forces de freinage (efficacité) : 251 dan 214 dan 176 daN 169 dan
+Taux d'efficacité global (258 %) : 61 %
+Frein de stationnement Taux d'efficacité (218 %) : 20 %
+DB-101-HB
+Émissions à l'échappement
+CT:23/06/2026 CO ralenti (03%): 0% | CO ralenti accéléré (0.2 %) : 0.02 % Lambda (0.97 à 1.03) :1.024
+Feux de croisement (-2.5 % à -0.5 %) : -1.9 % -2.0%
+S000X002 Feux de brouillard avant (-3.5 % à -1.0 %) : -0.9 % 1.7 %
+° D'AGRÉMENT : S000X003 90000001
+XXXXXXXXXX
+l° SÉRIE : VF1EXEMPLE0000002
+N° D'IMPRIMÉ : X 000000002

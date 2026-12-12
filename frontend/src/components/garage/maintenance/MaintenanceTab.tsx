@@ -38,6 +38,7 @@ import useAccessControl from '../../../hooks/useAccessControl'
 import { useDismissSignalement } from '../../../hooks/garage/useDismissSignalement'
 import { PhotoLightbox } from '../PhotoLightbox'
 import { MaintenanceSection } from './MaintenanceSection'
+import { SheetAccessContext } from './TaskRowParts'
 import { MaintenanceOtherWorkRow, MaintenanceSignalementRow, MaintenanceTaskRow, MaintenanceUnknownRow } from './MaintenanceTaskRow'
 import {
   MAINTENANCE_SECTION_COLORS,
@@ -47,6 +48,7 @@ import {
   mainFigure,
   nextDueTask,
   referentSummary,
+  sheetRoute,
   signalementAuthor,
   showNothingToPlan,
   sortedSignalements,
@@ -115,6 +117,8 @@ export function MaintenanceTab({ summary, isLoading, isError }: MaintenanceTabPr
   const { isAuthorized } = useAccessControl()
   const canManage = !!isAuthorized('garage.manage_intervention')
   const canDismiss = !!isAuthorized('garage.dismiss_signalement')
+  const canViewCt = !!isAuthorized('garage.view_technicalcontrol')
+  const canOpenKind = (kind: MaintenanceSheetKindEnum) => kind !== MaintenanceSheetKindEnum.technical_control || canViewCt
   const { confirmDismiss } = useDismissSignalement(summary?.vehicle_id ?? 0)
   const [otherWorkQuery, setOtherWorkQuery] = useState('')
   const [allSheetsShown, setAllSheetsShown] = useState(false)
@@ -139,7 +143,7 @@ export function MaintenanceTab({ summary, isLoading, isError }: MaintenanceTabPr
   const { today } = summary
   const showDate = !isMobile
   const openSheetById = (sheetId: number, kind: MaintenanceSheetKindEnum = MaintenanceSheetKindEnum.intervention) =>
-    go({ to: kind === MaintenanceSheetKindEnum.inspection ? `/vehicle/${summary.vehicle_id}/inspection/${sheetId}` : `/garage/intervention/${sheetId}` })
+    go({ to: sheetRoute(summary.vehicle_id, kind, sheetId) })
   const openPhotos = (photos: string[]) => {
     setLightboxIndex(0)
     setLightboxPhotos(photos)
@@ -194,6 +198,7 @@ export function MaintenanceTab({ summary, isLoading, isError }: MaintenanceTabPr
   ))
 
   return (
+    <SheetAccessContext.Provider value={canOpenKind}>
     <Stack gap="lg">
       {lightbox}
 
@@ -241,7 +246,7 @@ export function MaintenanceTab({ summary, isLoading, isError }: MaintenanceTabPr
             ))}
             {signalements.map((signalement) => (
               <MaintenanceSignalementRow
-                key={signalement.task_id}
+                key={`${signalement.sheet_kind}-${signalement.task_id}`}
                 signalement={signalement}
                 author={authorOf(signalement)}
                 today={today}
@@ -308,5 +313,6 @@ export function MaintenanceTab({ summary, isLoading, isError }: MaintenanceTabPr
         </Stack>
       </SimpleGrid>
     </Stack>
+    </SheetAccessContext.Provider>
   )
 }

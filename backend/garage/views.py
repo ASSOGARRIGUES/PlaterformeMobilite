@@ -1,7 +1,7 @@
 from django.contrib.contenttypes.models import ContentType
 from datetime import timedelta
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import viewsets, serializers, mixins, status
@@ -17,7 +17,7 @@ from api.views import MUTATION_ACTION
 from api.models import Vehicle, Contract
 from .models import (
     TaskCatalog, MileageEntry, InterventionSheet, InterventionTask, GaragePhoto,
-    InspectionSheet, InspectionTask, InspectionDamage, TechnicalControl,
+    InspectionSheet, InspectionTask, InspectionDamage, TechnicalControl, TechnicalControlDefect, TechnicalControlSignalement,
 )
 from .serializers import (
     TaskCatalogSerializer, MileageEntrySerializer, MileageCorrectionSerializer,
@@ -145,17 +145,22 @@ class MileageHistoryViewSet(GarageMultiActionMixin, viewsets.ReadOnlyModelViewSe
         return Response(MileageEntrySerializer(correction).data, status=201)
 
 
+def mark_signalement_dismissed(request, vehicle, item, kind):
+    """Partie commune de l'écartement (fiches et CT) : déjà écarté ou déjà clos → 400, sinon trace auteur et date."""
+    if item.dismissed_at is not None:
+        raise serializers.ValidationError("Ce signalement est déjà écarté.")
+    if not is_signalement_open(vehicle, kind, item.id):
+        raise serializers.ValidationError("Ce signalement est déjà clos par une réalisation ultérieure.")
+    item.dismissed_at = timezone.now()
+    item.dismissed_by = request.user
+    item.save(update_fields=['dismissed_at', 'dismissed_by'])
+
+
 def dismiss_signalement(request, sheet, task, kind):
     """Écarte un signalement (tâche « à prévoir » d'une fiche d'intervention ou de contrôle validée)."""
     if sheet.status != 'validated':
         raise serializers.ValidationError("Seuls les signalements d'une fiche validée peuvent être écartés.")
-    if task.dismissed_at is not None:
-        raise serializers.ValidationError("Ce signalement est déjà écarté.")
-    if not is_signalement_open(sheet.vehicle, kind, task.id):
-        raise serializers.ValidationError("Ce signalement est déjà clos par une réalisation ultérieure.")
-    task.dismissed_at = timezone.now()
-    task.dismissed_by = request.user
-    task.save(update_fields=['dismissed_at', 'dismissed_by'])
+    mark_signalement_dismissed(request, sheet.vehicle, task, kind)
     log_task_dismissed(task, request.user)
 
 
@@ -544,7 +549,10 @@ class TechnicalControlViewSet(GarageMultiActionMixin, mixins.CreateModelMixin, m
                               mixins.RetrieveModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
     """Contrôles techniques et contre-visites (story 4.1). Pas de suppression : le scan conservé fait preuve."""
     queryset = TechnicalControl.objects.select_related('created_by', 'original', 'vehicle').prefetch_related(
-        'defects', 'counter_visits',
+        Prefetch('defects', queryset=TechnicalControlDefect.objects.prefetch_related(
+            Prefetch('signalements', queryset=TechnicalControlSignalement.objects.select_related('catalog_task')),
+        )),
+        'counter_visits',
     )
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend]
@@ -562,10 +570,25 @@ class TechnicalControlViewSet(GarageMultiActionMixin, mixins.CreateModelMixin, m
             allowed = user.has_perm('garage.add_technicalcontrol')
         elif self.action in ('update', 'partial_update'):
             allowed = user.has_perm('garage.add_technicalcontrol') or user.has_perm('garage.change_technicalcontrol')
+        elif self.action == 'dismiss_signalement':
+            # Même droit que pour les signalements des fiches : on peut écarter depuis l'onglet Entretien sans voir les CT
+            allowed = user.has_perm('garage.dismiss_signalement')
         else:
             allowed = user.has_perm('garage.view_technicalcontrol')
         if not allowed:
             raise PermissionDenied()
+
+    @extend_schema(request=None, responses={204: None})
+    @action(detail=True, methods=['post'], url_path=r'signalements/(?P<signalement_pk>\d+)/dismiss')
+    @transaction.atomic
+    def dismiss_signalement(self, request, pk=None, signalement_pk=None):
+        """Écarte un signalement issu d'une défaillance de CT (story 4.2). Pas d'AuditLog : dismissed_at/by font trace."""
+        control = self.get_object()
+        signalement = get_object_or_404(
+            TechnicalControlSignalement.objects.select_for_update(), pk=signalement_pk, technical_control=control,
+        )
+        mark_signalement_dismissed(request, control.vehicle, signalement, 'technical_control')
+        return Response(status=204)
 
     def _read_response(self, serializer, status_code):
         data = TechnicalControlSerializer(serializer.instance, context=self.get_serializer_context()).data

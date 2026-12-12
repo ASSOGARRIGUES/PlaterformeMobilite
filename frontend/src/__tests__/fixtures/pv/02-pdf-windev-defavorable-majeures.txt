@@ -1,0 +1,67 @@
+# Fixture anonymisée (story 4.2) — PDF à couche texte (pdf.js), encodage Mac Roman cassé.
+# Tiré d'un PV réel publié en ligne ; plaques, VIN, centres, adresses, téléphones, agréments, noms,
+# n° d'imprimé et de PV remplacés par des valeurs fictives de même format (outils/anonymiser.py).
+# Ne jamais remplacer par un texte non anonymisé.
+PROCES-VERBAL DE CONTROLE TECHNIQUE
+N∞ d'imprimÈ : X 000000001
+NATURE DU CONTROLE   (3) DATE DU CONTROLE   N∞ DU PROCES-VERBAL
+ContrÙle technique pÈriodique   05/03/2024   90000001
+(7) R…SULTAT DU CONTR‘LE   (6) D…FAILLANCES ET NIVEAUX DE GRAVIT…
+DÈfavorable pour dÈfaillances majeures
+Défaillances majeures
+(8) LIMITE DE VALIDIT… DU CONTR‘LE R…ALIS…   1.1.11.c.2. CONDUITES RIGIDES DES FREINS : Endommagement ou corrosion
+excessive (G)
+04/05/2024   1.4.2.a.2. EFFICACIT… DU FREIN DE STATIONNEMENT : EfficacitÈ
+insuffisante
+NATURE DU PROCHAIN CONTR‘LE   5.2.3.d.2. PNEUMATIQUES : Pneumatique gravement endommagÈ, entaillÈ ou
+montage inadaptÈ (ARD)
+Défaillances mineures
+Contre-visite
+6.1.1.c.1. …TAT G…N…RAL DU CH¬SSIS : Corrosion (AVG,AVD,C,ARG,ARD)
+6.1.1.f.1. …TAT G…N…RAL DU CH¬SSIS : Corrosion du berceau (AV,AR)
+IDENTIFICATION DU CENTRE DE CONTR‘LE   6.2.1.a.1. …TAT DE LA CABINE ET DE LA CARROSSERIE : Panneau ou ÈlÈment
+endommagÈ (AVG)
+N∞ D'AGREMENT : S000X001
+6.2.13.b.1. AUTRES OUVRANTS : DÈtÈrioration (AR)
+(9) RAISON SOCIALE :   6.2.4.a.1. PLANCHER : Plancher dÈtÈriorÈ (G,ARG,ARD)
+C.C.T. EXEMPLE DEUX   7.1.2.b.1. …TAT DES CEINTURES DE S…CURIT… ET DE LEURS BOUCLES :
+(3) COORDONN…ES :   Ceinture de sÈcuritÈ endommagÈe (AVG,AVD)
+ZONE DE L'EXEMPLE
+KilomÈtrages relevÈs lors des prÈcÈdents contrÙles techniques depuis le 20 mai 2018 :
+00000 VILLE-EXEMPLE   07/11/2018:195698 Km / 19/11/2019:208219 Km / 10/11/2020:214080 Km /
+01.00.00.00.01   04/11/2021:219052 Km / 16/12/2022:224061 Km /
+(9) IDENTIFICATION DU CONTR‘LEUR
+NOM ET PRENOM : non renseignÈs
+N∞ D'AGREMENT : 000X0001
+SIGNATURE :
+IDENTIFICATION DU V…HICULE
+(2) Immatriculation et pays   Date d'immatriculation   Date de 1Ëre mise en
+circulation
+DB-101-HB (F)   26-01-2023   29-11-2005
+Marque   DÈsignation commerciale
+PEUGEOT   PARTNER
+(1) N∞ dans la sÈrie du type (VIN)   (5) CatÈgorie internationale   Genre
+VF1EXEMPLE0000001   N1   CTTE
+Type/CNIT   Energie
+GCRHYB   GO
+Document(s) prÈsentÈ(s)
+Certificat d'immatriculation
+(4) KILOM…TRAGE RELEV…   MESURES R…ALIS…ES ET VALEURS LIMITES CORRESPONDANTES
+M E S U R E S   AvG Av   AvD   ArG Ar   ArD
+227349
+Ripage (-8 ‡ + 8 m/km)   +0.0m/km
+INFORMATIONS SUR LE CONTR‘LE TECHNIQUE D…FAVORABLE
+Dissymétrie suspension (=30%)   3%   29%
+Forces verticales   807daN   522daN
+Frein de service
+Forces de freinage   264daN   285daN   113daN   115daN
+DÈsÈquilibre (<20%)   8%   2%
+Force de freinage (efficacitÈ)264daN   285daN   113daN   115daN
+Taux d'efficacitÈ (=50%)   58%
+DB-101-HB   Frein de stationnementTaux d'efficacitÈ (=18%)   11%
+Opacité des fumées (=3.00m-π) C1:1.93 C2:1.73 C3:1.75 Moyenne: 1.81
+CT 04/05/2024DUPLICATA PV
+S000X001   Feux croisement (-2.5% ‡ -0.5%)   G:-1.7% D:-1.0%
+S:04/05/2024
+N° d'agrément : S000X001   DB-101-HB
+N° de série : VF1EXEMPLE0000002

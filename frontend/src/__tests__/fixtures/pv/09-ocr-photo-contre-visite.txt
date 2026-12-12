@@ -1,0 +1,37 @@
+# Fixture anonymisée (story 4.2) — OCR tesseract fra, photo simulée nette.
+# Tiré d'un PV réel publié en ligne ; plaques, VIN, centres, adresses, téléphones, agréments, noms,
+# n° d'imprimé et de PV remplacés par des valeurs fictives de même format (outils/anonymiser.py).
+# Ne jamais remplacer par un texte non anonymisé.
+N° d'imprimé : X 000000001 EXEMPLAIRE REMIS À L'USAGER
+fe NATURE DU CONTRÔLE (3) DATE DU CONTRÔLE 1° DU PROCÈS-VERBAL
+CV VLTP 16/07/2025 90000001
+Favorable La connaissance de l’ensemble des défaillances constatées sur ce
+= UMITE DE VALIDITÉ DU CONTRÔLE TECHNIQUE RÉALISÉ véhicule nécessite de disposer également du procès verbal de contrôle
+CN rt de rs rente technique périodique
+18/05/2026
+t AéerdDies dénbohlbu/vdicäes 8.2.22.d.1. OPACITÉ : Connexion impossible sans dysfonctionnement du
+Contrôle technique périodique témoin OBD
+N° D'AGRÉMEN S000X001
+Contrôle de cohérence du kilométrage avec les kilométrages relevés lors
+(9) RAISON SOCIALE EXEMPLE ACTIVITES AUTOCONTROLE des contrôles techniques précédents non réalisé
+JOORDONNÉES 1 RUE DE L'EXEMPLE
+00000 VILLE-EXEMPLE
+Tel:01.00.00.00.01
+rome 1 0000000
+DB-101-HB (F) 26/06/2019 26/06/2019
+RENAULT KANGOO
+VF1EXEMPLE0000001 M1 VvP
+VF1EXEMPLE0000002 GO
+Certificat d'immatriculation |
+(4) KILOMÉTRAGE RELE MESURES RÉALISÉES ET VALEURS LIMITES LC ) NES =
+134572 a» 5 D
+ORMATIONS SUR LE CONTRÔLE TECHNIQUE DÉFAVORABLE ste ra air VE C2:<0.10 C3:<0.10 C4:<0.10 Moyenne : <0.10
+° 2BAL 90000002 DATE 19/05/2025
+R S000X002
+DB-101-HB
+CT 18/05/2026
+S000X003
+Ge
+ENT :S000X001 E 3
+VF1EXEMPLE0000001
+\ X 000000001

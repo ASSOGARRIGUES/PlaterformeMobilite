@@ -1,0 +1,45 @@
+# Fixture anonymisée (story 4.2) — PDF à couche texte (pdf.js), poids lourd, ancien format (cas négatif).
+# Tiré d'un PV réel publié en ligne ; plaques, VIN, centres, adresses, téléphones, agréments, noms,
+# n° d'imprimé et de PV remplacés par des valeurs fictives de même format (outils/anonymiser.py).
+# Ne jamais remplacer par un texte non anonymisé.
+EXEMPLAIRE REMIS A L'USAGER   K004276431
+v K09.03
+PROCES-VERBAL DE CONTROLE TECHNIQUE
+D'UN VEHICULE POIDS LOURD
+NATURE DU CONTROLE   DATE DU CONTROLE   NUMERO DU CONTROLE
+VTP   22/07/2014   90000001
+INFORMATIOS SUR LA VISITE TECHNIQUE DEFAVORABLE
+N° de PV :   Date du controle :   N° d'agrément centre :
+IDENTIFICATION DU CENTRE DE CONTROLE   IDENTIFICATION DU VEHICULE
+N° d'agrément :   S000X001   N° Immatriculation   Date   Date 1ère mise en circulation
+1001 XY 99
+NOM :   CENTRE EXEMPLE SEPT   Genre   Carrosserie   Marque
+TCP   CAR   RENAULT
+Adresse :   1 RUE DE L'EXEMPLE
+Type   52AFA541L   Energie
+zone de l'exemple
+N° Série   VF1EXEMPLE0000001   GO
+87280   VILLE-EXEMPLE
+Kilométrage compteur   155240
+PROPRIETAIRE   INFORMATIONS COMPLEMENTAIRES AU VEHICULE
+NOM :   EXEMPLE   Etat de charge   V
+Adresse :   PLACE DE L'EXEMPLE   Catégorie   TCP
+Véhicule associé
+87000   VILLE-EXEMPLE
+DEFAUTS OU ANOMALIES CONSTATES
+1.4.1.1.3.   DISQUE DE FREIN Détérioration Essieu 2
+10.3.7.4.3.   FENETRE ET TRAPPE DE SECOURS Défaut de signalisation Extérieur
+3.2.2.1.4.   RETROVISEUR EXTERIEUR Détérioration Gauche
+8.1.1.1.2.   MOTEUR Fuite
+MESURES FREINAGE   RESULTAT DU CONTROLE TECHNIQUE
+Service   Pondéré à   Secours   Stationnement   Lettre :   A
+69   Date limite de validité :   22/01/2015
+Motifs :   Numéro de la vignette pare-brise :   K004276431
+IDENTITE DU CONTROLEUR
+Nom et signature de la personne qui reprend possession du
+véhicule et reconnaît avoir pris connaissance des résultats   Nom et Prénom :   DUPONT Jean
+N° d'agrémént :   000X0001 Q4
+000X0001 Q4
+Marque distinctive et   A
+Signature :
+22/01/2015

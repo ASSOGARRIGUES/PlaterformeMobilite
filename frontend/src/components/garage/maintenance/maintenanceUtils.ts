@@ -165,11 +165,28 @@ export function sheetAuthor(summary: MaintenanceSummary, sheetId: number): strin
   return summary.sheets.find((sheet) => sheet.id === sheetId)?.created_by_display ?? ''
 }
 
-/** Auteur d'un signalement : celui de sa fiche d'intervention (summary.sheets), ou de sa fiche de contrôle (porté par le signalement). */
+/** Auteur d'un signalement : celui de sa fiche d'intervention (summary.sheets), ou porté par le signalement (fiche de contrôle, CT). */
 export function signalementAuthor(summary: MaintenanceSummary, signalement: MaintenanceSignalement): string {
-  return signalement.sheet_kind === MaintenanceSheetKindEnum.inspection
-    ? signalement.author_display
-    : sheetAuthor(summary, signalement.sheet_id)
+  return signalement.sheet_kind === MaintenanceSheetKindEnum.intervention
+    ? sheetAuthor(summary, signalement.sheet_id)
+    : signalement.author_display
+}
+
+/** Page d'une fiche ou d'un CT à partir d'un signalement ou d'une mesure (story 4.2 : troisième genre, le CT). */
+export function sheetRoute(vehicleId: number, kind: MaintenanceSheetKindEnum, sheetId: number): string {
+  if (kind === MaintenanceSheetKindEnum.inspection) return `/vehicle/${vehicleId}/inspection/${sheetId}`
+  if (kind === MaintenanceSheetKindEnum.technical_control) return `/vehicle/${vehicleId}/technical-control/${sheetId}`
+  return `/garage/intervention/${sheetId}`
+}
+
+/** « Fiche #10 », « Contrôle #12 » ou « CT du 24/04 ». */
+export function sheetLinkLabel(kind: MaintenanceSheetKindEnum, sheetId: number, date?: string | null): string {
+  if (kind === MaintenanceSheetKindEnum.technical_control) {
+    if (!date) return `CT #${sheetId}`
+    const d = dayjs(date)
+    return `CT du ${d.format(d.year() === dayjs().year() ? 'DD/MM' : 'DD/MM/YYYY')}`  // année si ce n'est pas l'année en cours
+  }
+  return `${kind === MaintenanceSheetKindEnum.inspection ? 'Contrôle' : 'Fiche'} #${sheetId}`
 }
 
 export function maintenanceBadge(counts: MaintenanceCounts): { count: number; color: 'red' | 'orange' } | null {
