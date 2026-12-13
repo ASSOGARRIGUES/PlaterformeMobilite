@@ -503,6 +503,11 @@ class UserActionUpdateSerializer(serializers.ModelSerializer):
         model = get_user_model()
         fields = ['current_action']
 
+    def validate_current_action(self, value):
+        if not self.instance.get_actions().filter(pk=value.pk).exists():
+            raise serializers.ValidationError("Vous n'avez pas accès à cette action.")
+        return value
+
     def update(self, instance, validated_data):
         instance.current_action = validated_data.get('current_action', instance.current_action)
         instance.save()
