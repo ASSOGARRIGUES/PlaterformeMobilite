@@ -23,6 +23,8 @@ type Props = {
   conditions: BlockingCondition[]
   canOverride: boolean
   vehicleLabel?: string
+  /** Libellé du bouton rouge, quand il ne fait pas encore l'action (étapes d'un contrat). */
+  forceLabel?: string
   error?: string
   loading?: boolean
   onClose: () => void
@@ -30,7 +32,7 @@ type Props = {
 }
 
 /** Raisons d'un blocage, puis raison de l'outrepassement, dans la même modale (story 4.4, ouverte par useBlockingPanel). */
-export function BlockingReasonPanel({ action, conditions, canOverride, vehicleLabel, error, loading, onClose, onOverride }: Props) {
+export function BlockingReasonPanel({ action, conditions, canOverride, vehicleLabel, forceLabel = BLOCKED_ACTIONS[action].force, error, loading, onClose, onOverride }: Props) {
   const [step, setStep] = useState<'reasons' | 'override'>('reasons')
   const [reason, setReason] = useState('')
   const overridable = conditions.every((condition) => condition.overridable)
@@ -55,7 +57,7 @@ export function BlockingReasonPanel({ action, conditions, canOverride, vehicleLa
       <Footer>
         <Button {...FOOTER_BUTTON} variant="default" disabled={loading} onClick={() => setStep('reasons')}>Retour</Button>
         <Button {...FOOTER_BUTTON} color="red.8" loading={loading} disabled={!reason.trim()} onClick={() => onOverride(reason.trim())}>
-          {BLOCKED_ACTIONS[action].force}
+          {forceLabel}
         </Button>
       </Footer>
     </Stack>
@@ -96,7 +98,7 @@ export function BlockingReasonPanel({ action, conditions, canOverride, vehicleLa
       <Footer>
         <Button {...FOOTER_BUTTON} data-autofocus variant="default" onClick={onClose}>Fermer</Button>
         {overridable && canOverride && (
-          <Button {...FOOTER_BUTTON} color="red.8" onClick={() => setStep('override')}>{BLOCKED_ACTIONS[action].force}</Button>
+          <Button {...FOOTER_BUTTON} color="red.8" onClick={() => setStep('override')}>{forceLabel}</Button>
         )}
       </Footer>
     </Stack>

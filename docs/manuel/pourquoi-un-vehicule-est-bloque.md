@@ -74,7 +74,7 @@ Un **renouvellement** n'est pas un retour : le véhicule reste loué et aucune a
 
 **Pour qui ?** Responsable garagiste et Responsable référents (permission `garage.override_maintenance_block`, voir [les permissions](permissions.md)).
 
-Quand toutes les raisons peuvent être outrepassées, la fenêtre affiche « En tant que responsable, vous pouvez outrepasser ce blocage en donnant une raison. » et un bouton rouge : **Forcer la disponibilité**, **Créer le contrat malgré tout**, **Reporter malgré tout** ou **Renouveler malgré tout**.
+Quand toutes les raisons peuvent être outrepassées, la fenêtre affiche « En tant que responsable, vous pouvez outrepasser ce blocage en donnant une raison. » et un bouton rouge : **Forcer la disponibilité**, **Créer le contrat malgré tout**, **Reporter malgré tout** ou **Renouveler malgré tout**. Pendant la saisie d'un contrat, il s'appelle **Continuer malgré tout** : il mène à l'étape suivante.
 
 1. J'appuie sur le bouton rouge.
 2. J'écris la **raison** (obligatoire). Elle est enregistrée avec mon nom et la date.

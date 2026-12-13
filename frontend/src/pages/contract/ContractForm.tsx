@@ -315,7 +315,7 @@ const ContractForm = () => {
         if (validateStep().hasErrors) return;
         const next = () => gotoStep(currentStep + 1);
         if (currentStep > 1) next();
-        else guard(next, currentStep === 1 ? endDate : undefined);
+        else guard(next, currentStep === 1 ? endDate : undefined, "Continuer malgré tout");
     };
 
     // -------------------------------------------------------------------------
