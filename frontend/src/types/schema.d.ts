@@ -972,6 +972,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/garage/notification/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Mes notifications du garage (story 4.5), toutes Actions confondues : filtrées sur le destinataire, pas sur
+         *     `current_action`.
+         */
+        get: operations["api_garage_notification_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/garage/notification/{id}/read/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Mes notifications du garage (story 4.5), toutes Actions confondues : filtrées sur le destinataire, pas sur
+         *     `current_action`.
+         */
+        post: operations["api_garage_notification_read_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/garage/notification/read-all/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Mes notifications du garage (story 4.5), toutes Actions confondues : filtrées sur le destinataire, pas sur
+         *     `current_action`.
+         */
+        post: operations["api_garage_notification_read_all_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/garage/task-catalog/": {
         parameters: {
             query?: never;
@@ -2054,6 +2114,41 @@ export interface components {
             catalog_task: number;
             level: number;
         };
+        /**
+         * @description `action` du véhicule et du contrat : le front change d'Action avant d'ouvrir un lien (elles peuvent différer
+         *     après un transfert de véhicule).
+         */
+        Notification: {
+            readonly id: number;
+            readonly kind: components["schemas"]["NotificationKindEnum"];
+            readonly message: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly read_at: string | null;
+            readonly vehicle: components["schemas"]["NotificationVehicle"];
+            readonly contract: components["schemas"]["NotificationContract"] | null;
+        };
+        NotificationContract: {
+            readonly id: number;
+            readonly action: number;
+        };
+        /**
+         * @description * `ct_expiring` - CT bientôt expiré (véhicule loué)
+         *     * `ct_immobilized` - CT immobilisant (véhicule loué)
+         *     * `ct_reminder` - Rappel : CT immobilisant, véhicule pas rentré
+         *     * `counter_visit_due` - Contre-visite à faire
+         *     * `counter_visit_deadline` - Contre-visite : délai dépassé
+         *     * `blocking_condition` - Condition bloquante à la validation d'une fiche
+         *     * `return_maintenance` - Passage en maintenance au retour
+         * @enum {string}
+         */
+        NotificationKindEnum: NotificationKindEnum;
+        NotificationVehicle: {
+            readonly id: number;
+            imat: string;
+            readonly action: components["schemas"]["Action"];
+        };
         /** @enum {unknown} */
         NullEnum: null;
         PaginatedAuditLogList: {
@@ -2190,6 +2285,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["MileageEntry"][];
+        };
+        PaginatedNotificationList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=400&limit=100
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?offset=200&limit=100
+             */
+            previous?: string | null;
+            results: components["schemas"]["Notification"][];
         };
         PaginatedParkingList: {
             /** @example 123 */
@@ -5181,6 +5291,70 @@ export interface operations {
             };
         };
     };
+    api_garage_notification_list: {
+        parameters: {
+            query?: {
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+                unread?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedNotificationList"];
+                };
+            };
+        };
+    };
+    api_garage_notification_read_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Notification. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    api_garage_notification_read_all_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     api_garage_task_catalog_list: {
         parameters: {
             query?: {
@@ -6504,6 +6678,15 @@ export enum MaintenanceStatusEnum {
     to_plan = "to_plan",
     up_to_date = "up_to_date",
     not_recorded = "not_recorded"
+}
+export enum NotificationKindEnum {
+    ct_expiring = "ct_expiring",
+    ct_immobilized = "ct_immobilized",
+    ct_reminder = "ct_reminder",
+    counter_visit_due = "counter_visit_due",
+    counter_visit_deadline = "counter_visit_deadline",
+    blocking_condition = "blocking_condition",
+    return_maintenance = "return_maintenance"
 }
 export enum PaymentModeEnum {
     cash = "cash",
