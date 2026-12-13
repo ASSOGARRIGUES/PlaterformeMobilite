@@ -51,7 +51,7 @@ La cloche, en haut de l'écran, affiche le nombre de notifications à voir. Elle
 - **Véhicule** et **Contrat** ouvrent la page et marquent la notification comme lue. Si elle vient d'une autre Action, l'application **change d'Action** pour l'ouvrir.
 - Le bouton **✓** marque la notification comme lue, sans quitter la page. **Tout marquer comme lu** fait de même pour toute la liste.
 
-Le nombre se met à jour toutes les 5 minutes et quand je reviens sur la fenêtre.
+Le nombre se met à jour après chacune de mes actions, toutes les 5 minutes et quand je reviens sur la fenêtre.
 
 ## 4. Sur téléphone : dans « Compte »
 

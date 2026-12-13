@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useApiUrl, useCustomMutation, useInvalidate, useList } from '@refinedev/core'
 import { showNotification } from '@mantine/notifications'
 import { AppNotification } from '../types/notification'
@@ -6,10 +8,16 @@ const RESOURCE = 'notification'
 export const NOTIFICATION_PAGE_SIZE = 20
 const REFRESH_MS = 5 * 60 * 1000
 
-/** Nombre de notifications qui restent à voir (ni lues, ni réglées) et présence d'une critique, relus toutes les 5 minutes
- * et au retour sur la fenêtre. 0 tant qu'il est inconnu : pas de compteur faux. Un échec reste silencieux : la lecture
+/** Nombre de notifications qui restent à voir (ni lues, ni réglées) et présence d'une critique, relus toutes les 5 minutes,
+ * au retour sur la fenêtre et après chaque action réussie (elle a pu régler un problème : clôture, CT, fiche validée…). 0 tant qu'il est inconnu : pas de compteur faux. Un échec reste silencieux : la lecture
  * suivante réessaiera. `label` : texte pour les lecteurs d'écran, vide s'il n'y en a aucune. */
 export function useUnreadNotifications() {
+  const queryClient = useQueryClient()
+  const invalidate = useInvalidate()
+  useEffect(() => queryClient.getMutationCache().subscribe((event) => {
+    if (event.type === 'updated' && event.action.type === 'success') invalidate({ resource: RESOURCE, invalidates: ['list'] })
+  }), [queryClient, invalidate])
+
   const { data } = useList<AppNotification>({
     resource: RESOURCE,
     pagination: { current: 1, pageSize: 1 }, // les critiques sont en tête : la première suffit

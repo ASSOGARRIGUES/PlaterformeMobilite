@@ -29,6 +29,11 @@ vi.mock('@refinedev/core', () => ({
     }
   },
 }))
+let onMutation: (event: unknown) => void = () => {}
+vi.mock('@tanstack/react-query', () => {
+  const client = { getMutationCache: () => ({ subscribe: (listener: typeof onMutation) => { onMutation = listener; return () => {} } }) }
+  return { useQueryClient: () => client }
+})
 vi.mock('@mantine/notifications', () => ({ showNotification: vi.fn() }))
 
 let permissions: string[] = []
@@ -92,6 +97,14 @@ describe('Cloche (maquettes A1 à A3)', () => {
     wrap(<NotificationBell />)
     expect(screen.getByRole('button', { name: '2 notifications non lues' })).toBeTruthy()
     expect(screen.getByText('2')).toBeTruthy()
+  })
+
+  it("relit le compteur après une action réussie ailleurs dans l'application", () => {
+    wrap(<NotificationBell />)
+    onMutation({ type: 'updated', action: { type: 'loading' } })
+    expect(invalidate).not.toHaveBeenCalled()
+    onMutation({ type: 'updated', action: { type: 'success' } })
+    expect(invalidate).toHaveBeenCalledWith({ resource: 'notification', invalidates: ['list'] })
   })
 
   it('sans compteur quand tout est lu', () => {
