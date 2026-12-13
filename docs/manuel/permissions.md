@@ -103,7 +103,14 @@ Le même onglet **CT**, selon les permissions `add_technicalcontrol` / `change_t
 
 **Donner le droit d'ajouter des CT à quelques référents.** Les trois permissions s'attribuent dans l'administration, à un utilisateur (fiche de l'utilisateur, « Permissions de l'utilisateur ») ou à un groupe dédié (par exemple « Référents CT »). **Ne pas les ajouter au groupe « Référents »** : ses permissions garage sont réécrites à chaque déploiement. Un référent qui a `add_technicalcontrol` ajoute des CT et modifie ceux qu'il a saisis ; il lui faut `change_technicalcontrol` pour modifier ceux des autres.
 
-## 8. Ajouter une permission
+## 8. Exemple : le bouton de statut
+
+Avec `garage.change_vehicle_status` (ou `api.change_vehicle`), la fiche véhicule affiche le bouton de statut ; sans l'une des deux, il n'y est pas.
+
+![Fiche d'un véhicule en maintenance vue par un garagiste : à droite, les boutons « Nouvelle intervention », « Nouveau contrôle » et « Remettre en disponible » en vert.](img/vehicule-garagiste-statut.png)
+*Un garagiste remet le véhicule en disponible sans pouvoir modifier le reste de la fiche.*
+
+## 9. Ajouter une permission
 
 1. Déclarer la permission dans le `Meta.permissions` d'un modèle `garage/models.py`, puis générer la migration.
 2. L'attribuer aux groupes voulus dans `GROUPS_PERMISSIONS` (`garage/apps.py`).
