@@ -48,6 +48,7 @@ class Notification(models.Model):
         ('sent', 'Envoyé'),
         ('disabled', 'Non envoyé (e-mails coupés)'),
         ('cancelled', 'Annulé'),
+        ('resolved', "Non envoyé (réglé avant l'envoi)"),
     ]
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notifications')
@@ -60,7 +61,14 @@ class Notification(models.Model):
     kind = models.CharField(max_length=30, choices=KIND_CHOICES)
     message = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
-    read_at = models.DateTimeField(null=True, blank=True)
+    critical = models.BooleanField(
+        "critique", default=False, help_text="Danger ou interdiction légale : mise en avant, en tête de liste et dans l'e-mail",
+    )
+    read_at = models.DateTimeField("lue le", null=True, blank=True)
+    resolved_at = models.DateTimeField(
+        "réglée le", null=True, blank=True,
+        help_text="Le problème n'existe plus, que la notification ait été lue ou non. Posée par l'app qui l'a créée",
+    )
     dedup_key = models.CharField(max_length=100, help_text="Identifie l'événement : une seule notification par destinataire")
     series = models.CharField(
         max_length=100, blank=True, db_index=True,

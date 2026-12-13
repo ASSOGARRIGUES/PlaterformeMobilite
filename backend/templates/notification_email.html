@@ -1,6 +1,7 @@
 {% autoescape off %}Bonjour {{ user.first_name }},
 
-{{ message }}
+{% if critical %}*** URGENT ***
+{% endif %}{{ message }}
 {% if vehicle_label %}
 Véhicule : {{ vehicle_label }}{% endif %}{% if contract_number %}
 Contrat : n° {{ contract_number }}{% endif %}

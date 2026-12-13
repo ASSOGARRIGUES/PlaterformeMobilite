@@ -23,35 +23,52 @@
 
 Les échéances de CT et de contre-visite sont vérifiées **une fois par jour**. Les deux dernières lignes du tableau partent tout de suite.
 
-## 2. Sur ordinateur : la cloche
+## 2. Quand une notification disparaît
 
-La cloche, en haut de l'écran, affiche le nombre de notifications **non lues**. Je clique dessus pour ouvrir la liste.
+La liste ne montre que **ce qui reste à voir**. Une notification en sort dans deux cas :
 
-![Cloche ouverte sur ordinateur : trois notifications non lues sur fond bleu, avec les liens vers le véhicule et le contrat.](img/notifications-cloche.png)
+- **je l'ai lue** ;
+- **le problème est réglé** : elle disparaît toute seule, pour tout le monde, même sans avoir été lue.
 
-- La plus récente est en haut. Les non lues sont sur **fond bleu**, avec un point.
+| Notification | Réglée quand… |
+|---|---|
+| CT bientôt expiré, CT non valable et ses rappels | le véhicule est rentré, ou un CT valable est enregistré |
+| Contre-visite | la contre-visite ou un nouveau CT est enregistré |
+| Problème bloquant | le véhicule est rentré, ou plus rien ne le bloque |
+| Passage en maintenance au retour | le véhicule n'est plus en maintenance |
+
+⚠️ Une notification lue ne revient pas, même si le problème existe encore. Seul un CT non valable est **rappelé**. Pour le reste, l'état du véhicule se voit sur sa fiche et dans le garage.
+
+## 3. Sur ordinateur : la cloche
+
+La cloche, en haut de l'écran, affiche le nombre de notifications à voir. Elle devient **rouge et clignote** s'il y a une alerte critique. Je clique dessus pour ouvrir la liste.
+
+![Cloche rouge ouverte sur ordinateur : une alerte « Interdit de circuler » sur fond rouge en tête, puis deux notifications ordinaires.](img/notifications-cloche.png)
+
+- 🟥 **Fond rouge, « Interdit de circuler »** : un véhicule **loué** n'a plus de CT valable. Il faut le faire revenir **tout de suite**. Ces alertes restent toujours en haut.
+- Les autres suivent, la plus récente en premier.
 - La liste réunit **toutes mes Actions**. Une notification d'une autre Action porte son nom (ici « En Chemin »).
 - **Véhicule** et **Contrat** ouvrent la page et marquent la notification comme lue. Si elle vient d'une autre Action, l'application **change d'Action** pour l'ouvrir.
-- Cliquer sur le **message** le marque comme lu, sans quitter la page. **Tout marquer comme lu** fait de même pour toute la liste.
+- Le bouton **✓** marque la notification comme lue, sans quitter la page. **Tout marquer comme lu** fait de même pour toute la liste.
 
 Le nombre se met à jour toutes les 5 minutes et quand je reviens sur la fenêtre.
 
-## 3. Sur téléphone : dans « Compte »
+## 4. Sur téléphone : dans « Compte »
 
 | Le menu « Compte » | La liste |
 |---|---|
-| ![Menu Compte ouvert : ligne Notifications avec 3 non lues, et le même nombre sur l'icône Compte.](img/notifications-compte-mobile.png) | ![Liste des notifications en plein écran sur téléphone, avec un lien vers chaque véhicule.](img/notifications-liste-mobile.png) |
-| Le nombre de non lues s'affiche sur **Compte**. Je touche **Compte**, puis **Notifications**. | La liste s'ouvre en plein écran. **Tout lu** marque tout comme lu, la flèche ferme la liste. |
+| ![Menu Compte ouvert : ligne Notifications avec 3 notifications à voir, en rouge, et le même nombre sur l'icône Compte.](img/notifications-compte-mobile.png) | ![Liste des notifications en plein écran sur téléphone : l'alerte « Interdit de circuler » en rouge, en tête.](img/notifications-liste-mobile.png) |
+| Le nombre s'affiche sur **Compte**, en rouge s'il y a une alerte critique. Je touche **Compte**, puis **Notifications**. | La liste s'ouvre en plein écran. **Tout lu** marque tout comme lu, la flèche ferme la liste. |
 
 Un garagiste n'a pas de lien **Contrat** : il n'a pas accès aux contrats.
 
-## 4. Par e-mail
+## 5. Par e-mail
 
-Chaque notification part aussi par e-mail, avec le même message et les liens vers le véhicule et le contrat. Si le véhicule est dans une autre de mes Actions, le lien **change d'Action** avant d'ouvrir la page. Si le serveur d'e-mails est en panne, la notification reste visible dans l'application et l'e-mail est renvoyé à la vérification suivante, pendant 48 heures.
+Chaque notification part aussi par e-mail, avec le même message et les liens vers le véhicule et le contrat. L'objet d'une alerte critique commence par **URGENT**. Si le véhicule est dans une autre de mes Actions, le lien **change d'Action** avant d'ouvrir la page. Si le serveur d'e-mails est en panne, la notification reste visible dans l'application et l'e-mail est renvoyé à la vérification suivante, pendant 48 heures, sauf si le problème est réglé entre-temps.
 
-## 5. Régler ou arrêter les e-mails (administrateurs)
+## 6. Régler ou arrêter les e-mails (administrateurs)
 
-Dans l'administration :
+Dans l'administration, la liste **Notifications** garde tout l'historique, avec les dates « lue le » et « réglée le ».
 
 | Je veux… | Où |
 |---|---|

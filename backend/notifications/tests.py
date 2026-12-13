@@ -2,10 +2,11 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core import mail
+from django.utils import timezone
 
 from garage.test_notifications import NotificationBase
 from .models import Notification
-from .services import notify
+from .services import notify, resolve_notifications
 
 User = get_user_model()
 
@@ -46,15 +47,38 @@ class NotificationAPITestCase(NotificationBase):
                          {'id': self.vehicle_b.pk, 'imat': 'BB-402-BB', 'action': {'id': self.action_b.pk, 'name': 'Action B'}})
         self.assertEqual(response.data['results'][1]['contract'], {'id': contract.pk, 'action': self.action_a.pk})
 
-    def test_read_and_unread_filter(self):
+    def test_list_only_has_what_is_left_to_see_critical_first(self):
+        critical = self.make(self.garagiste, key='c', critical=True)
+        recent = self.make(self.garagiste, key='k2')
+        self.make(self.garagiste, key='lue', read_at=timezone.now())
+        settled = self.make(self.garagiste, key='réglée', resolved_at=timezone.now())
+        self.client.force_authenticate(user=self.garagiste)
+        response = self.client.get(self.URL, {'limit': 1})
+        self.assertEqual((response.data['count'], response.data['results'][0]['id'], response.data['results'][0]['critical']),
+                         (2, critical.pk, True))
+        self.assertEqual(self.client.get(self.URL).data['results'][1]['id'], recent.pk)
+        # Réglée depuis l'affichage de la liste : la marquer comme lue n'est pas une erreur
+        self.assertEqual(self.client.post(f'{self.URL}{settled.pk}/read/').status_code, 204)
+
+    def test_resolve_keeps_the_history_and_stops_pending_emails_only(self):
+        pending, sent = self.make(self.garagiste), self.make(self.garagiste, key='k2', email_status='sent')
+        read = self.make(self.garagiste, key='k3', read_at=timezone.now(), email_status='disabled')
+        self.assertEqual(resolve_notifications(Notification.objects.all()), 3)
+        self.assertEqual(resolve_notifications(Notification.objects.all()), 0)
+        for notification, status in ((pending, 'resolved'), (sent, 'sent'), (read, 'disabled')):
+            notification.refresh_from_db()
+            self.assertEqual((notification.email_status, notification.resolved_at is not None), (status, True))
+        self.assertIsNone(pending.read_at)  # réglée sans avoir été lue : reste mesurable
+
+    def test_read_and_read_all(self):
         first, second = self.make(self.garagiste), self.make(self.garagiste, key='k2')
         other = self.make(self.referent)
         self.client.force_authenticate(user=self.garagiste)
         self.assertEqual(self.client.post(f'{self.URL}{first.pk}/read/').status_code, 204)
-        response = self.client.get(self.URL, {'unread': 'true', 'limit': 1})
+        response = self.client.get(self.URL, {'limit': 1})
         self.assertEqual((response.data['count'], response.data['results'][0]['id']), (1, second.pk))
         self.assertEqual(self.client.post(f'{self.URL}read-all/').status_code, 204)
-        self.assertEqual(self.client.get(self.URL, {'unread': 'true'}).data['count'], 0)
+        self.assertEqual(self.client.get(self.URL).data['count'], 0)
         other.refresh_from_db()
         self.assertIsNone(other.read_at)
 

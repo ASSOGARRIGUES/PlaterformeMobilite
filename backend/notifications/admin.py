@@ -16,8 +16,11 @@ class NotificationConfigAdmin(admin.ModelAdmin):
 @admin.register(Notification)
 class NotificationAdmin(admin.ModelAdmin):
     """Notifications envoyées : consultation, et annulation des e-mails et rappels par un superutilisateur."""
-    list_display = ('created_at', 'kind', 'vehicle', 'recipient', 'email_status', 'emailed_at', 'read_at')
-    list_filter = ('kind', 'email_status', 'created_at')
+    list_display = ('created_at', 'kind', 'vehicle', 'recipient', 'critical', 'email_status', 'emailed_at', 'read_at', 'resolved_at')
+    list_filter = (
+        'kind', 'critical', ('read_at', admin.EmptyFieldListFilter), ('resolved_at', admin.EmptyFieldListFilter), 'email_status',
+        'created_at',
+    )
     search_fields = ('vehicle__imat', 'recipient__email', 'recipient__last_name')
     list_select_related = ('vehicle', 'recipient')
     actions = ['cancel_emails_and_reminders']

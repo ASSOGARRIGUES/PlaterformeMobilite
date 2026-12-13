@@ -1,7 +1,6 @@
 """Création des notifications et envoi de leurs e-mails. Cette app ne dépend d'aucune app métier du type garage : c'est
 l'appelant qui décide des destinataires et des textes."""
 from datetime import timedelta
-from functools import partial
 from smtplib import SMTPRecipientsRefused
 
 import sentry_sdk
@@ -15,12 +14,13 @@ EMAIL_RETRY_HOURS = 48
 
 
 def notify(kind, recipients, message, dedup_key, *, email_subject, vehicle=None, contract=None, author=None, series='',
-           email_note=None) -> list:
+           email_note=None, critical=False) -> list:
     """Seul point de création : une notification par destinataire, au plus une par événement (`dedup_key`), et les e-mails
     programmés après le commit. Renvoie les notifications créées.
 
     `author` : la personne qui vient de faire l'action, qui n'est pas prévenue. `series` : clé commune à une notification
-    et à ses rappels. `email_note(destinataire)` : phrase ajoutée à son e-mail, ou ''."""
+    et à ses rappels. `email_note(destinataire)` : phrase ajoutée à son e-mail, ou ''. `critical` : danger ou
+    interdiction légale, à mettre en avant."""
     email_status = 'pending' if NotificationConfig.get().emails_enabled else 'disabled'
     created = []
     for recipient in recipients:
@@ -30,13 +30,15 @@ def notify(kind, recipients, message, dedup_key, *, email_subject, vehicle=None,
             recipient=recipient, dedup_key=dedup_key,
             defaults={'vehicle': vehicle, 'contract': contract, 'kind': kind, 'message': message, 'series': series,
                       'email_subject': email_subject, 'email_note': email_note(recipient) if email_note else '',
-                      'email_status': email_status},
+                      'email_status': email_status, 'critical': critical},
         )
         if is_new:
             created.append(notification)
     if created and email_status == 'pending':
-        # robust : un échec d'envoi ne doit jamais faire échouer l'action déjà enregistrée
-        transaction.on_commit(partial(send_emails, [notification.pk for notification in created]), robust=True)
+        # robust : un échec d'envoi ne doit jamais faire échouer l'action déjà enregistrée. Une fonction, pas un partial :
+        # en cas d'erreur, Django lit __qualname__
+        pks = [notification.pk for notification in created]
+        transaction.on_commit(lambda: send_emails(pks), robust=True)
     return created
 
 
@@ -49,6 +51,7 @@ def _send_email(notification):
     context = {
         'user': recipient,
         'message': notification.message,
+        'critical': notification.critical,
         'vehicle_label': f'{vehicle.imat} ({vehicle.brand} {vehicle.modele})' if vehicle else '',
         'contract_number': str(contract.pk) if contract else '',
         'vehicle_url': f'{base_url}/vehicle/{vehicle.pk}?action={vehicle.action_id}' if vehicle else '',
@@ -56,7 +59,8 @@ def _send_email(notification):
                         if contract and recipient.has_perm('api.view_contract') else '',
         'note': notification.email_note,
     }
-    return recipient.send_mail(f'Mobilité - {notification.email_subject}', 'notification_email.html', context)
+    urgent = 'URGENT - ' if notification.critical else ''
+    return recipient.send_mail(f'Mobilité - {urgent}{notification.email_subject}', 'notification_email.html', context)
 
 
 def send_emails(notification_ids) -> int:
@@ -96,6 +100,15 @@ def get_emails_to_retry() -> list:
     since = timezone.now() - timedelta(hours=EMAIL_RETRY_HOURS)
     return list(Notification.objects.filter(email_status='pending', created_at__gte=since).order_by('created_at', 'id')
                 .values_list('pk', flat=True))
+
+
+def resolve_notifications(notifications) -> int:
+    """Le problème n'existe plus : les notifications du queryset quittent la liste de leurs destinataires, et leurs e-mails
+    en attente ne partiront pas. Appelé par l'app qui les a créées. Ne touche pas à `read_at` : réglée sans avoir été lue
+    reste visible dans l'admin. Renvoie leur nombre."""
+    pks = list(notifications.filter(resolved_at__isnull=True).values_list('pk', flat=True))
+    Notification.objects.filter(pk__in=pks, email_status='pending').update(email_status='resolved')
+    return Notification.objects.filter(pk__in=pks).update(resolved_at=timezone.now())
 
 
 def cancel_notifications(notifications):

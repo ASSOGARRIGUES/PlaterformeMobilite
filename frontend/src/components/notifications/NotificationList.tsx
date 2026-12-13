@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Alert, Anchor, Badge, Box, Button, Center, Group, Loader, Stack, Text, ThemeIcon, UnstyledButton } from '@mantine/core'
-import { IconAlertTriangle, IconBellCheck, IconCalendarDue, IconCar, IconClipboardCheck, IconFileDescription, IconLock, IconTool } from '@tabler/icons-react'
+import { ActionIcon, Alert, Anchor, Badge, Box, Button, Center, Group, Loader, Stack, Text, ThemeIcon } from '@mantine/core'
+import { IconAlertTriangle, IconBellCheck, IconCalendarDue, IconCar, IconCheck, IconClipboardCheck, IconFileDescription, IconLock, IconTool } from '@tabler/icons-react'
 import { useNavigate } from 'react-router-dom'
 import { humanizeDateTime } from '../../constants'
 import { useUserActions } from '../../context/UserActionsProvider'
@@ -19,31 +19,42 @@ const KIND_ICONS: Record<NotificationKindEnum, { Icon: typeof IconTool; color: s
   return_maintenance: { Icon: IconTool, color: 'gray' },
 }
 
+// Titre d'une alerte critique. Aujourd'hui toutes viennent d'un CT non valable sur un véhicule loué.
+const CRITICAL_TITLES: Partial<Record<NotificationKindEnum, string>> = {
+  ct_immobilized: 'Interdit de circuler',
+  ct_reminder: 'Interdit de circuler',
+  blocking_condition: 'Interdit de circuler',
+}
+
 type ItemProps = { notification: AppNotification; onOpen: (path: string, actionId: number) => void; onRead: () => void }
 
 function NotificationItem({ notification, onOpen, onRead }: ItemProps) {
   const { isAuthorized } = useAccessControl()
   const { current_action } = useUserActions()
-  const { vehicle, contract, message } = notification
-  const unread = !notification.read_at
+  const { vehicle, contract, message, critical } = notification
   const { Icon, color } = KIND_ICONS[notification.kind]
-  // Le message contient l'immatriculation
-  const text = <Text size="sm" fw={unread ? 600 : undefined} className="sentry-mask">{message}</Text>
-  const link = { component: 'button', type: 'button', size: 'sm', fw: 600, display: 'inline-flex', mih: { base: 48, sm: 32 }, style: { alignItems: 'center' } } as const
+  const link = {
+    component: 'button', type: 'button', size: 'sm', fw: 600, display: 'inline-flex', mih: { base: 48, sm: 32 }, style: { alignItems: 'center' },
+    ...(critical && { c: 'white', underline: 'always' as const }),
+  } as const
 
   return (
     <Group
       component="li" wrap="nowrap" align="flex-start" gap="sm" px="sm" py="sm"
-      bg={unread ? 'var(--mantine-color-blue-light)' : undefined}
-      style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}
+      bg={critical ? 'red.9' : undefined} c={critical ? 'white' : undefined}
+      style={{ borderBottom: `1px solid ${critical ? 'white' : 'var(--mantine-color-default-border)'}` }}
     >
-      <ThemeIcon variant="light" color={color} size={34} radius="md"><Icon size={19} /></ThemeIcon>
+      <ThemeIcon variant={critical ? 'white' : 'light'} color={critical ? 'red.9' : color} size={34} radius="md">
+        {critical ? <IconAlertTriangle size={22} /> : <Icon size={19} />}
+      </ThemeIcon>
       <Box flex={1} miw={0}>
-        {unread ? <UnstyledButton onClick={onRead} title="Marquer comme lue">{text}</UnstyledButton> : text}
+        {critical && <Text size="md" fw={800} tt="uppercase">{CRITICAL_TITLES[notification.kind] ?? 'Urgent'}</Text>}
+        {/* Le message contient l'immatriculation */}
+        <Text size="sm" fw={critical ? 600 : undefined} className="sentry-mask">{message}</Text>
         <Group gap="xs" mt={4}>
-          <Text size="xs" c="dimmed">{humanizeDateTime(notification.created_at)}</Text>
+          <Text size="xs" c={critical ? 'white' : 'dimmed'}>{humanizeDateTime(notification.created_at)}</Text>
           {current_action && vehicle && vehicle.action.id !== current_action.id &&
-            <Badge size="sm" radius="sm" variant="light" color="cyan" tt="none">{vehicle.action.name}</Badge>}
+            <Badge size="sm" radius="sm" variant={critical ? 'white' : 'light'} color={critical ? 'red.9' : 'cyan'} tt="none">{vehicle.action.name}</Badge>}
         </Group>
         <Group gap="md" style={{ rowGap: 0 }}>
           {vehicle && (
@@ -58,12 +69,17 @@ function NotificationItem({ notification, onOpen, onRead }: ItemProps) {
           )}
         </Group>
       </Box>
-      {unread && <Box role="img" aria-label="Non lue" w={9} h={9} mt={6} bg="blue.6" style={{ borderRadius: '50%', flexShrink: 0 }} />}
+      <ActionIcon
+        variant={critical ? 'outline' : 'default'} color={critical ? 'white' : undefined} miw={{ base: 48, sm: 32 }} mih={{ base: 48, sm: 32 }}
+        onClick={onRead} aria-label="Marquer comme lue" title="Marquer comme lue"
+      >
+        <IconCheck size={18} />
+      </ActionIcon>
     </Group>
   )
 }
 
-/** Liste des notifications (story 4.5, maquettes A1 à A3, B2 et B3). `onClose` : fermer la liste, une fois le lien ouvert. */
+/** Liste des notifications (story 4.5, maquettes A1 à A3, B2 et B3) : une notification en sort dès qu'elle est lue ou réglée. `onClose` : fermer la liste, une fois le lien ouvert. */
 export function NotificationList({ onClose }: { onClose: () => void }) {
   const [pageSize, setPageSize] = useState(NOTIFICATION_PAGE_SIZE)
   const { notifications, total, isLoading, isError, isFetching, refetch } = useNotificationList(pageSize)
@@ -72,7 +88,7 @@ export function NotificationList({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
 
   const open = (notification: AppNotification) => (path: string, actionId: number) => {
-    if (!notification.read_at) markRead(notification.id)
+    markRead(notification.id)
     const go = () => {
       onClose()
       navigate(path)

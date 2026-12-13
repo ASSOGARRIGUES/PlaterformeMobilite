@@ -1086,8 +1086,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur
-         *     `current_action`.
+         * @description Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur `current_action`. La liste ne
+         *     contient que ce qui reste à voir (ni lue, ni réglée), les critiques en premier : son total est le compteur.
          */
         get: operations["api_notification_list"];
         put?: never;
@@ -1108,8 +1108,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur
-         *     `current_action`.
+         * @description Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur `current_action`. La liste ne
+         *     contient que ce qui reste à voir (ni lue, ni réglée), les critiques en premier : son total est le compteur.
          */
         post: operations["api_notification_read_create"];
         delete?: never;
@@ -1128,8 +1128,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur
-         *     `current_action`.
+         * @description Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur `current_action`. La liste ne
+         *     contient que ce qui reste à voir (ni lue, ni réglée), les critiques en premier : son total est le compteur.
          */
         post: operations["api_notification_read_all_create"];
         delete?: never;
@@ -2122,10 +2122,13 @@ export interface components {
             readonly id: number;
             readonly kind: components["schemas"]["NotificationKindEnum"];
             readonly message: string;
+            /**
+             * Critique
+             * @description Danger ou interdiction légale : mise en avant, en tête de liste et dans l'e-mail
+             */
+            readonly critical: boolean;
             /** Format: date-time */
             readonly created_at: string;
-            /** Format: date-time */
-            readonly read_at: string | null;
             readonly vehicle: components["schemas"]["NotificationVehicle"] | null;
             readonly contract: components["schemas"]["NotificationContract"] | null;
         };
@@ -5528,7 +5531,6 @@ export interface operations {
                 limit?: number;
                 /** @description The initial index from which to return the results. */
                 offset?: number;
-                unread?: boolean;
             };
             header?: never;
             path?: never;

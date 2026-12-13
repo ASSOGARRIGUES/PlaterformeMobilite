@@ -6,20 +6,23 @@ const RESOURCE = 'notification'
 export const NOTIFICATION_PAGE_SIZE = 20
 const REFRESH_MS = 5 * 60 * 1000
 
-/** Nombre de notifications non lues (story 4.5), relu toutes les 5 minutes et au retour sur la fenêtre. 0 tant qu'il est
- * inconnu : pas de compteur faux. Un échec reste silencieux : la lecture suivante réessaiera. */
-export function useUnreadCount(): number {
+/** Nombre de notifications qui restent à voir (ni lues, ni réglées) et présence d'une critique, relus toutes les 5 minutes
+ * et au retour sur la fenêtre. 0 tant qu'il est inconnu : pas de compteur faux. Un échec reste silencieux : la lecture
+ * suivante réessaiera. `label` : texte pour les lecteurs d'écran, vide s'il n'y en a aucune. */
+export function useUnreadNotifications() {
   const { data } = useList<AppNotification>({
     resource: RESOURCE,
-    filters: [{ field: 'unread', operator: 'eq', value: true }],
-    pagination: { current: 1, pageSize: 1 },
+    pagination: { current: 1, pageSize: 1 }, // les critiques sont en tête : la première suffit
     errorNotification: false,
     queryOptions: { refetchInterval: REFRESH_MS, refetchOnWindowFocus: true },
   })
-  return data?.total ?? 0
+  const unread = data?.total ?? 0
+  const critical = data?.data[0]?.critical ?? false
+  const label = unread === 0 ? '' : `${unread} ${unread > 1 ? 'notifications non lues' : 'notification non lue'}${critical ? ', alerte critique' : ''}`
+  return { unread, critical, label }
 }
 
-/** Mes notifications, toutes Actions confondues, la plus récente en premier. « Afficher plus » agrandit `pageSize`. */
+/** Mes notifications qui restent à voir, toutes Actions confondues, les critiques puis les plus récentes en premier. « Afficher plus » agrandit `pageSize`. */
 export function useNotificationList(pageSize: number) {
   const { data, isLoading, isError, isFetching, refetch } = useList<AppNotification>({
     resource: RESOURCE,

@@ -39,7 +39,7 @@ from .alerts import (
     get_config, load_maintenance_data, compute_maintenance_summary, is_signalement_open, get_blocking_conditions,
     apply_automatic_maintenance,
 )
-from .notifications import notify_blocking_condition
+from .notifications import notify_blocking_condition, schedule_refresh
 from .audit import (
     log_field_change, log_task_added, log_task_deleted, log_task_dismissed, get_audit_logs_for_sheet,
     format_parts, format_photo_ids, log_damage_added, log_damage_deleted, format_measurements,
@@ -77,6 +77,7 @@ def _confirm_maintenance(sheet, sheet_kind, confirmed_conditions, user):
     # Rechargé : le relevé vient de changer le kilométrage en base (update() du signal)
     vehicle = Vehicle.objects.select_related('parking', 'action').get(pk=sheet.vehicle_id)
     sheet.vehicle = vehicle
+    schedule_refresh(vehicle.pk)  # la fiche a pu régler un problème ; sans effet si la validation est annulée
     if vehicle.status == 'maintenance':
         return None
     conditions = get_blocking_conditions(vehicle)
@@ -672,6 +673,7 @@ class TechnicalControlViewSet(GarageMultiActionMixin, mixins.CreateModelMixin, m
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        schedule_refresh(serializer.instance.vehicle_id)
         return self._read_response(serializer, status.HTTP_201_CREATED)
 
     @extend_schema(responses=TechnicalControlSerializer)
@@ -686,6 +688,7 @@ class TechnicalControlViewSet(GarageMultiActionMixin, mixins.CreateModelMixin, m
         serializer = self.get_serializer(instance, data=request.data, partial=kwargs.pop('partial', False))
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        schedule_refresh(instance.vehicle_id)
         instance._prefetched_objects_cache = {}  # défaillances remplacées : comme UpdateModelMixin de DRF
         return self._read_response(serializer, status.HTTP_200_OK)
 
@@ -729,6 +732,7 @@ class VehicleStatusView(APIView):
             set_available_checked(request, vehicle, save)
         else:
             save()
+        schedule_refresh(vehicle.pk)
         return Response({'status': vehicle.status})
 
 

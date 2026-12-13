@@ -17,6 +17,7 @@ from notifications.models import Notification, NotificationConfig
 from notifications.services import cancel_notifications
 from .models import InspectionSheet, InspectionWearMeasurement, MaintenanceOverride, TaskCatalog
 from .test_blocking import DAY, GuardsBase
+from .test_technical_control import pdf_b64
 
 User = get_user_model()
 SEND = 'core.models.EmailMultiAlternatives.send'
@@ -250,8 +251,8 @@ class DailyCheckTestCase(NotificationBase):
         self.assertEqual(self.recipients('ct_immobilized'), ['g@test.com', 'r@test.com'])
 
 
-class ActionNotificationTestCase(NotificationBase):
-    """Notifications créées par une action : validation d'une fiche, retour d'un contrat."""
+class ActionHelpers:
+    """Actions qui créent ou règlent des notifications : validation d'une fiche, retour d'un contrat."""
 
     def setUp(self):
         super().setUp()
@@ -274,6 +275,17 @@ class ActionNotificationTestCase(NotificationBase):
             response = self.client.post(url, {'confirmed_conditions': keys}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         return sheet
+
+    def end(self, contract):
+        self.client.force_authenticate(user=self.referent)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.patch(f'/api/contract/{contract.id}/end/',
+                                         {'end_kilometer': 10300, 'price': 500, 'deposit': 100, 'discount': 0})
+        self.assertEqual(response.status_code, 200, response.data)
+
+
+class ActionNotificationTestCase(ActionHelpers, NotificationBase):
+    """Notifications créées par une action : validation d'une fiche, retour d'un contrat."""
 
     def test_blocking_condition_on_a_rented_vehicle(self):
         contract = self.rent()
@@ -299,13 +311,6 @@ class ActionNotificationTestCase(NotificationBase):
         self.client.post(url, {'confirmed_conditions': keys}, format='json')
         self.assertEqual(set(Notification.objects.values_list('dedup_key', flat=True)),
                          {f'blocking:{contract.pk}:intervention-{sheet.pk}'})
-
-    def end(self, contract):
-        self.client.force_authenticate(user=self.referent)
-        with self.captureOnCommitCallbacks(execute=True):
-            response = self.client.patch(f'/api/contract/{contract.id}/end/',
-                                         {'end_kilometer': 10300, 'price': 500, 'deposit': 100, 'discount': 0})
-        self.assertEqual(response.status_code, 200, response.data)
 
     def test_return_in_maintenance(self):
         self.measure(self.today - 5 * DAY, 1)
@@ -348,7 +353,8 @@ class EmailTestCase(NotificationBase):
         self.run_check()
         self.assertEqual(len(mail.outbox), 5)
         referent, garagiste = self.mail_to(self.referent), self.mail_to(self.garagiste)
-        self.assertEqual(referent.subject, 'Mobilité - CT non valable : AA-401-AA doit revenir au garage')
+        self.assertEqual(referent.subject, 'Mobilité - URGENT - CT non valable : AA-401-AA doit revenir au garage')
+        self.assertIn('*** URGENT ***\nCT expiré le', referent.body)
         self.assertIn(f'https://mobilite.test/vehicle/{self.vehicle.pk}?action={self.action_a.pk}\n', referent.body)
         self.assertIn(f'https://mobilite.test/contract/1234?action={self.action_a.pk}\n', referent.body)
         self.assertIn("Vous recevrez un rappel chaque jour tant que le véhicule n'est pas rentré.", referent.body)
@@ -434,3 +440,104 @@ class EmailTestCase(NotificationBase):
         self.run_check(days=1)
         self.assertEqual(set(Notification.objects.filter(kind='ct_reminder').values_list('vehicle', flat=True)), {self.vehicle_b.pk})
         self.assertEqual([m.to for m in mail.outbox], [['r@test.com']])
+
+
+class SettledTestCase(ActionHelpers, NotificationBase):
+    """Une notification est réglée quand son problème n'existe plus, qu'elle ait été lue ou non."""
+
+    def open_kinds(self, **filters):
+        return sorted(set(Notification.objects.filter(resolved_at__isnull=True, **filters).values_list('kind', flat=True)))
+
+    def call(self, user, method, url, data, status=200):
+        self.client.force_authenticate(user=user)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = getattr(self.client, method)(url, data, format='json')
+        self.assertEqual(response.status_code, status, response.data)
+
+    def test_return_settles_the_alert_and_its_reminders_for_everyone(self):
+        contract = self.rent()
+        other = self.rent(self.vehicle_b)
+        self.expired_ct()
+        self.expired_ct(vehicle=self.vehicle_b)
+        self.run_check()
+        self.run_check(days=1)
+        self.assertEqual(self.open_kinds(vehicle=self.vehicle), ['ct_immobilized', 'ct_reminder'])
+        self.assertFalse(Notification.objects.filter(critical=False).exists())
+        self.end(contract)
+        self.assertEqual(self.open_kinds(vehicle=self.vehicle), ['return_maintenance'])
+        self.assertFalse(Notification.objects.get(kind='return_maintenance', recipient=self.garagiste).critical)
+        self.assertEqual(self.open_kinds(contract=other), ['ct_immobilized', 'ct_reminder'])
+
+    def test_new_ct_settles_then_a_correction_reopens(self):
+        self.rent()
+        self.expired_ct()
+        self.run_check()
+        new = self.ct(self.today)
+        self.run_check()
+        self.assertEqual(self.open_kinds(), [])
+        new.delete()  # saisi par erreur
+        self.run_check()
+        self.assertEqual(self.open_kinds(), ['ct_immobilized'])
+
+    def test_ct_entered_in_the_app_settles_at_once(self):
+        self.rent()
+        self.expired_ct()
+        self.run_check()
+        self.call(self.responsable, 'post', '/api/garage/technical-control/', {
+            'vehicle': self.vehicle.pk, 'date': str(self.today), 'kind': 'periodic', 'result': 'favorable',
+            'mileage': 10500, 'scan': pdf_b64(), 'plate_read': self.vehicle.imat,
+        }, 201)
+        self.assertEqual(self.open_kinds(), [])
+
+    def test_expiring_gives_way_to_immobilized(self):
+        self.rent()
+        self.ct_valid_until(self.today + 2 * DAY)
+        self.run_check()
+        self.assertEqual(self.open_kinds(), ['ct_expiring'])
+        self.run_check(days=3)
+        self.assertEqual(self.open_kinds(), ['ct_immobilized'])
+
+    def test_blocking_condition_settled_by_the_repair(self):
+        self.rent()
+        self.validate_critical_inspection()
+        self.run_check()
+        self.assertEqual(self.open_kinds(), ['blocking_condition'])
+        self.assertFalse(Notification.objects.filter(critical=True).exists())
+        repair = self.intervention(self.today, 10200, [self.pads], status='open')
+        self.call(self.garagiste, 'post', f'/api/garage/intervention/{repair.pk}/validate/', {})
+        self.assertEqual(self.open_kinds(), [])
+
+    def test_blocking_condition_is_critical_when_the_ct_is_not_valid(self):
+        self.expired_ct()
+        self.rent()
+        self.validate_critical_inspection()
+        self.assertFalse(Notification.objects.filter(critical=False).exists())
+
+    def test_return_maintenance_settled_once_available(self):
+        self.measure(self.today - 5 * DAY, 1)
+        self.end(self.rent())
+        self.run_check()
+        self.assertEqual(self.open_kinds(), ['return_maintenance'])
+        self.call(self.responsable, 'post', f'/api/garage/vehicle/{self.vehicle.pk}/status/',
+                  {'status': 'available', 'override_reason': self.REASON})
+        self.assertEqual(self.open_kinds(), [])
+
+    def test_archived_vehicle_is_settled_by_the_daily_check(self):
+        Notification.objects.create(recipient=self.garagiste, vehicle=self.vehicle, kind='counter_visit_due', message='CT', dedup_key='x')
+        self.vehicle.archived = True
+        self.vehicle.save()
+        self.assertIn('notifications réglées (1)', self.run_check())
+        self.assertEqual(self.open_kinds(), [])
+
+    def test_a_failure_never_blocks_the_action(self):
+        contract = self.rent()
+        self.expired_ct()
+        self.run_check()
+        self.measure(self.today - 5 * DAY, 1)  # retour en maintenance : un e-mail part aussi
+        with mock.patch('garage.notifications.technical_control_events', side_effect=ValueError), \
+                mock.patch('notifications.services._send_email', side_effect=ValueError), \
+                self.assertLogs('django.test', level='ERROR') as logs:
+            self.end(contract)
+        self.assertEqual(len(logs.records), 2)
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, 'over')

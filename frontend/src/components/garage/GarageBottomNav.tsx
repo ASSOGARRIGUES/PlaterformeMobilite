@@ -17,7 +17,7 @@ import OpenBugReportButton from '../bugreporter/OpenBugReportButton'
 import CanAccess from '../CanAccess'
 import WearInputSetting from './WearInputSetting'
 import { NotificationsDrawer } from '../notifications/NotificationsDrawer'
-import { useUnreadCount } from '../../hooks/useNotifications'
+import { useUnreadNotifications } from '../../hooks/useNotifications'
 
 const NAV_HEIGHT = 64
 
@@ -28,7 +28,7 @@ export function GarageBottomNav() {
   const [fabOpen, setFabOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
-  const unread = useUnreadCount()
+  const { unread, critical, label } = useUnreadNotifications()
 
   // Retour Android : la page change sous la liste, qui resterait ouverte (la barre du bas n'est pas démontée)
   useEffect(() => setNotificationsOpen(false), [location.pathname])
@@ -168,9 +168,9 @@ export function GarageBottomNav() {
             <UnstyledButton
               onClick={() => setAccountOpen((o) => !o)}
               style={navItemStyle(false)}
-              aria-label={unread > 0 ? `Compte, ${unread} ${unread > 1 ? 'notifications non lues' : 'notification non lue'}` : undefined}
+              aria-label={label ? `Compte, ${label}` : undefined}
             >
-              <Indicator label={unread} disabled={unread === 0} size={18} color="red.9">
+              <Indicator label={unread} disabled={unread === 0} size={18} color={critical ? 'red.9' : 'blue.9'} processing={critical}>
                 <IconUserCircle size={22} style={{ display: 'block' }} />
               </Indicator>
               <Text size="xs">Compte</Text>
@@ -196,7 +196,7 @@ export function GarageBottomNav() {
               >
                 <IconBell size={20} />
                 <Text size="sm" fw={500} flex={1}>Notifications</Text>
-                {unread > 0 && <Badge color="red.9" circle>{unread}</Badge>}
+                {unread > 0 && <Badge color={critical ? 'red.9' : 'blue.9'} circle>{unread}</Badge>}
               </UnstyledButton>
               <Divider />
               <ActionSelector />

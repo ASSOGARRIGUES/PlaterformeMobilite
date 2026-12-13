@@ -1,6 +1,4 @@
-import django_filters
 from django.utils import timezone
-from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
@@ -11,27 +9,21 @@ from .models import Notification
 from .serializers import NotificationSerializer
 
 
-class NotificationFilter(django_filters.rest_framework.FilterSet):
-    unread = django_filters.BooleanFilter(field_name='read_at', lookup_expr='isnull')
-
-    class Meta:
-        model = Notification
-        fields = ['unread']
-
-
 class NotificationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
-    """Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur
-    `current_action`."""
+    """Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur `current_action`. La liste ne
+    contient que ce qui reste à voir (ni lue, ni réglée), les critiques en premier : son total est le compteur."""
     queryset = Notification.objects.select_related('vehicle__action', 'contract')
     serializer_class = NotificationSerializer
     permission_classes = [IsAuthenticated]
-    filter_backends = [DjangoFilterBackend]
-    filterset_class = NotificationFilter
+    filter_backends = []
 
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
             return Notification.objects.none()
-        return super().get_queryset().filter(recipient=self.request.user)
+        queryset = super().get_queryset().filter(recipient=self.request.user)
+        if self.action == 'list':  # pas pour `read` : la notification a pu être réglée depuis l'affichage de la liste
+            return queryset.filter(read_at__isnull=True, resolved_at__isnull=True).order_by('-critical', '-created_at', '-id')
+        return queryset
 
     @extend_schema(request=None, responses={204: None})
     @action(detail=True, methods=['post'], url_path='read')

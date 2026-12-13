@@ -1,25 +1,25 @@
 import { useState } from 'react'
 import { ActionIcon, Box, Button, Group, Indicator, Popover, Title } from '@mantine/core'
-import { IconBell } from '@tabler/icons-react'
-import { useMarkNotificationsRead, useUnreadCount } from '../../hooks/useNotifications'
+import { IconBell, IconBellRinging } from '@tabler/icons-react'
+import { useMarkNotificationsRead, useUnreadNotifications } from '../../hooks/useNotifications'
 import { NotificationList } from './NotificationList'
 
-/** Cloche de l'en-tête (story 4.5, maquettes A1 à A3). Dans la PWA, la liste s'ouvre depuis « Compte » (GarageBottomNav). */
+/** Cloche de l'en-tête (story 4.5, maquettes A1 à A3). Rouge et animée seulement s'il y a une alerte critique. Dans la PWA, la liste s'ouvre depuis « Compte » (GarageBottomNav). */
 export function NotificationBell() {
   const [opened, setOpened] = useState(false)
-  const unread = useUnreadCount()
+  const { unread, critical, label } = useUnreadNotifications()
   const { markAllRead } = useMarkNotificationsRead()
 
   return (
-    <Popover opened={opened} onChange={setOpened} width={380} position="bottom-end" shadow="md" radius="md" trapFocus returnFocus>
+    <Popover opened={opened} onChange={setOpened} width={430} position="bottom-end" shadow="md" radius="md" trapFocus returnFocus>
       <Popover.Target>
-        <Indicator label={unread} disabled={unread === 0} size={18} color="red.9" offset={6}>
+        <Indicator label={unread} disabled={unread === 0} size={18} color={critical ? 'red.9' : 'blue.9'} processing={critical} offset={6}>
           <ActionIcon
-            size={36} radius="md" variant="filled" bg="rgba(255, 255, 255, 0.14)" onClick={() => setOpened((o) => !o)}
-            aria-label={unread > 0 ? `${unread} ${unread > 1 ? 'notifications non lues' : 'notification non lue'}` : 'Notifications'}
+            size={36} radius="md" variant="filled" bg={critical ? 'red.9' : 'rgba(255, 255, 255, 0.14)'} onClick={() => setOpened((o) => !o)}
+            aria-label={label || 'Notifications'}
             aria-haspopup="dialog" aria-expanded={opened}
           >
-            <IconBell size={21} />
+            {critical ? <IconBellRinging size={21} /> : <IconBell size={21} />}
           </ActionIcon>
         </Indicator>
       </Popover.Target>

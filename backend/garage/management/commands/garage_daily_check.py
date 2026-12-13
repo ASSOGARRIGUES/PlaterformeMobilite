@@ -1,8 +1,9 @@
-"""Vérification quotidienne du garage (story 4.5) : notifications liées au temps, puis mise en maintenance des véhicules
-non loués qui ont une condition bloquante. Lancée chaque jour par cron (CRONJOBS)."""
+"""Vérification quotidienne du garage (story 4.5) : notifications liées au temps, mise en maintenance des véhicules
+non loués qui ont une condition bloquante, puis notifications dont le problème est réglé. Lancée chaque jour par cron (CRONJOBS)."""
 import sentry_sdk
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from api.models import Vehicle
@@ -10,7 +11,8 @@ from garage.alerts import (
     OVERRIDE_CONTEXT_SET_AVAILABLE, apply_automatic_maintenance, compute_blocking_conditions, get_config, load_alert_data,
 )
 from garage.models import MaintenanceOverride
-from garage.notifications import notify_technical_control
+from garage.notifications import notify_technical_control, refresh_vehicle_notifications
+from notifications.models import Notification
 from notifications.services import get_emails_to_retry, send_emails
 
 
@@ -38,7 +40,9 @@ class Command(BaseCommand):
                               else f"E-mails renvoyés : {send_emails(retry)} sur {len(retry)}")
 
         today, errors = timezone.localdate(), 0
-        for pk in Vehicle.objects.filter(archived=False).order_by('pk').values_list('pk', flat=True):
+        # Un véhicule archivé n'est relu que pour régler ses notifications encore ouvertes
+        to_settle = Notification.objects.filter(resolved_at__isnull=True, vehicle__archived=True).values('vehicle')
+        for pk in Vehicle.objects.filter(Q(archived=False) | Q(pk__in=to_settle)).order_by('pk').values_list('pk', flat=True):
             try:
                 with transaction.atomic():
                     lines = self.check_vehicle(pk, today)
@@ -58,8 +62,11 @@ class Command(BaseCommand):
         data = load_alert_data([vehicle])
         lines = [f"{vehicle.imat} : {notification.kind} → {notification.recipient.get_full_name()}"
                  for notification in notify_technical_control(vehicle, data, today)]
-        if vehicle.status == 'available':
+        if vehicle.status == 'available' and not vehicle.archived:
             conditions = compute_blocking_conditions(data, vehicle, today, get_config())
             if conditions and not _is_overridden(vehicle, conditions) and apply_automatic_maintenance(vehicle):
                 lines.append(f"{vehicle.imat} : passage en maintenance ({', '.join(c['code'] for c in conditions)})")
+        settled = refresh_vehicle_notifications(pk)
+        if settled:
+            lines.append(f"{vehicle.imat} : notifications réglées ({settled})")
         return lines

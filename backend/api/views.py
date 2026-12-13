@@ -191,8 +191,10 @@ class VehicleViewSet(ArchivableModelViewSet):
             save = super().perform_update
             set_available_checked(self.request, instance, lambda: save(serializer),
                                   kilometer=data.get('kilometer'), type=data.get('type'))
-            return
-        super().perform_update(serializer)
+        else:
+            super().perform_update(serializer)
+        from garage.notifications import schedule_refresh
+        schedule_refresh(instance.pk)
 
     def validate_archived(self, instance):
         super_validate = super().validate_archived(instance)
@@ -334,6 +336,8 @@ class ContractViewSet(ArchivableModelViewSet):
         previous_status = vehicle.status
         super().perform_create(serializer)
         record_contract_override(self.request, vehicle, checked, previous_status, serializer.instance)
+        from garage.notifications import schedule_refresh
+        schedule_refresh(vehicle.pk)
 
     @transaction.atomic
     def perform_update(self, serializer):
@@ -373,7 +377,10 @@ class ContractViewSet(ArchivableModelViewSet):
         override = instance.maintenance_overrides.filter(vehicle_status='maintenance').first()
         instance.vehicle.status = 'maintenance' if override else 'available'
         instance.vehicle.save()
-        return super().destroy(request, *args, **kwargs)
+        response = super().destroy(request, *args, **kwargs)
+        from garage.notifications import schedule_refresh
+        schedule_refresh(instance.vehicle_id)
+        return response
 
     def validate_archived(self, instance):
         super_validate = super().validate_archived(instance)
@@ -444,6 +451,8 @@ class ContractViewSet(ArchivableModelViewSet):
         with transaction.atomic():
             new_contract = serializer.save()
             record_contract_override(request, source.vehicle, checked, previous_status, new_contract)
+        from garage.notifications import schedule_refresh
+        schedule_refresh(source.vehicle_id)
         return Response(
             ContractSerializer(new_contract, context={'request': request}).data,
             status=201,
@@ -513,10 +522,11 @@ class ContractViewSet(ArchivableModelViewSet):
                     contract.updateIfPaid()
                     # Story 4.3 : au retour, un véhicule à problème repasse en maintenance (kilométrage de retour compris)
                     from garage.alerts import apply_automatic_maintenance
+                    from garage.notifications import notify_return_maintenance, schedule_refresh
                     contract.vehicle.refresh_from_db()
                     if apply_automatic_maintenance(contract.vehicle):
-                        from garage.notifications import notify_return_maintenance
                         notify_return_maintenance(contract, request.user)
+                    schedule_refresh(contract.vehicle_id)
                 return Response(serializer.data, status=200)
             return Response(serializer.errors, status=400)
 

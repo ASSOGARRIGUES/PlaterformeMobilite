@@ -3336,8 +3336,8 @@ paths:
     get:
       operationId: api_notification_list
       description: |-
-        Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur
-        `current_action`.
+        Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur `current_action`. La liste ne
+        contient que ce qui reste à voir (ni lue, ni réglée), les critiques en premier : son total est le compteur.
       parameters:
       - name: limit
         required: false
@@ -3351,10 +3351,6 @@ paths:
         description: The initial index from which to return the results.
         schema:
           type: integer
-      - in: query
-        name: unread
-        schema:
-          type: boolean
       tags:
       - api
       security:
@@ -3371,8 +3367,8 @@ paths:
     post:
       operationId: api_notification_read_create
       description: |-
-        Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur
-        `current_action`.
+        Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur `current_action`. La liste ne
+        contient que ce qui reste à voir (ni lue, ni réglée), les critiques en premier : son total est le compteur.
       parameters:
       - in: path
         name: id
@@ -3392,8 +3388,8 @@ paths:
     post:
       operationId: api_notification_read_all_create
       description: |-
-        Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur
-        `current_action`.
+        Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur `current_action`. La liste ne
+        contient que ce qui reste à voir (ni lue, ni réglée), les critiques en premier : son total est le compteur.
       tags:
       - api
       security:
@@ -6230,15 +6226,16 @@ components:
         message:
           type: string
           readOnly: true
+        critical:
+          type: boolean
+          readOnly: true
+          title: Critique
+          description: 'Danger ou interdiction légale : mise en avant, en tête de
+            liste et dans l''e-mail'
         created_at:
           type: string
           format: date-time
           readOnly: true
-        read_at:
-          type: string
-          format: date-time
-          readOnly: true
-          nullable: true
         vehicle:
           allOf:
           - $ref: '#/components/schemas/NotificationVehicle'
@@ -6252,10 +6249,10 @@ components:
       required:
       - contract
       - created_at
+      - critical
       - id
       - kind
       - message
-      - read_at
       - vehicle
     NotificationContract:
       type: object

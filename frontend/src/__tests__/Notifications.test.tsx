@@ -20,8 +20,8 @@ vi.mock('@refinedev/core', () => ({
   useInvalidate: () => invalidate,
   useCustomMutation: () => ({ mutateAsync: mutate }),
   useGetIdentity: () => ({ data: { first_name: 'Karim', last_name: 'B.' } }),
-  useList: (props: { filters?: unknown[]; pagination: { pageSize: number }; queryOptions: Record<string, unknown> }) => {
-    if (props.filters) return { data: state.isError ? undefined : { data: [], total: unread } }
+  useList: (props: { pagination: { pageSize: number }; queryOptions: Record<string, unknown> }) => {
+    if (props.pagination.pageSize === 1) return { data: state.isError ? undefined : { data: notifications.slice(0, 1), total: unread } }
     listCalls.push(props)
     return {
       data: state.isError ? undefined : { data: notifications, total: total ?? notifications.length },
@@ -70,12 +70,14 @@ afterEach(cleanup)
 
 const mine: AppNotification = {
   id: 10, kind: NotificationKindEnum.ct_immobilized, message: 'CT expiré le 11/12/2026 : AB-123-CD est loué.', created_at: '2026-12-13T06:00:00+01:00',
-  read_at: null, vehicle: { id: 12, imat: 'AB-123-CD', action: { id: 1, name: 'Garrigues' } }, contract: { id: 214, action: 1 },
+  critical: false, vehicle: { id: 12, imat: 'AB-123-CD', action: { id: 1, name: 'Garrigues' } }, contract: { id: 214, action: 1 },
 }
 const elsewhere: AppNotification = {
   id: 9, kind: NotificationKindEnum.ct_expiring, message: "CT de JK-012-LM valable jusqu'au 24/12/2026.", created_at: '2026-12-12T06:00:00+01:00',
-  read_at: null, vehicle: { id: 20, imat: 'JK-012-LM', action: { id: 2, name: 'En Chemin' } }, contract: null,
+  critical: false, vehicle: { id: 20, imat: 'JK-012-LM', action: { id: 2, name: 'En Chemin' } }, contract: null,
 }
+
+const critical: AppNotification = { ...mine, id: 11, critical: true }
 
 const wrap = (ui: ReactNode) => render(<MantineProvider>{ui}</MantineProvider>)
 const openBell = async () => {
@@ -99,12 +101,19 @@ describe('Cloche (maquettes A1 à A3)', () => {
     expect(screen.queryByText('0')).toBeNull()
   })
 
+  it('une alerte critique se distingue sur la cloche et dans la liste', async () => {
+    notifications = [critical, elsewhere]
+    await openBell()
+    expect(screen.getByRole('button', { name: '2 notifications non lues, alerte critique', hidden: true })).toBeTruthy()
+    expect(screen.getAllByText('Interdit de circuler')).toHaveLength(1)
+  })
+
   it("liste les notifications ; seule celle d'une autre Action porte son nom", async () => {
     await openBell()
     expect(screen.getByText(mine.message)).toBeTruthy()
     expect(screen.getByText('En Chemin')).toBeTruthy()
     expect(screen.queryByText('Garrigues')).toBeNull()
-    expect(screen.getAllByRole('img', { name: 'Non lue' })).toHaveLength(2)
+    expect(screen.queryByText('Interdit de circuler')).toBeNull()
     expect(screen.getByRole('button', { name: /Contrat n° 214/ })).toBeTruthy()
     expect(listCalls[0].queryOptions).toMatchObject({ refetchInterval: 300000, refetchOnWindowFocus: true })
   })
@@ -136,7 +145,9 @@ describe('Cloche (maquettes A1 à A3)', () => {
 
   it('marquer une ou toutes comme lues', async () => {
     await openBell()
-    fireEvent.click(screen.getByText(mine.message))
+    fireEvent.click(screen.getByText(mine.message)) // toucher le texte ne fait rien disparaître
+    expect(posted()).toEqual([])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Marquer comme lue' })[0])
     fireEvent.click(screen.getByRole('button', { name: 'Tout marquer comme lu' }))
     expect(posted()).toEqual(['http://api/notification/10/read/', 'http://api/notification/read-all/'])
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ resource: 'notification', invalidates: ['list'] }))

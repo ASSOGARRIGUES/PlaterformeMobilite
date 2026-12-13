@@ -3,11 +3,14 @@ et l'envoi sont dans l'app notifications."""
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
+from api.models import Vehicle
 from notifications.models import Notification
-from notifications.services import is_series_cancelled, notify
-from .alerts import _d, get_blocking_conditions, get_config, get_ct_rule, technical_control_summary
+from notifications.services import is_series_cancelled, notify, resolve_notifications
+from .alerts import _d, get_blocking_conditions, get_config, get_ct_rule, load_alert_data, technical_control_summary
 
 GARAGISTE_GROUP = 'Garagiste'
 REFERENT_MANAGER_GROUP = 'Responsable référents'
@@ -24,6 +27,9 @@ RECIPIENTS = {
 }
 # Genres liés à un contrat : sans contrat actif (D1), seuls les garagistes sont prévenus.
 COUNTER_VISIT_KINDS = ('counter_visit_due', 'counter_visit_deadline')
+
+# Genres liés au temps : leur état se recalcule chaque jour (technical_control_events).
+CT_KINDS = ('ct_expiring', 'ct_immobilized', 'ct_reminder', *COUNTER_VISIT_KINDS)
 
 COUNTER_VISIT_NOTICE_DAYS = 14
 
@@ -87,6 +93,7 @@ def notify_blocking_condition(vehicle, sheet, sheet_kind, conditions, author):
         f"{name} du {_d(sheet.start_date)}. {_labels(conditions)} "
         f"{vehicle.imat} est loué : il passera en maintenance à son retour.",
         f"blocking:{contract.pk if contract else 'none'}:{sheet_kind}-{sheet.pk}", author=author,
+        critical=any(condition['code'] == 'ct_immobilized' for condition in conditions),
     )
 
 
@@ -112,9 +119,9 @@ def _immobilized_message(vehicle, summary):
     return f"{cause} : {vehicle.imat} est loué et doit revenir au garage. Il ne peut plus circuler."
 
 
-def _notify_immobilized(vehicle, contract, ref, summary, today, config):
-    """CT immobilisant, puis ses rappels : même série, arrêtée si elle est annulée dans l'admin."""
-    message, series = _immobilized_message(vehicle, summary), f'ct_immobilized:{ref}'
+def _notify_immobilized(vehicle, contract, message, series, today, config):
+    """CT immobilisant, puis ses rappels : même série, arrêtée si elle est annulée dans l'admin. Toujours critique : le
+    véhicule est loué alors qu'il n'a plus le droit de circuler."""
     interval = config.ct_reminder_interval_days
 
     def note(recipient):  # maquette C1 : seulement pour ceux qui recevront les rappels
@@ -125,51 +132,95 @@ def _notify_immobilized(vehicle, contract, ref, summary, today, config):
 
     last = Notification.objects.filter(series=series).order_by('-created_at').first()
     if last is None:
-        return _notify('ct_immobilized', vehicle, contract, message, series, series=series, email_note=note)
+        return _notify('ct_immobilized', vehicle, contract, message, series, series=series, email_note=note, critical=True)
     if interval == 0 or (today - timezone.localdate(last.created_at)).days < interval or is_series_cancelled(series):
         return []
-    return _notify('ct_reminder', vehicle, contract, f"Rappel. {message}", f'ct_reminder:{ref}:{today.isoformat()}',
-                   series=series, email_note=note)
+    return _notify('ct_reminder', vehicle, contract, f"Rappel. {message}",
+                   f"{series.replace('ct_immobilized', 'ct_reminder')}:{today.isoformat()}",
+                   series=series, email_note=note, critical=True)
 
 
-def notify_technical_control(vehicle, data, today) -> list:
-    """Notifications de CT du jour. `data` : load_alert_data. Compare des intervalles : un passage manqué est rattrapé."""
-    config = get_config()
+def technical_control_events(vehicle, contract, data, today, config) -> list:
+    """Événements de CT vrais aujourd'hui : (genre, clé, message). Sert à créer les notifications et à savoir lesquelles
+    sont réglées. `data` : load_alert_data. Compare des intervalles : un passage manqué est rattrapé."""
+    if vehicle.archived:
+        return []
     summary = technical_control_summary(
         data['controls_by_vehicle'][vehicle.pk], get_ct_rule(vehicle.type, data['ct_rules']), today, config,
     )
     if summary is None or summary['status'] == 'not_required':
         return []
-    created = []
-    contract = get_active_contract(vehicle)
+    events = []
     if vehicle.status == 'rented':
         ref = f"{summary['id']}:{contract.pk if contract else 'none'}"
         if summary['status'] == 'expiring_soon':
-            created += _notify(
-                'ct_expiring', vehicle, contract,
+            events.append((
+                'ct_expiring', f'ct_expiring:{ref}',
                 f"CT de {vehicle.imat} valable jusqu'au {_d(summary['expiry_date'])}. "
                 "Le véhicule est loué : prévoir son passage au contrôle.",
-                f'ct_expiring:{ref}',
-            )
+            ))
         elif summary['status'] == 'immobilized':
-            created += _notify_immobilized(vehicle, contract, ref, summary, today, config)
+            events.append(('ct_immobilized', f'ct_immobilized:{ref}', _immobilized_message(vehicle, summary)))
 
     # Contre-visite : véhicule loué ou non, y compris un R déjà immobilisé
     deadline = summary['counter_visit_deadline']
     if deadline is not None:
         if today > deadline:
-            created += _notify(
-                'counter_visit_deadline', vehicle, contract,
+            events.append((
+                'counter_visit_deadline', f"counter_visit_deadline:{summary['id']}",
                 f"Contre-visite de {vehicle.imat} non faite avant le {_d(deadline)} : "
                 "un nouveau contrôle technique complet est nécessaire.",
-                f"counter_visit_deadline:{summary['id']}",
-            )
+            ))
         elif deadline - today <= timedelta(days=COUNTER_VISIT_NOTICE_DAYS):
             defects = {'major_defects': 'majeures', 'critical_defects': 'critiques'}[summary['result']]
-            created += _notify(
-                'counter_visit_due', vehicle, contract,
+            events.append((
+                'counter_visit_due', f"counter_visit_due:{summary['id']}",
                 f"Contre-visite de {vehicle.imat} à faire avant le {_d(deadline)} "
                 f"(CT du {_d(summary['original_date'] or summary['date'])}, défaillances {defects}).",
-                f"counter_visit_due:{summary['id']}",
-            )
+            ))
+    return events
+
+
+def notify_technical_control(vehicle, data, today) -> list:
+    """Notifications de CT du jour."""
+    config, contract = get_config(), get_active_contract(vehicle)
+    created = []
+    for kind, key, message in technical_control_events(vehicle, contract, data, today, config):
+        if kind == 'ct_immobilized':
+            created += _notify_immobilized(vehicle, contract, message, key, today, config)
+        else:
+            created += _notify(kind, vehicle, contract, message, key)
     return created
+
+
+# ── Notifications réglées ────────────────────────────────────────────────────
+
+def refresh_vehicle_notifications(vehicle_pk) -> int:
+    """Règle les notifications du véhicule dont le problème n'existe plus, et renvoie leur nombre. Une notification de CT
+    redevenue vraie (saisie d'un CT corrigée) est rouverte : sa clé l'empêcherait d'être créée de nouveau."""
+    notifications = Notification.objects.filter(vehicle=vehicle_pk)
+    if not notifications.exists():
+        return 0
+    vehicle, today = Vehicle.objects.get(pk=vehicle_pk), timezone.localdate()
+    opened = notifications.filter(resolved_at__isnull=True)
+
+    events = technical_control_events(vehicle, get_active_contract(vehicle), load_alert_data([vehicle]), today, get_config())
+    keys = [key for _, key, _ in events]
+    # Un rappel porte la clé de son alerte dans `series`
+    still_true = notifications.filter(kind__in=CT_KINDS).filter(Q(dedup_key__in=keys) | Q(series__in=keys))
+    still_true.filter(resolved_at__isnull=False).update(resolved_at=None)
+    settled = Q(kind__in=CT_KINDS) & ~Q(pk__in=list(still_true.values_list('pk', flat=True)))
+
+    if vehicle.status != 'maintenance' or vehicle.archived:
+        settled |= Q(kind='return_maintenance')
+    # Un renouvellement n'est pas un retour : c'est le statut du véhicule qui compte, pas le contrat de la notification
+    if opened.filter(kind='blocking_condition').exists() and (
+            vehicle.status != 'rented' or not get_blocking_conditions(vehicle, today)):
+        settled |= Q(kind='blocking_condition')
+    return resolve_notifications(opened.filter(settled))
+
+
+def schedule_refresh(vehicle_pk):
+    """À appeler après une action qui peut régler un problème. Après le commit et sans jamais faire échouer l'action ; le
+    passage quotidien rattrape ce qui aurait été manqué."""
+    transaction.on_commit(lambda: refresh_vehicle_notifications(vehicle_pk), robust=True)
