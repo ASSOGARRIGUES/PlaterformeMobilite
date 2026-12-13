@@ -983,6 +983,41 @@ class UserActionViewSetTest(BaseAPITest):
         self.user.refresh_from_db()
         self.assertEqual(self.user.current_action, new_action)
 
+    def test_non_member_cannot_switch_to_foreign_action(self):
+        foreign_action = make_action('ForeignAction')
+        foreign_beneficiary = make_beneficiary(foreign_action)
+        user = make_user('member@test.com', action=self.action,
+                         perms=('view_beneficiary', 'change_beneficiary'))
+        self.client.force_authenticate(user=user)
+        url = f'/api/beneficiary/{foreign_beneficiary.pk}/'
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+        r = self.client.post('/api/user-actions/', {'current_action': foreign_action.pk})
+
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('current_action', r.data)
+        user.refresh_from_db()
+        self.assertEqual(user.current_action, self.action)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.patch(url, {'city': 'Lyon'}).status_code, 404)
+
+    def test_member_can_switch_to_own_action(self):
+        second_action = make_action('SecondAction')
+        user = make_user('member@test.com', action=self.action)
+        user.actions.add(second_action)
+        self.client.force_authenticate(user=user)
+        r = self.client.post('/api/user-actions/', {'current_action': second_action.pk})
+        self.assertEqual(r.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.current_action, second_action)
+
+    def test_superuser_can_switch_to_any_action(self):
+        foreign_action = make_action('ForeignAction')
+        r = self.client.post('/api/user-actions/', {'current_action': foreign_action.pk})
+        self.assertEqual(r.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.current_action, foreign_action)
+
     def test_superuser_sees_all_actions_in_list(self):
         other_action = make_action('OtherAction')
         r = self.client.get('/api/user-actions/')
