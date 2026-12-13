@@ -15,8 +15,8 @@ export const BLOCKED_ACTIONS: Record<BlockedAction, { title: string; force: stri
 // Échap ferme toutes les modales ouvertes : sans cet attribut, le formulaire de contrat dessous se fermerait aussi.
 const KEEP_FORM_OPEN = { 'data-mantine-stop-propagation': true }
 
-// À partir de xs : largeur du texte, sans rétrécir (le texte serait tronqué). px="md" : la paire la plus longue tient dans la modale de 440 px.
-const FOOTER_BUTTON = { ...KEEP_FORM_OPEN, flex: { base: 1, xs: 'none' }, px: 'md', size: 'lg', fz: 'md' }
+// flex="none" : le texte n'est pas tronqué côte à côte, et la hauteur n'est pas écrasée une fois empilés (téléphone). px="md" : la paire la plus longue tient dans la modale de 440 px.
+const FOOTER_BUTTON = { ...KEEP_FORM_OPEN, flex: 'none', px: 'md', size: 'lg', fz: 'md' }
 
 type Props = {
   action: BlockedAction
