@@ -241,6 +241,7 @@ EMAIL_HOST_USER = getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
+EMAIL_TIMEOUT = 5  # secondes : un serveur SMTP en panne ne doit pas retenir une requête (gunicorn la coupe à 30 s)
 DEFAULT_FROM_EMAIL = getenv("DEFAULT_FROM_EMAIL", "")
 SERVER_EMAIL = getenv("SERVER_EMAIL", "")
 
@@ -302,6 +303,7 @@ SPECTACULAR_SETTINGS = {
         'TechnicalControlResultEnum': 'garage.models.TechnicalControl.RESULT_CHOICES',
         'TechnicalControlExpirySourceEnum': 'garage.models.TechnicalControl.EXPIRY_SOURCE_CHOICES',
         'DefectSeverityEnum': 'garage.models.TechnicalControlDefect.SEVERITY_CHOICES',
+        'NotificationKindEnum': 'garage.models.Notification.KIND_CHOICES',
         'CtStatusEnum': 'garage.alerts.CT_STATUS_CHOICES',
         'CtImmobilizedReasonEnum': 'garage.alerts.CT_IMMOBILIZED_REASON_CHOICES',
     }

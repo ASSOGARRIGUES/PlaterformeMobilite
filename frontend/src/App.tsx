@@ -192,6 +192,14 @@ function App() {
                                     permKey: 'garage.view_technicalcontrol',
                                     hide: true,
                                 },
+                            },
+                            {
+                                name: "garage/notification",
+                                meta: {
+                                    label: "Notifications",
+                                    permKey: true,
+                                    hide: true,
+                                },
                             }
                         ]}
                         options={{

@@ -13,6 +13,7 @@ import {
 } from "./types/schema.d";
 import {axiosInstance} from "./providers/rest-data-provider/utils";
 import {DateInputProps} from "@mantine/dates";
+import dayjs from "dayjs";
 
 
 export const ACCESS_TOKEN_KEY = 'auth_access';
@@ -134,6 +135,13 @@ export function capitalizeFirstLetter(string: string) {
 
 export function humanizeDate(date: string) {
     return new Date(date).toLocaleDateString('fr-FR');
+}
+
+/** « Aujourd'hui, 06:00 », « Hier, 16:42 » ou « 08/12/2026, 11:15 ». */
+export function humanizeDateTime(date: string) {
+    const day = dayjs(date), today = dayjs().startOf('day');
+    const prefix = day.isSame(today, 'day') ? "Aujourd'hui" : day.isSame(today.subtract(1, 'day'), 'day') ? 'Hier' : humanizeDate(date);
+    return `${prefix}, ${day.format('HH:mm')}`;
 }
 
 export function humanizeNumber(number: number) {

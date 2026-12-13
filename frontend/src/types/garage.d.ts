@@ -120,3 +120,6 @@ type TechnicalControlPayload = Omit<components["schemas"]["MutationTechnicalCont
 };
 // Le schéma OpenAPI ne reflète pas la clé "warnings" ajoutée aux réponses de création et de modification
 type TechnicalControlSaveResponse = TechnicalControl & { warnings: InterventionValidateWarning[] };
+
+// ── Notifications (story 4.5) ────────────────────────────────────────────────
+type GarageNotification = components["schemas"]["Notification"];

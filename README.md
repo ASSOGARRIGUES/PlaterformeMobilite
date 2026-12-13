@@ -139,6 +139,24 @@ docker-compose up -d
 
 Migrations and initial data are applied automatically by `entrypoint.sh`.
 
+### Daily garage check (cron)
+
+`garage_daily_check` creates the time-based notifications (in the app and by e-mail), retries the e-mails that failed in the last 48 hours, and puts non-rented vehicles with a blocking condition in maintenance. Run it once a day, early in the morning, from the **host's** crontab (not `CRONJOBS`: the container does not start a cron daemon):
+
+```cron
+0 6 * * * docker exec mobilite-backend python manage.py garage_daily_check
+# Preprod (container without a fixed name):
+0 6 * * * docker compose -p mobilite-preprod exec -T backend python manage.py garage_daily_check
+```
+
+The time is the host's: the dates are compared in `Europe/Paris`. Running it twice creates nothing more, and a missed day is caught up. Before installing the cron, check what it would do (nothing is written or sent):
+
+```bash
+docker exec mobilite-backend python manage.py garage_daily_check --dry-run
+```
+
+E-mail links use `BASE_URL`.
+
 ### Frontend static asset caching
 
 `frontend/webserver/default.conf` sets explicit `Cache-Control` headers for the frontend build output served by nginx:

@@ -1,0 +1,14 @@
+{% autoescape off %}Bonjour {{ user.first_name }},
+
+{{ message }}
+
+Véhicule : {{ vehicle_label }}{% if contract_number %}
+Contrat : n° {{ contract_number }}{% endif %}
+
+Voir le véhicule : {{ vehicle_url }}{% if contract_url %}
+Voir le contrat : {{ contract_url }}{% endif %}
+{% if reminder_notice %}
+{{ reminder_notice }}
+{% endif %}
+Plateforme Mobilité — module garage
+Ce message est envoyé automatiquement, merci de ne pas y répondre.{% endautoescape %}
