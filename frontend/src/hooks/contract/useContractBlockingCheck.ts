@@ -29,7 +29,7 @@ export function useContractBlockingCheck({action, query, vehicle, vehicleLabel}:
 
     useEffect(() => setAccepted(undefined), [vehicle]);
 
-    const askOverride = (conditions: BlockingCondition[], proceed: Proceed) =>
+    const askOverride = (conditions: BlockingCondition[], proceed: Proceed, forceLabel?: string) =>
         openPanel(conditions, action, async (reason) => {
             setAccepted((previous) => ({reason, keys: [...(previous?.keys ?? []), ...conditions.map((c) => c.key)]}));
             inPanel.current = true;
@@ -38,9 +38,9 @@ export function useContractBlockingCheck({action, query, vehicle, vehicleLabel}:
             } finally {
                 inPanel.current = false;
             }
-        }, vehicleLabel);
+        }, vehicleLabel, forceLabel);
 
-    const check = async (proceed: Proceed, endDate?: string) => {
+    const check = async (proceed: Proceed, endDate?: string, forceLabel?: string) => {
         let conditions: BlockingCondition[];
         try {
             const {data} = await axiosInstance.get(`${apiUrl}/contract/blocking-check/`, {params: {...query, end_date: endDate}});
@@ -50,7 +50,7 @@ export function useContractBlockingCheck({action, query, vehicle, vehicleLabel}:
             return;
         }
         if (!conditions.every((condition) => accepted?.keys.includes(condition.key))) {
-            askOverride(conditions, proceed);
+            askOverride(conditions, proceed, forceLabel);
             return;
         }
         try {
@@ -59,16 +59,16 @@ export function useContractBlockingCheck({action, query, vehicle, vehicleLabel}:
         } catch (error) {
             // La situation a changé depuis la vérification ; toute autre erreur est déjà notifiée (errorNotification)
             const refused = getBlockingConditions(error);
-            if (refused) askOverride(refused, proceed);
+            if (refused) askOverride(refused, proceed, forceLabel);
         }
     };
 
-    const guard = async (proceed: Proceed, endDate?: string) => {
+    const guard = async (proceed: Proceed, endDate?: string, forceLabel?: string) => {
         if (busy.current) return;
         busy.current = true;
         setChecking(true);
         try {
-            await check(proceed, endDate);
+            await check(proceed, endDate, forceLabel);
         } finally {
             busy.current = false;
             setChecking(false);

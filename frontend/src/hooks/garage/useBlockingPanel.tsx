@@ -29,9 +29,9 @@ export const silentIfBlocked = ((error: unknown, values?: unknown) =>
 
 type Retry = (overrideReason: string) => Promise<unknown>
 
-type DialogProps = { action: BlockedAction; initial: BlockingCondition[]; canOverride: boolean; retry: Retry; vehicleLabel?: string }
+type DialogProps = { action: BlockedAction; initial: BlockingCondition[]; canOverride: boolean; retry: Retry; vehicleLabel?: string; forceLabel?: string }
 
-export function BlockingDialog({ action, initial, canOverride, retry, vehicleLabel }: DialogProps) {
+export function BlockingDialog({ action, initial, canOverride, retry, vehicleLabel, forceLabel }: DialogProps) {
   const [conditions, setConditions] = useState(initial)
   const [error, setError] = useState<string>()
   const [loading, setLoading] = useState(false)
@@ -53,7 +53,7 @@ export function BlockingDialog({ action, initial, canOverride, retry, vehicleLab
 
   return (
     <BlockingReasonPanel
-      action={action} conditions={conditions} canOverride={canOverride} vehicleLabel={vehicleLabel} error={error} loading={loading}
+      action={action} conditions={conditions} canOverride={canOverride} vehicleLabel={vehicleLabel} forceLabel={forceLabel} error={error} loading={loading}
       onClose={() => closeModal(MODAL_ID)} onOverride={override}
     />
   )
@@ -65,7 +65,7 @@ export function useBlockingPanel() {
   const { isAuthorized } = useAccessControl()
   const canOverride = !!isAuthorized('garage.override_maintenance_block')
 
-  const openPanel = (conditions: BlockingCondition[], action: BlockedAction, retry: Retry, vehicleLabel?: string) => {
+  const openPanel = (conditions: BlockingCondition[], action: BlockedAction, retry: Retry, vehicleLabel?: string, forceLabel?: string) => {
     openModal({
       modalId: MODAL_ID,
       // Sans titre de modale : le panneau affiche le sien, qui change à l'étape de la raison (maquettes A2/A3)
@@ -75,7 +75,7 @@ export function useBlockingPanel() {
       padding: 'lg',
       closeOnClickOutside: false,
       closeOnEscape: false,
-      children: <BlockingDialog action={action} initial={conditions} canOverride={canOverride} retry={retry} vehicleLabel={vehicleLabel} />,
+      children: <BlockingDialog action={action} initial={conditions} canOverride={canOverride} retry={retry} vehicleLabel={vehicleLabel} forceLabel={forceLabel} />,
     })
   }
 
