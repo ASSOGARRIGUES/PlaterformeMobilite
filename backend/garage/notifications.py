@@ -73,12 +73,14 @@ def get_active_contract(vehicle):
 
 # ── Création ─────────────────────────────────────────────────────────────────
 
-def notify(kind, vehicle, contract, message, dedup_key) -> list:
+def notify(kind, vehicle, contract, message, dedup_key, author=None) -> list:
     """Crée une notification par destinataire (au plus une par événement) et programme les e-mails après le commit.
-    Renvoie les notifications créées."""
+    `author` : la personne qui vient de faire l'action, qui n'est pas prévenue. Renvoie les notifications créées."""
     email_status = 'pending' if get_config().notification_emails_enabled else 'disabled'
     created = []
     for recipient in get_recipients(kind, vehicle, contract):
+        if recipient == author:
+            continue
         notification, is_new = Notification.objects.get_or_create(
             recipient=recipient, dedup_key=dedup_key,
             defaults={'vehicle': vehicle, 'contract': contract, 'kind': kind, 'message': message,
@@ -96,7 +98,7 @@ def _labels(conditions):
     return ' '.join(condition['label'] for condition in conditions)
 
 
-def notify_blocking_condition(vehicle, sheet, sheet_kind, conditions):
+def notify_blocking_condition(vehicle, sheet, sheet_kind, conditions, author):
     """Fiche validée sur un véhicule loué qui a une condition bloquante. Regroupe toutes les conditions actives (D2)."""
     contract = get_active_contract(vehicle)
     name = {'inspection': 'Contrôle', 'intervention': 'Intervention'}[sheet_kind]
@@ -104,18 +106,18 @@ def notify_blocking_condition(vehicle, sheet, sheet_kind, conditions):
         'blocking_condition', vehicle, contract,
         f"{name} du {_d(sheet.start_date)}. {_labels(conditions)} "
         f"{vehicle.imat} est loué : il passera en maintenance à son retour.",
-        f"blocking:{contract.pk if contract else 'none'}:{sheet_kind}-{sheet.pk}",
+        f"blocking:{contract.pk if contract else 'none'}:{sheet_kind}-{sheet.pk}", author,
     )
 
 
-def notify_return_maintenance(contract):
+def notify_return_maintenance(contract, author):
     """Véhicule passé en maintenance au retour. Le contrat est déjà clos : il est passé, pas recherché."""
     vehicle = contract.vehicle
     return notify(
         'return_maintenance', vehicle, contract,
         f"{vehicle.imat} est passé en maintenance au retour du contrat n° {contract.pk}. "
         f"{_labels(get_blocking_conditions(vehicle))}",
-        f'return_maintenance:{contract.pk}',
+        f'return_maintenance:{contract.pk}', author,
     )
 
 
@@ -209,14 +211,16 @@ def _send_email(notification):
     """Envoie un e-mail. Renvoie le retour de User.send_mail : True, ou l'erreur (jamais levée)."""
     vehicle, contract, recipient = notification.vehicle, notification.contract, notification.recipient
     base_url = settings.BASE_URL.rstrip('/')
+    # ?action : la page change d'Action avant de s'ouvrir (les API véhicule et contrat filtrent sur l'Action active)
     # Adresses et numéros en texte : le gabarit insérerait un séparateur de milliers (USE_THOUSAND_SEPARATOR)
     context = {
         'user': recipient,
         'message': notification.message,
         'vehicle_label': f'{vehicle.imat} ({vehicle.brand} {vehicle.modele})',
         'contract_number': str(contract.pk) if contract else '',
-        'vehicle_url': f'{base_url}/vehicle/{vehicle.pk}',
-        'contract_url': f'{base_url}/contract/{contract.pk}' if contract and recipient.has_perm('api.view_contract') else '',
+        'vehicle_url': f'{base_url}/vehicle/{vehicle.pk}?action={vehicle.action_id}',
+        'contract_url': f'{base_url}/contract/{contract.pk}?action={contract.action_id}'
+                        if contract and recipient.has_perm('api.view_contract') else '',
         'reminder_notice': _reminder_notice(notification),
     }
     subject = EMAIL_SUBJECTS[notification.kind].format(imat=vehicle.imat)

@@ -47,6 +47,7 @@ import BugList from "./pages/bugtracker/BugList";
 import ViewBroadcastModal from "./components/inappcom/ViewBroadcastModal";
 import useAccessControl from "./providers/accessControlProvider";
 import {UserActionsProvider} from "./context/UserActionsProvider";
+import {ActionFromLink} from "./components/actions/ActionFromLink";
 import VehicleTransfer from "./pages/vehicle/VehicleTransfer";
 import {ErrorComponent} from "./components/ErrorComponent";
 import VehicleReview from "./pages/VehicleReview";
@@ -238,7 +239,7 @@ function App() {
                                                             text={APP_TITLE}
                                                         />
                                                     )}>
-                                                        <Outlet />
+                                                        <ActionFromLink><Outlet /></ActionFromLink>
                                                     </Layout>
                                                 </ThemedLayoutContextProvider>
                                             </UserActionsProvider>

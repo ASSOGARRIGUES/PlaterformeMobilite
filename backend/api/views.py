@@ -516,7 +516,7 @@ class ContractViewSet(ArchivableModelViewSet):
                     contract.vehicle.refresh_from_db()
                     if apply_automatic_maintenance(contract.vehicle):
                         from garage.notifications import notify_return_maintenance
-                        notify_return_maintenance(contract)
+                        notify_return_maintenance(contract, request.user)
                 return Response(serializer.data, status=200)
             return Response(serializer.errors, status=400)
 

@@ -5,7 +5,7 @@ import {useQueryClient} from "@tanstack/react-query";
 
 type SelectiveOptional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 
-export type UserActionsContextType = SelectiveOptional<UserActions, "current_action"> & {changeCurrentAction: (actionId: number, onChanged?: () => void) => void, isFetching: boolean};
+export type UserActionsContextType = SelectiveOptional<UserActions, "current_action"> & {changeCurrentAction: (actionId: number, onChanged?: () => void, onFailed?: () => void) => void, isFetching: boolean};
 
 const UserActionsContext = createContext<UserActionsContextType | null>(null);
 
@@ -38,7 +38,7 @@ const UserActionsProvider = ({children} : {children: React.ReactNode}) => {
     const invalidate = useInvalidate();
 
     // onChanged : appelé une fois l'Action changée sur le serveur (les API filtrent dessus)
-    const changeCurrentAction = (actionId: number, onChanged?: () => void) => {
+    const changeCurrentAction = (actionId: number, onChanged?: () => void, onFailed?: () => void) => {
         // Send a POST request to the server to change the current action
         mutate({
                 url: `${apiUrl}/user-actions/`,
@@ -67,7 +67,8 @@ const UserActionsProvider = ({children} : {children: React.ReactNode}) => {
                     })
 
                     onChanged?.();
-                }
+                },
+                onError: () => onFailed?.(),
             })
 
     }

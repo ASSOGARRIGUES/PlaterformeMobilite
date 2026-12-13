@@ -277,11 +277,12 @@ class ActionNotificationTestCase(NotificationBase):
     def test_blocking_condition_on_a_rented_vehicle(self):
         contract = self.rent()
         sheet = self.validate_critical_inspection()
-        self.assertEqual(self.recipients('blocking_condition'), sorted([*self.GARAGISTES, 'r@test.com']))
+        # g@test.com a validé la fiche : pas prévenu de sa propre action
+        self.assertEqual(self.recipients('blocking_condition'), ['g2@test.com', 'r@test.com', 'resp@test.com'])
         notification = Notification.objects.get(recipient=self.referent)
         self.assertEqual(notification.dedup_key, f'blocking:{contract.pk}:inspection-{sheet.pk}')
         self.assertIn('Plaquettes : usure 1/10', notification.message)
-        self.assertEqual(len(mail.outbox), 4)
+        self.assertEqual(len(mail.outbox), 3)
 
     def test_no_blocking_notification_when_not_rented(self):
         self.validate_critical_inspection()
@@ -309,7 +310,7 @@ class ActionNotificationTestCase(NotificationBase):
         self.measure(self.today - 5 * DAY, 1)
         contract = self.rent()
         self.end(contract)
-        self.assertEqual(self.recipients('return_maintenance'), sorted([*self.GARAGISTES, 'r@test.com']))
+        self.assertEqual(self.recipients('return_maintenance'), self.GARAGISTES)  # sans le référent, qui a clôturé
         notification = Notification.objects.first()
         self.assertEqual((notification.contract, notification.dedup_key), (contract, f'return_maintenance:{contract.pk}'))
 
@@ -347,8 +348,8 @@ class EmailTestCase(NotificationBase):
         self.assertEqual(len(mail.outbox), 5)
         referent, garagiste = self.mail_to(self.referent), self.mail_to(self.garagiste)
         self.assertEqual(referent.subject, 'Mobilité - CT non valable : AA-401-AA doit revenir au garage')
-        self.assertIn(f'https://mobilite.test/vehicle/{self.vehicle.pk}\n', referent.body)
-        self.assertIn('https://mobilite.test/contract/1234\n', referent.body)
+        self.assertIn(f'https://mobilite.test/vehicle/{self.vehicle.pk}?action={self.action_a.pk}\n', referent.body)
+        self.assertIn(f'https://mobilite.test/contract/1234?action={self.action_a.pk}\n', referent.body)
         self.assertIn("Vous recevrez un rappel chaque jour tant que le véhicule n'est pas rentré.", referent.body)
         self.assertIn('rappel chaque jour', self.mail_to(self.manager).body)
         self.assertNotIn('/contract/', garagiste.body)  # sans api.view_contract

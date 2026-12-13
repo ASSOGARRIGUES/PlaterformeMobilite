@@ -18,6 +18,7 @@
 - Les garagistes et les responsables référents sont prévenus pour les véhicules de **leurs Actions**.
 - Pour un véhicule marqué loué **sans contrat en cours**, seuls les garagistes sont prévenus.
 - Un **renouvellement** n'est pas un retour : il n'envoie rien.
+- Je ne suis **pas prévenu de ce que je viens de faire** : le garagiste qui valide la fiche, ou le référent qui clôture le contrat, ne reçoit rien.
 - Les messages ne contiennent **jamais le nom du bénéficiaire**.
 
 Les échéances de CT et de contre-visite sont vérifiées **une fois par jour**. Les deux dernières lignes du tableau partent tout de suite.
@@ -46,7 +47,7 @@ Un garagiste n'a pas de lien **Contrat** : il n'a pas accès aux contrats.
 
 ## 4. Par e-mail
 
-Chaque notification part aussi par e-mail, avec le même message et les liens vers le véhicule et le contrat. Si le serveur d'e-mails est en panne, la notification reste visible dans l'application et l'e-mail est renvoyé à la vérification suivante, pendant 48 heures.
+Chaque notification part aussi par e-mail, avec le même message et les liens vers le véhicule et le contrat. Si le véhicule est dans une autre de mes Actions, le lien **change d'Action** avant d'ouvrir la page. Si le serveur d'e-mails est en panne, la notification reste visible dans l'application et l'e-mail est renvoyé à la vérification suivante, pendant 48 heures.
 
 ## 5. Régler ou arrêter les e-mails (administrateurs)
 

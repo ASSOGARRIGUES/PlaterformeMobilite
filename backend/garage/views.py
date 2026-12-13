@@ -66,13 +66,13 @@ def _validate_schema(sheet_serializer, name, request_serializer=ValidateSheetSer
     )
 
 
-def _confirm_maintenance(sheet, sheet_kind, confirmed_conditions):
+def _confirm_maintenance(sheet, sheet_kind, confirmed_conditions, user):
     """Story 4.6, dans la transaction de la validation, après l'écriture du relevé : si une condition bloquante est active
     (toute condition compte, outrepassée ou non) et que le véhicule n'est pas déjà en maintenance, la validation est
     annulée et la réponse demande une confirmation, sauf si `confirmed_conditions` (clés des conditions montrées au
     garagiste) est exactement l'ensemble des conditions actives. Une liste absente ou différente (l'état a changé
     depuis l'avertissement) donne une nouvelle demande, avec la liste à jour. Une fois confirmée, le véhicule passe en
-    maintenance s'il n'est pas loué ; s'il l'est, le référent et les garagistes sont prévenus (story 4.5). Renvoie la
+    maintenance s'il n'est pas loué ; s'il l'est, le référent et les garagistes sont prévenus, sauf `user` (story 4.5). Renvoie la
     réponse de confirmation, ou None pour poursuivre."""
     # Rechargé : le relevé vient de changer le kilométrage en base (update() du signal)
     vehicle = Vehicle.objects.select_related('parking', 'action').get(pk=sheet.vehicle_id)
@@ -91,7 +91,7 @@ def _confirm_maintenance(sheet, sheet_kind, confirmed_conditions):
         })
     apply_automatic_maintenance(vehicle)
     if vehicle.status == 'rented':
-        notify_blocking_condition(vehicle, sheet, sheet_kind, conditions)
+        notify_blocking_condition(vehicle, sheet, sheet_kind, conditions, user)
     return None
 
 
@@ -342,7 +342,9 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             sheet.save(update_fields=['status'])
 
             warnings = create_sheet_mileage_entry(sheet, 'intervention', request.user)
-            confirmation = _confirm_maintenance(sheet, 'intervention', params.validated_data.get('confirmed_conditions'))
+            confirmation = _confirm_maintenance(
+                sheet, 'intervention', params.validated_data.get('confirmed_conditions'), request.user,
+            )
             if confirmation:
                 return confirmation
 
@@ -604,7 +606,9 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             sheet.validated_at = timezone.now()
             sheet.save(update_fields=['status', 'validated_at'])
             warnings = create_sheet_mileage_entry(sheet, 'inspection', request.user)
-            confirmation = _confirm_maintenance(sheet, 'inspection', params.validated_data.get('confirmed_conditions'))
+            confirmation = _confirm_maintenance(
+                sheet, 'inspection', params.validated_data.get('confirmed_conditions'), request.user,
+            )
             if confirmation:
                 return confirmation
 
