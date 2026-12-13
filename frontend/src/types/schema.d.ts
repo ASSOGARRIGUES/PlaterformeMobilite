@@ -1748,6 +1748,12 @@ export interface components {
             ct_major_defects_block?: boolean;
             readonly ct_rules: components["schemas"]["TechnicalControlRule"][];
         };
+        /** @description Réponse sans écriture : la fiche mettrait le véhicule en maintenance (ou au retour, s'il est loué). */
+        MaintenanceConfirmation: {
+            requires_confirmation: boolean;
+            blocking_conditions: components["schemas"]["BlockingCondition"][];
+            vehicle_rented: boolean;
+        };
         MaintenanceCounts: {
             overdue: number;
             to_plan: number;
@@ -2801,6 +2807,26 @@ export interface components {
         UserActionUpdate: {
             current_action?: number;
         };
+        /**
+         * @description Corps de validate/ d'une intervention (schéma) : le contenu de la fiche, enregistré dans la même transaction que la
+         *     validation et contrôlé par MutationInterventionSheetSerializer, puis la confirmation.
+         */
+        ValidateInterventionSheet: {
+            /** @description Clés (`key`) des conditions bloquantes montrées au garagiste par une première réponse requires_confirmation. La fiche n'est validée que si elles sont exactement les conditions actives ; sinon, nouvelle demande de confirmation avec la liste à jour. */
+            confirmed_conditions?: string[];
+            current_step?: number;
+            start_mileage?: number;
+            /** Format: date */
+            start_date?: string;
+            /** Format: date */
+            end_date?: string | null;
+        };
+        ValidateSheet: {
+            /** @description Clés (`key`) des conditions bloquantes montrées au garagiste par une première réponse requires_confirmation. La fiche n'est validée que si elles sont exactement les conditions actives ; sinon, nouvelle demande de confirmation avec la liste à jour. */
+            confirmed_conditions?: string[];
+        };
+        ValidatedInspectionSheetOrConfirmation: components["schemas"]["InspectionSheet"] | components["schemas"]["MaintenanceConfirmation"];
+        ValidatedInterventionSheetOrConfirmation: components["schemas"]["InterventionSheet"] | components["schemas"]["MaintenanceConfirmation"];
         Vehicle: {
             readonly id: number;
             /** Format: uri */
@@ -4710,14 +4736,20 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ValidateSheet"];
+                "application/x-www-form-urlencoded": components["schemas"]["ValidateSheet"];
+                "multipart/form-data": components["schemas"]["ValidateSheet"];
+            };
+        };
         responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InspectionSheet"];
+                    "application/json": components["schemas"]["ValidatedInspectionSheetOrConfirmation"];
                 };
             };
         };
@@ -5035,9 +5067,9 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["InterventionSheet"];
-                "application/x-www-form-urlencoded": components["schemas"]["InterventionSheet"];
-                "multipart/form-data": components["schemas"]["InterventionSheet"];
+                "application/json": components["schemas"]["ValidateInterventionSheet"];
+                "application/x-www-form-urlencoded": components["schemas"]["ValidateInterventionSheet"];
+                "multipart/form-data": components["schemas"]["ValidateInterventionSheet"];
             };
         };
         responses: {
@@ -5046,7 +5078,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InterventionSheet"];
+                    "application/json": components["schemas"]["ValidatedInterventionSheetOrConfirmation"];
                 };
             };
         };

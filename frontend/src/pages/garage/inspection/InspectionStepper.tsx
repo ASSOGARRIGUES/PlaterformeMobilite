@@ -236,6 +236,7 @@ const InspectionStepper = () => {
             input={wearInput}
             config={config}
             last={s.lastWear}
+            vehicleStatus={vehicle.status}
           />
         )}
 

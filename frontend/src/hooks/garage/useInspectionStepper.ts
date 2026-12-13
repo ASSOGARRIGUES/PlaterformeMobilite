@@ -8,6 +8,7 @@ import {
   LocalTask,
   MaintenanceSummary,
   MeasurableTask,
+  MaintenanceConfirmation,
   MileageEntry,
   ValidateInspectionResponse,
 } from '../../types/garage'
@@ -17,6 +18,7 @@ import { StepErrorState } from '../../components/garage/inspection/SaveErrorAler
 import { useGarageConfig } from './useGarageConfig'
 import { useOnlineStatus } from './useOnlineStatus'
 import { useStepperView } from './useStepperView'
+import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
 import { errorStatus, extractFieldErrors, extractStepError, isRetryableError, localTaskToUpdatePayload } from './interventionStepperUtils'
 import {
   INSPECTION_STEP_COUNT,
@@ -399,30 +401,46 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
 
   // ── Validation ────────────────────────────────────────────────────────────
 
-  const validateSheet = async () => {
+  // Stepper quitté pendant l'avertissement (retour Android) : la modale (globale) se ferme, rien n'est envoyé
+  useEffect(() => closeMaintenanceConfirmation, [])
+
+  /** `confirmedConditions` : renvoi après « Confirmer et valider », avec les clés des conditions montrées dans
+   * l'avertissement de maintenance (story 4.6). */
+  const validateSheet = async (confirmedConditions?: string[]) => {
     if (busyRef.current) return
     busyRef.current = true
     setIsBusy(true)
     setStepError(null)
+    let confirmation: MaintenanceConfirmation | null = null
     try {
-      const { data } = await request('validate/', 'post')
-      const result = data as ValidateInspectionResponse
-      invalidate({ resource: RESOURCE, id: sheetId, invalidates: ['list', 'detail'] })
-      if (vehicle) {
-        invalidate({ resource: 'vehicle', id: vehicle.id, invalidates: ['detail'] })
-        invalidate({ resource: 'garage/maintenance', id: vehicle.id, invalidates: ['detail'] })
+      const { data } = await request('validate/', 'post', confirmedConditions ? { confirmed_conditions: confirmedConditions } : {})
+      // Rien n'a été enregistré : la fiche reste ouverte, la saisie intacte, jusqu'à la réponse du garagiste.
+      if (isConfirmationRequest(data)) {
+        confirmation = data
+      } else {
+        const result = data as ValidateInspectionResponse
+        invalidate({ resource: RESOURCE, id: sheetId, invalidates: ['list', 'detail'] })
+        if (vehicle) {
+          invalidate({ resource: 'vehicle', id: vehicle.id, invalidates: ['detail'] })
+          invalidate({ resource: 'garage/maintenance', id: vehicle.id, invalidates: ['detail'] })
+        }
+        const warning = result?.warnings?.[0]
+        if (warning) {
+          showNotification({ color: 'orange', title: 'Kilométrage du véhicule non mis à jour', message: warning.message, autoClose: false })
+        }
+        setSaveFailed(false)
+        setIsDone(true)
       }
-      const warning = result?.warnings?.[0]
-      if (warning) {
-        showNotification({ color: 'orange', title: 'Kilométrage du véhicule non mis à jour', message: warning.message, autoClose: false })
-      }
-      setSaveFailed(false)
-      setIsDone(true)
     } catch (error) {
       await handleError(error)
     } finally {
       busyRef.current = false
       setIsBusy(false)
+    }
+    // Hors du verrou : la modale attend le garagiste. Un échec du renvoi s'affiche comme les autres (handleError) ;
+    // des conditions changées entre-temps donnent une nouvelle demande, donc une modale avec la liste à jour.
+    if (confirmation && (await askMaintenanceConfirmation(confirmation, vehicle?.imat ?? ''))) {
+      await validateSheet(confirmation.blocking_conditions.map((condition) => condition.key))
     }
   }
 

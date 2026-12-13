@@ -1,41 +1,38 @@
-import { Modal, Group, Stack, Text, Button, ThemeIcon } from '@mantine/core'
+import { Button, Stack, Text } from '@mantine/core'
 import { IconAlertTriangle } from '@tabler/icons-react'
+import { BlockingCondition } from '../../types/garage'
+import { BlockingConditionList, Footer, FOOTER_BUTTON, Header } from './BlockingReasonPanel'
 
 type MaintenanceWarningModalProps = {
-  opened: boolean
+  conditions: BlockingCondition[]
+  /** Véhicule loué : il passera en maintenance à son retour, pas à la validation. */
+  rented: boolean
   vehicleImat: string
-  cause: string
   onConfirm: () => void
   onCancel: () => void
 }
 
-export function MaintenanceWarningModal({ opened, vehicleImat, cause, onConfirm, onCancel }: MaintenanceWarningModalProps) {
+/** Avertissement avant qu'une fiche validée mette le véhicule en maintenance (story 4.6, maquettes D3 à D5).
+ * Contenu de la modale ouverte par `askMaintenanceConfirmation` ; rien n'est enregistré avant « Confirmer et valider ». */
+export function MaintenanceWarningModal({ conditions, rented, vehicleImat, onConfirm, onCancel }: MaintenanceWarningModalProps) {
+  const imat = <Text component="span" fw={700} inherit className="sentry-mask">{vehicleImat}</Text>
   return (
-    <Modal
-      opened={opened}
-      onClose={onCancel}
-      radius={8}
-      centered
-      title={
-        <Group gap="sm">
-          <ThemeIcon color="orange" variant="light" radius="xl" size="lg">
-            <IconAlertTriangle size={20} stroke={2} />
-          </ThemeIcon>
-          <Text fw={600}>{vehicleImat}</Text>
-        </Group>
-      }
-    >
-      <Stack gap="lg">
-        <Text>{cause}</Text>
-        <Group justify="flex-end">
-          <Button variant="outline" onClick={onCancel}>
-            Modifier la saisie
-          </Button>
-          <Button color="orange" onClick={onConfirm}>
-            Confirmer
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+    <Stack>
+      <Header
+        color="orange"
+        icon={<IconAlertTriangle size={22} />}
+        title={rented ? 'Maintenance au retour du véhicule' : 'Passage en maintenance'}
+      />
+      <BlockingConditionList conditions={conditions} />
+      <Text size="sm" c="gray.7">
+        {rented
+          ? <>Le véhicule {imat} est loué : il passera en maintenance à son retour.</>
+          : <>En validant, le véhicule {imat} passera en maintenance. Aucun contrat ne pourra être créé tant qu&apos;il n&apos;est pas remis en disponible.</>}
+      </Text>
+      <Footer>
+        <Button {...FOOTER_BUTTON} data-autofocus variant="default" onClick={onCancel}>Modifier la saisie</Button>
+        <Button {...FOOTER_BUTTON} color="orange.9" onClick={onConfirm}>Confirmer et valider</Button>
+      </Footer>
+    </Stack>
   )
 }

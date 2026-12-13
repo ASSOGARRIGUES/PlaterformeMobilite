@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef } from 'react'
-import { Box, Group, Stack, Text, Title } from '@mantine/core'
-import { IconClipboardOff } from '@tabler/icons-react'
+import { Alert, Box, Collapse, Group, List, Stack, Text, Title, UnstyledButton } from '@mantine/core'
+import { useDisclosure } from '@mantine/hooks'
+import { IconAlertTriangle, IconChevronDown, IconChevronUp, IconClipboardOff } from '@tabler/icons-react'
 import { MeasurableTask } from '../../../types/garage'
 import { PagerDots } from '../PagerDots'
 import { WearInput, WearTaskCard } from '../WearTaskCard'
-import { WearConfig } from '../wearUtils'
+import { WearConfig, wearZoneKey } from '../wearUtils'
 import { chunkWearTasks, packWearPages } from '../../../hooks/garage/inspectionStepperUtils'
 
 /** Espace entre deux cartes (px) : sert au rendu et au calcul de la pagination. */
@@ -25,6 +26,8 @@ type WearStepBodyProps = {
   config: WearConfig
   /** Dernière mesure connue par tâche : repère et avertissement sur chaque carte, détail en clair quand il n'y a qu'une tâche. */
   last?: Record<number, { level: number; date: string | null }>
+  /** Statut du véhicule : annonce du passage en maintenance si une mesure est critique (story 4.6). */
+  vehicleStatus?: string
 }
 
 /**
@@ -35,10 +38,13 @@ type WearStepBodyProps = {
  * quand la zone change de taille (clavier, rotation, alerte d'erreur) ou de mode de saisie, mais pas pendant
  * la saisie : une carte qui grandit (avertissement) ne change pas de page sous le doigt du garagiste.
  */
-export function WearStepBody({ tasks, values, onSet, page, pageSizes, onPageSizes, input, config, last }: WearStepBodyProps) {
+export function WearStepBody({ tasks, values, onSet, page, pageSizes, onPageSizes, input, config, last, vehicleStatus }: WearStepBodyProps) {
   const pages = chunkWearTasks(tasks, pageSizes)
   const current = pages[Math.min(page, Math.max(0, pages.length - 1))] ?? []
   const single = tasks.length === 1
+  // Story 4.6 (D4) : déduit de la zone « critique » des cartes, toutes pages comprises ; la liste exacte vient du serveur à la validation.
+  const critical = vehicleStatus === 'maintenance' ? [] : tasks.filter((task) => wearZoneKey(values[task.id], config) === 'critical')
+  const [detailOpened, { toggle: toggleDetail }] = useDisclosure(false)
 
   const cardsRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<HTMLDivElement>(null)
@@ -76,6 +82,29 @@ export function WearStepBody({ tasks, values, onSet, page, pageSizes, onPageSize
         <Title order={3}>Usure</Title>
         <PagerDots count={pages.length} index={page} />
       </Group>
+      {/* Une ligne courte (décision de Simon du 2026-12-13), sans nouvelle pagination à son apparition : la carte en
+          cours de saisie ne change pas de page. Le détail (pièces et valeurs) s'ouvre en la touchant, et défile. */}
+      {critical.length > 0 && (
+        <Alert color="red" p="xs" icon={<IconAlertTriangle size={20} />}>
+          <UnstyledButton onClick={toggleDetail} aria-expanded={detailOpened} w="100%">
+            <Group justify="space-between" gap="xs" wrap="nowrap">
+              <Text size="sm" fw={700} c="red.9">
+                {vehicleStatus === 'rented'
+                  ? 'Le véhicule passera en maintenance à son retour'
+                  : 'Le véhicule passera en maintenance à la validation'}
+              </Text>
+              {detailOpened ? <IconChevronUp size={18} aria-hidden /> : <IconChevronDown size={18} aria-hidden />}
+            </Group>
+          </UnstyledButton>
+          <Collapse in={detailOpened}>
+            <Box mah={96} mt={4} style={{ overflowY: 'auto' }}>
+              <List size="sm" spacing={2}>
+                {critical.map((task) => <List.Item key={task.id}>{task.name} : {values[task.id]}/10</List.Item>)}
+              </List>
+            </Box>
+          </Collapse>
+        </Alert>
+      )}
       {tasks.length === 0 ? (
         <Stack align="center" justify="center" gap={12} ta="center" px="md" style={{ flex: 1 }}>
           <Box w={72} h={72} bg="gray.1" c="dimmed" style={{ borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

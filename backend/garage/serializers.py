@@ -6,7 +6,7 @@ from drf_extra_fields.fields import Base64ImageField
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from api.models import Contract, Vehicle
-from api.serializers import VehicleSerializer, UserSerializer
+from api.serializers import VehicleSerializer, UserSerializer, BlockingConditionSerializer as ApiBlockingConditionSerializer
 from .models import (
     TaskCatalog, MileageEntry, InterventionSheet, InterventionTask, InterventionTaskPart, GaragePhoto, AuditLog,
     InspectionSheet, InspectionTask, InspectionDamage, InspectionWearMeasurement, MaintenanceConfig,
@@ -1274,3 +1274,31 @@ class BlockingConditionSerializer(serializers.Serializer):
     label = serializers.CharField()
     action = serializers.CharField()
     overridable = serializers.BooleanField()
+
+
+# ── Avertissement à la validation d'une fiche (story 4.6) ────────────────────
+
+class ValidateSheetSerializer(serializers.Serializer):
+    confirmed_conditions = serializers.ListField(
+        child=serializers.CharField(), required=False,
+        help_text="Clés (`key`) des conditions bloquantes montrées au garagiste par une première réponse "
+                  "requires_confirmation. La fiche n'est validée que si elles sont exactement les conditions actives ; "
+                  "sinon, nouvelle demande de confirmation avec la liste à jour.",
+    )
+
+
+class ValidateInterventionSheetSerializer(ValidateSheetSerializer):
+    """Corps de validate/ d'une intervention (schéma) : le contenu de la fiche, enregistré dans la même transaction que la
+    validation et contrôlé par MutationInterventionSheetSerializer, puis la confirmation."""
+    current_step = serializers.IntegerField(required=False)
+    start_mileage = serializers.IntegerField(required=False)
+    start_date = serializers.DateField(required=False)
+    end_date = serializers.DateField(required=False, allow_null=True)
+
+
+class MaintenanceConfirmationSerializer(serializers.Serializer):
+    """Réponse sans écriture : la fiche mettrait le véhicule en maintenance (ou au retour, s'il est loué)."""
+    requires_confirmation = serializers.BooleanField()
+    # Celui d'api (story 4.4) : deux classes du même nom donneraient deux composants « BlockingCondition » en conflit
+    blocking_conditions = ApiBlockingConditionSerializer(many=True)
+    vehicle_rented = serializers.BooleanField()
