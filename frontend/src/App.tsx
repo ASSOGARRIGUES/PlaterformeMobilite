@@ -5,7 +5,6 @@ import {
 
 import routerBindings, {
     CatchAllNavigate, DocumentTitleHandler,
-    NavigateToResource,
 } from "@refinedev/react-router-v6";
 
 import * as Sentry from "@sentry/react";
@@ -63,6 +62,7 @@ import TechnicalControlSignalements from "./pages/garage/technicalControl/Techni
 import InterventionList from "./pages/garage/intervention/InterventionList";
 import InterventionEditStepperRoute from "./pages/garage/intervention/InterventionEditStepper";
 import RequirePermission from "./components/RequirePermission";
+import {RedirectAfterLogin} from "./components/RedirectAfterLogin";
 
 const SentryRoutes = Sentry.withSentryRouting(Routes);
 
@@ -293,7 +293,7 @@ function App() {
                                             key="authenticated-outer"
                                             fallback={<Outlet />}
                                         >
-                                            <NavigateToResource />
+                                            <RedirectAfterLogin />
                                         </Authenticated>
                                     }
                                 >
