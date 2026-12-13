@@ -17,7 +17,7 @@ import {WhoAmI} from "../../types/auth";
 import {IconBug} from "@tabler/icons-react";
 import OpenBugReportButton from "../bugreporter/OpenBugReportButton";
 import ActionSelector from "../actions/ActionSelector";
-import {NotificationBell} from "../garage/notifications/NotificationBell";
+import {NotificationBell} from "../notifications/NotificationBell";
 
 const Header: React.FC<RefineThemedLayoutV2HeaderProps> = ({
   isSticky,

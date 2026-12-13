@@ -1,15 +1,15 @@
 import { useApiUrl, useCustomMutation, useInvalidate, useList } from '@refinedev/core'
 import { showNotification } from '@mantine/notifications'
-import { GarageNotification } from '../../types/garage'
+import { AppNotification } from '../types/notification'
 
-const RESOURCE = 'garage/notification'
+const RESOURCE = 'notification'
 export const NOTIFICATION_PAGE_SIZE = 20
 const REFRESH_MS = 5 * 60 * 1000
 
 /** Nombre de notifications non lues (story 4.5), relu toutes les 5 minutes et au retour sur la fenêtre. 0 tant qu'il est
  * inconnu : pas de compteur faux. Un échec reste silencieux : la lecture suivante réessaiera. */
 export function useUnreadCount(): number {
-  const { data } = useList<GarageNotification>({
+  const { data } = useList<AppNotification>({
     resource: RESOURCE,
     filters: [{ field: 'unread', operator: 'eq', value: true }],
     pagination: { current: 1, pageSize: 1 },
@@ -21,7 +21,7 @@ export function useUnreadCount(): number {
 
 /** Mes notifications, toutes Actions confondues, la plus récente en premier. « Afficher plus » agrandit `pageSize`. */
 export function useNotificationList(pageSize: number) {
-  const { data, isLoading, isError, isFetching, refetch } = useList<GarageNotification>({
+  const { data, isLoading, isError, isFetching, refetch } = useList<AppNotification>({
     resource: RESOURCE,
     pagination: { current: 1, pageSize },
     errorNotification: false, // l'erreur s'affiche dans la liste

@@ -116,11 +116,6 @@ class MaintenanceConfig(models.Model):
         help_text="Délai (jours) entre deux rappels pour un véhicule loué immobilisé par son CT et pas encore rentré : "
                   "1 = chaque jour, 0 = aucun rappel"
     )
-    notification_emails_enabled = models.BooleanField(
-        default=True,
-        help_text="Décoché : plus aucun e-mail de notification du garage. Les notifications dans l'application continuent, "
-                  "et les e-mails en attente ne partiront pas à la réactivation."
-    )
 
     class Meta:
         verbose_name = "Configuration de maintenance"
@@ -140,9 +135,6 @@ class MaintenanceConfig(models.Model):
         self.pk = 1
         self.clean()
         super().save(*args, **kwargs)
-        if not self.notification_emails_enabled:
-            # Coupure (story 4.5) : les e-mails en attente ne partiront pas non plus à la réactivation
-            Notification.objects.filter(email_status='pending').update(email_status='disabled')
 
     def clean(self):
         errors = {}
@@ -613,47 +605,3 @@ class TechnicalControlSignalement(models.Model):
 
     def __str__(self):
         return f"À prévoir — {self.catalog_task or self.name}"
-
-
-class Notification(models.Model):
-    """Événement du garage signalé à un destinataire (story 4.5), dans l'application et par e-mail.
-    Créé seulement par garage.notifications.notify. Distinct des annonces de version (InAppBroadcast)."""
-    KIND_CHOICES = [
-        ('ct_expiring', 'CT bientôt expiré (véhicule loué)'),
-        ('ct_immobilized', 'CT immobilisant (véhicule loué)'),
-        ('ct_reminder', 'Rappel : CT immobilisant, véhicule pas rentré'),
-        ('counter_visit_due', 'Contre-visite à faire'),
-        ('counter_visit_deadline', 'Contre-visite : délai dépassé'),
-        ('blocking_condition', "Condition bloquante à la validation d'une fiche"),
-        ('return_maintenance', 'Passage en maintenance au retour'),
-    ]
-    EMAIL_STATUS_CHOICES = [
-        ('pending', 'À envoyer'),
-        ('sent', 'Envoyé'),
-        ('disabled', 'Non envoyé (e-mails coupés)'),
-        ('cancelled', 'Annulé'),
-    ]
-
-    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='garage_notifications')
-    vehicle = models.ForeignKey('api.Vehicle', on_delete=models.CASCADE, related_name='garage_notifications')
-    contract = models.ForeignKey(
-        'api.Contract', null=True, blank=True, on_delete=models.SET_NULL, related_name='garage_notifications',
-    )
-    kind = models.CharField(max_length=30, choices=KIND_CHOICES)
-    message = models.TextField()
-    created_at = models.DateTimeField(auto_now_add=True)
-    read_at = models.DateTimeField(null=True, blank=True)
-    email_status = models.CharField(max_length=10, choices=EMAIL_STATUS_CHOICES, default='pending')
-    emailed_at = models.DateTimeField(null=True, blank=True)
-    dedup_key = models.CharField(max_length=100, help_text="Identifie l'événement : une seule notification par destinataire")
-
-    class Meta:
-        verbose_name = "Notification"
-        verbose_name_plural = "Notifications"
-        ordering = ['-created_at', '-id']
-        constraints = [
-            models.UniqueConstraint(fields=['recipient', 'dedup_key'], name='unique_notification_per_recipient'),
-        ]
-
-    def __str__(self):
-        return f"{self.get_kind_display()} — {self.recipient}"

@@ -972,66 +972,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/garage/notification/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * @description Mes notifications du garage (story 4.5), toutes Actions confondues : filtrées sur le destinataire, pas sur
-         *     `current_action`.
-         */
-        get: operations["api_garage_notification_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/garage/notification/{id}/read/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @description Mes notifications du garage (story 4.5), toutes Actions confondues : filtrées sur le destinataire, pas sur
-         *     `current_action`.
-         */
-        post: operations["api_garage_notification_read_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/garage/notification/read-all/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * @description Mes notifications du garage (story 4.5), toutes Actions confondues : filtrées sur le destinataire, pas sur
-         *     `current_action`.
-         */
-        post: operations["api_garage_notification_read_all_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/garage/task-catalog/": {
         parameters: {
             query?: never;
@@ -1132,6 +1072,66 @@ export interface paths {
          *     sa fiche : `garage.change_vehicle_status` (garagistes) ou `api.change_vehicle`. Véhicules de toutes ses Actions.
          */
         post: operations["api_garage_vehicle_status_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notification/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur
+         *     `current_action`.
+         */
+        get: operations["api_notification_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notification/{id}/read/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur
+         *     `current_action`.
+         */
+        post: operations["api_notification_read_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notification/read-all/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur
+         *     `current_action`.
+         */
+        post: operations["api_notification_read_all_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2126,7 +2126,7 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly read_at: string | null;
-            readonly vehicle: components["schemas"]["NotificationVehicle"];
+            readonly vehicle: components["schemas"]["NotificationVehicle"] | null;
             readonly contract: components["schemas"]["NotificationContract"] | null;
         };
         NotificationContract: {
@@ -5291,70 +5291,6 @@ export interface operations {
             };
         };
     };
-    api_garage_notification_list: {
-        parameters: {
-            query?: {
-                /** @description Number of results to return per page. */
-                limit?: number;
-                /** @description The initial index from which to return the results. */
-                offset?: number;
-                unread?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PaginatedNotificationList"];
-                };
-            };
-        };
-    };
-    api_garage_notification_read_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A unique integer value identifying this Notification. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No response body */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    api_garage_notification_read_all_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No response body */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
     api_garage_task_catalog_list: {
         parameters: {
             query?: {
@@ -5582,6 +5518,70 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VehicleStatus"];
                 };
+            };
+        };
+    };
+    api_notification_list: {
+        parameters: {
+            query?: {
+                /** @description Number of results to return per page. */
+                limit?: number;
+                /** @description The initial index from which to return the results. */
+                offset?: number;
+                unread?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedNotificationList"];
+                };
+            };
+        };
+    };
+    api_notification_read_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Notification. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    api_notification_read_all_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

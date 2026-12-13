@@ -6,12 +6,11 @@ from drf_extra_fields.fields import Base64ImageField
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from api.models import Contract, Vehicle
-from core.serializers import ActionSerializer
 from api.serializers import VehicleSerializer, UserSerializer, BlockingConditionSerializer as ApiBlockingConditionSerializer
 from .models import (
     TaskCatalog, MileageEntry, InterventionSheet, InterventionTask, InterventionTaskPart, GaragePhoto, AuditLog,
     InspectionSheet, InspectionTask, InspectionDamage, InspectionWearMeasurement, MaintenanceConfig,
-    TechnicalControl, TechnicalControlDefect, TechnicalControlRule, TechnicalControlSignalement, Notification,
+    TechnicalControl, TechnicalControlDefect, TechnicalControlRule, TechnicalControlSignalement,
 )
 from .fields import Base64ScanField
 from .sheet_rules import (
@@ -666,33 +665,6 @@ class TechnicalControlRuleSerializer(serializers.ModelSerializer):
     class Meta:
         model = TechnicalControlRule
         fields = ['vehicle_type', 'required', 'periodicity_months']
-
-
-class NotificationVehicleSerializer(serializers.ModelSerializer):
-    action = ActionSerializer(read_only=True)
-
-    class Meta:
-        model = Vehicle
-        fields = ['id', 'imat', 'action']
-
-
-class NotificationContractSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Contract
-        fields = ['id', 'action']
-        read_only_fields = fields
-
-
-class NotificationSerializer(serializers.ModelSerializer):
-    """`action` du véhicule et du contrat : le front change d'Action avant d'ouvrir un lien (elles peuvent différer
-    après un transfert de véhicule)."""
-    vehicle = NotificationVehicleSerializer(read_only=True)
-    contract = NotificationContractSerializer(read_only=True, allow_null=True)
-
-    class Meta:
-        model = Notification
-        fields = ['id', 'kind', 'message', 'created_at', 'read_at', 'vehicle', 'contract']
-        read_only_fields = fields
 
 
 class MaintenanceConfigSerializer(serializers.ModelSerializer):

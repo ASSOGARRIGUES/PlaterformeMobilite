@@ -32,6 +32,7 @@ urlpatterns = [
     path(r'api/', include('api.urls')),
     path(r'api/garage/', include('garage.urls')),
     path(r'api/appcom/', include('inappcom.urls')),
+    path('api/', include('notifications.urls')),
     path('api/bugtracker/', include('bugtracker.urls')),
     path("api/api-auth", include("rest_framework.urls", namespace="rest_framework")),
     path(

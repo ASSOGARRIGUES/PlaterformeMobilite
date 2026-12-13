@@ -13,8 +13,9 @@ from django.utils import timezone
 
 from api.models import Contract
 from .alerts import add_months, get_config
-from .models import InspectionSheet, InspectionWearMeasurement, MaintenanceOverride, Notification, TaskCatalog
-from .notifications import cancel_notifications
+from notifications.models import Notification, NotificationConfig
+from notifications.services import cancel_notifications
+from .models import InspectionSheet, InspectionWearMeasurement, MaintenanceOverride, TaskCatalog
 from .test_blocking import DAY, GuardsBase
 
 User = get_user_model()
@@ -402,10 +403,10 @@ class EmailTestCase(NotificationBase):
         self.expired_ct()
         with mock.patch(SEND, side_effect=SMTPException('panne')), mock.patch('sentry_sdk.capture_exception'):
             self.run_check()  # 5 e-mails en attente
-        self.set_config(notification_emails_enabled=False)
+        NotificationConfig(emails_enabled=False).save()
         self.run_check(days=1)  # rappels créés pendant la coupure
         self.assertEqual(Notification.objects.filter(email_status='disabled').count(), 7)
-        self.set_config(notification_emails_enabled=True)
+        NotificationConfig(emails_enabled=True).save()
         self.run_check(days=1)
         self.assertEqual(mail.outbox, [])
         self.run_check(days=2)  # une notification « disabled » n'empêche pas le rappel suivant
@@ -417,7 +418,7 @@ class EmailTestCase(NotificationBase):
             call_command('garage_daily_check', stdout=StringIO())
         cancelled = Notification.objects.first()
         Notification.objects.filter(pk=cancelled.pk).update(email_status='cancelled')
-        type(get_config()).objects.update(notification_emails_enabled=False)
+        NotificationConfig.objects.update(emails_enabled=False)
         for callback in callbacks:
             callback()
         self.assertEqual(mail.outbox, [])
@@ -433,74 +434,3 @@ class EmailTestCase(NotificationBase):
         self.run_check(days=1)
         self.assertEqual(set(Notification.objects.filter(kind='ct_reminder').values_list('vehicle', flat=True)), {self.vehicle_b.pk})
         self.assertEqual([m.to for m in mail.outbox], [['r@test.com']])
-
-
-class NotificationAPITestCase(NotificationBase):
-    URL = '/api/garage/notification/'
-
-    def make(self, recipient, vehicle=None, key='k', **extra):
-        return Notification.objects.create(recipient=recipient, vehicle=vehicle or self.vehicle, kind='ct_expiring', message='CT',
-                                           dedup_key=key, **extra)
-
-    def test_list_is_mine_across_actions_newest_first(self):
-        contract = self.rent()
-        first = self.make(self.garagiste, contract=contract)
-        second = self.make(self.garagiste, vehicle=self.vehicle_b, key='k2')  # autre Action que l'active
-        self.make(self.referent)
-        self.client.force_authenticate(user=self.garagiste)
-        response = self.client.get(self.URL)
-        self.assertEqual([n['id'] for n in response.data['results']], [second.pk, first.pk])
-        self.assertEqual(response.data['results'][0]['vehicle'],
-                         {'id': self.vehicle_b.pk, 'imat': 'BB-402-BB', 'action': {'id': self.action_b.pk, 'name': 'Action B'}})
-        self.assertEqual(response.data['results'][1]['contract'], {'id': contract.pk, 'action': self.action_a.pk})
-
-    def test_read_and_unread_filter(self):
-        first, second = self.make(self.garagiste), self.make(self.garagiste, key='k2')
-        other = self.make(self.referent)
-        self.client.force_authenticate(user=self.garagiste)
-        self.assertEqual(self.client.post(f'{self.URL}{first.pk}/read/').status_code, 204)
-        response = self.client.get(self.URL, {'unread': 'true', 'limit': 1})
-        self.assertEqual((response.data['count'], response.data['results'][0]['id']), (1, second.pk))
-        self.assertEqual(self.client.post(f'{self.URL}read-all/').status_code, 204)
-        self.assertEqual(self.client.get(self.URL, {'unread': 'true'}).data['count'], 0)
-        other.refresh_from_db()
-        self.assertIsNone(other.read_at)
-
-    def test_someone_elses_notification_is_not_found(self):
-        other = self.make(self.referent)
-        self.client.force_authenticate(user=self.garagiste)
-        self.assertEqual(self.client.post(f'{self.URL}{other.pk}/read/').status_code, 404)
-        self.client.force_authenticate(user=None)
-        self.assertEqual(self.client.get(self.URL).status_code, 401)
-
-    def test_vehicle_with_notifications_can_be_archived(self):
-        self.make(self.referent)
-        self.client.force_authenticate(user=self.referent)
-        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle.pk}/archive/').status_code, 200)
-
-
-class NotificationAdminTestCase(NotificationBase):
-    URL = '/admin/garage/notification/'
-
-    def post_cancel(self, user, notification):
-        self.client.force_login(user)
-        return self.client.post(self.URL, {'action': 'cancel_emails_and_reminders', '_selected_action': [notification.pk]})
-
-    def test_read_only_with_a_cancel_action_for_superusers(self):
-        notification = Notification.objects.create(recipient=self.referent, vehicle=self.vehicle, kind='ct_immobilized',
-                                                   message='CT', dedup_key='ct_immobilized:1:2')
-        staff = self.manager
-        staff.is_staff = True
-        staff.save()
-        from django.contrib.auth.models import Permission
-        staff.user_permissions.add(Permission.objects.get(codename='view_notification'))
-        self.post_cancel(staff, notification)
-        notification.refresh_from_db()
-        self.assertEqual(notification.email_status, 'pending')
-
-        admin = User.objects.create_superuser(username='a@test.com', email='a@test.com', password='pass', phone='0')
-        self.assertEqual(self.post_cancel(admin, notification).status_code, 302)
-        notification.refresh_from_db()
-        self.assertEqual(notification.email_status, 'cancelled')
-        self.assertEqual(self.client.get(self.URL).status_code, 200)
-        self.assertEqual(self.client.get(f'{self.URL}add/').status_code, 403)

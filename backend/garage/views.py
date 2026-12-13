@@ -18,7 +18,7 @@ from api.models import Vehicle, Contract
 from .models import (
     TaskCatalog, MileageEntry, InterventionSheet, InterventionTask, GaragePhoto,
     InspectionSheet, InspectionTask, InspectionDamage, TechnicalControl, TechnicalControlDefect,
-    TechnicalControlSignalement, Notification,
+    TechnicalControlSignalement,
 )
 from .serializers import (
     TaskCatalogSerializer, MileageEntrySerializer, MileageCorrectionSerializer,
@@ -28,11 +28,11 @@ from .serializers import (
     InspectionSheetSerializer, MutationInspectionSheetSerializer, InspectionTaskSerializer,
     MutationInspectionTaskSerializer, UpdateInspectionTaskSerializer, InspectionDamageSerializer,
     MutationInspectionDamageSerializer, UpdateInspectionDamageSerializer, MeasurableTaskSerializer,
-    NotificationSerializer, MaintenanceConfigSerializer, get_measurable_tasks, check_measurements, VehicleStatusSerializer,
+    MaintenanceConfigSerializer, get_measurable_tasks, check_measurements, VehicleStatusSerializer,
     TechnicalControlSerializer, MutationTechnicalControlSerializer, can_edit_technical_control,
     ValidateSheetSerializer, ValidateInterventionSheetSerializer, MaintenanceConfirmationSerializer,
 )
-from .filters import TaskCatalogFilter, InterventionSheetFilter, InspectionSheetFilter, NotificationFilter
+from .filters import TaskCatalogFilter, InterventionSheetFilter, InspectionSheetFilter
 from .mixins import GarageMultiActionMixin
 from .sheet_rules import create_sheet_mileage_entry, sync_sheet_mileage_date, chain_root
 from .alerts import (
@@ -688,36 +688,6 @@ class TechnicalControlViewSet(GarageMultiActionMixin, mixins.CreateModelMixin, m
         serializer.save()
         instance._prefetched_objects_cache = {}  # défaillances remplacées : comme UpdateModelMixin de DRF
         return self._read_response(serializer, status.HTTP_200_OK)
-
-
-class NotificationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
-    """Mes notifications du garage (story 4.5), toutes Actions confondues : filtrées sur le destinataire, pas sur
-    `current_action`."""
-    queryset = Notification.objects.select_related('vehicle__action', 'contract')
-    serializer_class = NotificationSerializer
-    permission_classes = [IsAuthenticated]
-    filter_backends = [DjangoFilterBackend]
-    filterset_class = NotificationFilter
-
-    def get_queryset(self):
-        if getattr(self, 'swagger_fake_view', False):
-            return Notification.objects.none()
-        return super().get_queryset().filter(recipient=self.request.user)
-
-    @extend_schema(request=None, responses={204: None})
-    @action(detail=True, methods=['post'], url_path='read')
-    def read(self, request, pk=None):
-        notification = self.get_object()
-        if notification.read_at is None:
-            notification.read_at = timezone.now()
-            notification.save(update_fields=['read_at'])
-        return Response(status=204)
-
-    @extend_schema(request=None, responses={204: None})
-    @action(detail=False, methods=['post'], url_path='read-all')
-    def read_all(self, request):
-        self.get_queryset().filter(read_at__isnull=True).update(read_at=timezone.now())
-        return Response(status=204)
 
 
 class GarageConfigView(APIView):

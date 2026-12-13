@@ -7,11 +7,10 @@ from django.urls import reverse
 from django.utils.html import format_html
 from api.models import Vehicle
 from .audit import AUDIT_ACTION_LABELS, describe_audit_entry
-from .notifications import cancel_notifications
 from .models import (
     MileageEntry, TaskCatalog, MaintenanceConfig, InterventionSheet, InterventionTask, InspectionSheet,
     InspectionTask, InspectionDamage, AuditLog, TechnicalControlRule, TechnicalControl, TechnicalControlDefect,
-    MaintenanceOverride, Notification,
+    MaintenanceOverride,
     TechnicalControlSignalement,
 )
 
@@ -231,31 +230,3 @@ class MaintenanceOverrideAdmin(admin.ModelAdmin):
 class TechnicalControlSignalementAdmin(admin.ModelAdmin):
     list_display = ('defect', 'catalog_task', 'name', 'dismissed_at')
     raw_id_fields = ('defect', 'catalog_task', 'dismissed_by')
-
-
-@admin.register(Notification)
-class NotificationAdmin(admin.ModelAdmin):
-    """Notifications envoyées : consultation, et annulation des e-mails et rappels par un superutilisateur (story 4.5)."""
-    list_display = ('created_at', 'kind', 'vehicle', 'recipient', 'email_status', 'emailed_at', 'read_at')
-    list_filter = ('kind', 'email_status', 'created_at')
-    search_fields = ('vehicle__imat', 'recipient__email', 'recipient__last_name')
-    list_select_related = ('vehicle', 'recipient')
-    actions = ['cancel_emails_and_reminders']
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_change_permission(self, request, obj=None):
-        return False
-
-    def has_delete_permission(self, request, obj=None):
-        return False
-
-    def has_cancel_permission(self, request):
-        return request.user.is_active and request.user.is_superuser
-
-    # Permission propre à l'action : sans droit de modification, Django masquerait une action qui l'exige
-    @admin.action(description="Annuler les e-mails et les rappels", permissions=['cancel'])
-    def cancel_emails_and_reminders(self, request, queryset):
-        cancel_notifications(list(queryset))
-        self.message_user(request, "E-mails en attente et rappels annulés pour les notifications choisies.")

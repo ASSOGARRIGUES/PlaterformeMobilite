@@ -1,6 +1,6 @@
 import { ActionIcon, Button, Drawer, Group, Title } from '@mantine/core'
 import { IconArrowLeft } from '@tabler/icons-react'
-import { useMarkNotificationsRead, useUnreadCount } from '../../../hooks/garage/useNotifications'
+import { useMarkNotificationsRead, useUnreadCount } from '../../hooks/useNotifications'
 import { NotificationList } from './NotificationList'
 
 /** Liste plein écran des notifications dans la PWA (story 4.5, maquettes B2 et B3). */

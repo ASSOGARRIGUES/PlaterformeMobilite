@@ -3050,76 +3050,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/MileageEntry'
           description: ''
-  /api/garage/notification/:
-    get:
-      operationId: api_garage_notification_list
-      description: |-
-        Mes notifications du garage (story 4.5), toutes Actions confondues : filtrées sur le destinataire, pas sur
-        `current_action`.
-      parameters:
-      - name: limit
-        required: false
-        in: query
-        description: Number of results to return per page.
-        schema:
-          type: integer
-      - name: offset
-        required: false
-        in: query
-        description: The initial index from which to return the results.
-        schema:
-          type: integer
-      - in: query
-        name: unread
-        schema:
-          type: boolean
-      tags:
-      - api
-      security:
-      - jwtAuth: []
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedNotificationList'
-          description: ''
-  /api/garage/notification/{id}/read/:
-    post:
-      operationId: api_garage_notification_read_create
-      description: |-
-        Mes notifications du garage (story 4.5), toutes Actions confondues : filtrées sur le destinataire, pas sur
-        `current_action`.
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: integer
-        description: A unique integer value identifying this Notification.
-        required: true
-      tags:
-      - api
-      security:
-      - jwtAuth: []
-      - cookieAuth: []
-      responses:
-        '204':
-          description: No response body
-  /api/garage/notification/read-all/:
-    post:
-      operationId: api_garage_notification_read_all_create
-      description: |-
-        Mes notifications du garage (story 4.5), toutes Actions confondues : filtrées sur le destinataire, pas sur
-        `current_action`.
-      tags:
-      - api
-      security:
-      - jwtAuth: []
-      - cookieAuth: []
-      responses:
-        '204':
-          description: No response body
   /api/garage/task-catalog/:
     get:
       operationId: api_garage_task_catalog_list
@@ -3402,6 +3332,76 @@ paths:
               schema:
                 $ref: '#/components/schemas/VehicleStatus'
           description: ''
+  /api/notification/:
+    get:
+      operationId: api_notification_list
+      description: |-
+        Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur
+        `current_action`.
+      parameters:
+      - name: limit
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: offset
+        required: false
+        in: query
+        description: The initial index from which to return the results.
+        schema:
+          type: integer
+      - in: query
+        name: unread
+        schema:
+          type: boolean
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedNotificationList'
+          description: ''
+  /api/notification/{id}/read/:
+    post:
+      operationId: api_notification_read_create
+      description: |-
+        Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur
+        `current_action`.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Notification.
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/notification/read-all/:
+    post:
+      operationId: api_notification_read_all_create
+      description: |-
+        Mes notifications, toutes Actions confondues : filtrées sur le destinataire, pas sur
+        `current_action`.
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/parking/:
     get:
       operationId: api_parking_list
@@ -6243,6 +6243,7 @@ components:
           allOf:
           - $ref: '#/components/schemas/NotificationVehicle'
           readOnly: true
+          nullable: true
         contract:
           allOf:
           - $ref: '#/components/schemas/NotificationContract'

@@ -1,0 +1,110 @@
+"""Création des notifications et envoi de leurs e-mails. Cette app ne dépend d'aucune app métier du type garage : c'est
+l'appelant qui décide des destinataires et des textes."""
+from datetime import timedelta
+from functools import partial
+from smtplib import SMTPRecipientsRefused
+
+import sentry_sdk
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from .models import Notification, NotificationConfig
+
+EMAIL_RETRY_HOURS = 48
+
+
+def notify(kind, recipients, message, dedup_key, *, email_subject, vehicle=None, contract=None, author=None, series='',
+           email_note=None) -> list:
+    """Seul point de création : une notification par destinataire, au plus une par événement (`dedup_key`), et les e-mails
+    programmés après le commit. Renvoie les notifications créées.
+
+    `author` : la personne qui vient de faire l'action, qui n'est pas prévenue. `series` : clé commune à une notification
+    et à ses rappels. `email_note(destinataire)` : phrase ajoutée à son e-mail, ou ''."""
+    email_status = 'pending' if NotificationConfig.get().emails_enabled else 'disabled'
+    created = []
+    for recipient in recipients:
+        if recipient == author:
+            continue
+        notification, is_new = Notification.objects.get_or_create(
+            recipient=recipient, dedup_key=dedup_key,
+            defaults={'vehicle': vehicle, 'contract': contract, 'kind': kind, 'message': message, 'series': series,
+                      'email_subject': email_subject, 'email_note': email_note(recipient) if email_note else '',
+                      'email_status': email_status},
+        )
+        if is_new:
+            created.append(notification)
+    if created and email_status == 'pending':
+        # robust : un échec d'envoi ne doit jamais faire échouer l'action déjà enregistrée
+        transaction.on_commit(partial(send_emails, [notification.pk for notification in created]), robust=True)
+    return created
+
+
+def _send_email(notification):
+    """Envoie un e-mail. Renvoie le retour de User.send_mail : True, ou l'erreur (jamais levée)."""
+    vehicle, contract, recipient = notification.vehicle, notification.contract, notification.recipient
+    base_url = settings.BASE_URL.rstrip('/')
+    # ?action : la page change d'Action avant de s'ouvrir (les API véhicule et contrat filtrent sur l'Action active)
+    # Adresses et numéros en texte : le gabarit insérerait un séparateur de milliers (USE_THOUSAND_SEPARATOR)
+    context = {
+        'user': recipient,
+        'message': notification.message,
+        'vehicle_label': f'{vehicle.imat} ({vehicle.brand} {vehicle.modele})' if vehicle else '',
+        'contract_number': str(contract.pk) if contract else '',
+        'vehicle_url': f'{base_url}/vehicle/{vehicle.pk}?action={vehicle.action_id}' if vehicle else '',
+        'contract_url': f'{base_url}/contract/{contract.pk}?action={contract.action_id}'
+                        if contract and recipient.has_perm('api.view_contract') else '',
+        'note': notification.email_note,
+    }
+    return recipient.send_mail(f'Mobilité - {notification.email_subject}', 'notification_email.html', context)
+
+
+def send_emails(notification_ids) -> int:
+    """Envoie les e-mails encore à envoyer parmi `notification_ids` et renvoie leur nombre. S'arrête au premier échec du
+    serveur SMTP (chaque essai peut durer EMAIL_TIMEOUT) : `retry_emails` reprendra le reste. Une adresse refusée
+    n'arrête pas les autres."""
+    sent = 0
+    for pk in notification_ids:
+        with transaction.atomic():
+            # Relu et verrouillé juste avant l'envoi : annulation ou coupure dans l'admin, envoi concurrent
+            notification = Notification.objects.select_for_update(of=('self',), skip_locked=True) \
+                .select_related('recipient', 'vehicle', 'contract').filter(pk=pk, email_status='pending').first()
+            if notification is None:
+                continue
+            if not NotificationConfig.get().emails_enabled:
+                notification.email_status = 'disabled'
+                notification.save(update_fields=['email_status'])
+                continue
+            result = _send_email(notification)
+            if result is True:
+                notification.email_status = 'sent'
+                notification.emailed_at = timezone.now()
+                notification.save(update_fields=['email_status', 'emailed_at'])
+                sent += 1
+                continue
+        if isinstance(result, Exception):
+            sentry_sdk.capture_exception(result)
+        else:
+            sentry_sdk.capture_message(f'Notification {pk} : {result}', level='error')
+        if not isinstance(result, SMTPRecipientsRefused):
+            break
+    return sent
+
+
+def get_emails_to_retry() -> list:
+    """E-mails en échec des 48 dernières heures (les `disabled` et les `cancelled` ne repartent jamais)."""
+    since = timezone.now() - timedelta(hours=EMAIL_RETRY_HOURS)
+    return list(Notification.objects.filter(email_status='pending', created_at__gte=since).order_by('created_at', 'id')
+                .values_list('pk', flat=True))
+
+
+def cancel_notifications(notifications):
+    """Admin : annule les e-mails en attente. Si la notification fait partie d'une série, toute la série est annulée, pour
+    tous les destinataires : l'app appelante ne crée plus de rappel (`is_series_cancelled`)."""
+    Notification.objects.filter(pk__in=[n.pk for n in notifications], email_status='pending').update(email_status='cancelled')
+    series = {n.series for n in notifications if n.series}
+    Notification.objects.filter(series__in=series).update(email_status='cancelled')
+
+
+def is_series_cancelled(series) -> bool:
+    return Notification.objects.filter(series=series, email_status='cancelled').exists()

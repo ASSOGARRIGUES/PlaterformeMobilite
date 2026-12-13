@@ -195,7 +195,7 @@ function App() {
                                 },
                             },
                             {
-                                name: "garage/notification",
+                                name: "notification",
                                 meta: {
                                     label: "Notifications",
                                     permKey: true,

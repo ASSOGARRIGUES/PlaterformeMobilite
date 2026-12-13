@@ -97,6 +97,7 @@ INSTALLED_APPS = [
     'django_crontab',
     'bugtracker',
     'inappcom',
+    'notifications',
     'garage',
 ]
 
@@ -303,7 +304,7 @@ SPECTACULAR_SETTINGS = {
         'TechnicalControlResultEnum': 'garage.models.TechnicalControl.RESULT_CHOICES',
         'TechnicalControlExpirySourceEnum': 'garage.models.TechnicalControl.EXPIRY_SOURCE_CHOICES',
         'DefectSeverityEnum': 'garage.models.TechnicalControlDefect.SEVERITY_CHOICES',
-        'NotificationKindEnum': 'garage.models.Notification.KIND_CHOICES',
+        'NotificationKindEnum': 'notifications.models.Notification.KIND_CHOICES',
         'CtStatusEnum': 'garage.alerts.CT_STATUS_CHOICES',
         'CtImmobilizedReasonEnum': 'garage.alerts.CT_IMMOBILIZED_REASON_CHOICES',
     }

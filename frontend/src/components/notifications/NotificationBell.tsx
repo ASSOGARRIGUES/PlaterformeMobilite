@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ActionIcon, Box, Button, Group, Indicator, Popover, Title } from '@mantine/core'
 import { IconBell } from '@tabler/icons-react'
-import { useMarkNotificationsRead, useUnreadCount } from '../../../hooks/garage/useNotifications'
+import { useMarkNotificationsRead, useUnreadCount } from '../../hooks/useNotifications'
 import { NotificationList } from './NotificationList'
 
 /** Cloche de l'en-tête (story 4.5, maquettes A1 à A3). Dans la PWA, la liste s'ouvre depuis « Compte » (GarageBottomNav). */

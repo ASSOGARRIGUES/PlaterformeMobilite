@@ -56,5 +56,5 @@ Dans l'administration :
 | Je veux… | Où |
 |---|---|
 | Espacer les rappels | **Configuration de maintenance**, « Ct reminder interval days » : 1 = chaque jour, 3 = tous les 3 jours, **0 = aucun rappel** |
-| Couper **tous** les e-mails de notification | **Configuration de maintenance**, décocher « Notification emails enabled ». Les notifications dans l'application continuent. Ce qui n'est pas parti pendant la coupure **ne partira pas** à la réactivation. |
+| Couper **tous** les e-mails de notification | **Configuration des notifications**, décocher « Envoyer les e-mails ». Les notifications dans l'application continuent. Ce qui n'est pas parti pendant la coupure **ne partira pas** à la réactivation. |
 | Arrêter les rappels d'**un seul véhicule** | **Notifications** : cocher une notification de ce véhicule (CT immobilisant ou rappel), puis l'action **Annuler les e-mails et les rappels** (superutilisateur). Les rappels de ce CT et de ce contrat s'arrêtent pour tout le monde ; les autres véhicules ne changent pas. |

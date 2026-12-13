@@ -4,13 +4,13 @@ import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vite
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import type { ReactNode } from 'react'
-import { GarageNotification } from '../types/garage'
+import { AppNotification } from '../types/notification'
 
 // ── Faux Refine : la liste, le compteur et les envois sont pilotés par chaque test ──
 const mutate = vi.fn()
 const invalidate = vi.fn()
 const refetch = vi.fn()
-let notifications: GarageNotification[] = []
+let notifications: AppNotification[] = []
 let unread = 0
 let total: number | undefined
 let state: { isLoading?: boolean; isError?: boolean } = {}
@@ -44,7 +44,7 @@ vi.mock('react-router-dom', () => ({ useNavigate: () => navigate, useLocation: (
 vi.mock('../components/bugreporter/OpenBugReportButton', () => ({ default: () => null }))
 vi.mock('../components/garage/WearInputSetting', () => ({ default: () => null }))
 
-import { NotificationBell } from '../components/garage/notifications/NotificationBell'
+import { NotificationBell } from '../components/notifications/NotificationBell'
 import { GarageBottomNav } from '../components/garage/GarageBottomNav'
 import { humanizeDateTime } from '../constants'
 import { NotificationKindEnum } from '../types/schema.d'
@@ -68,11 +68,11 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const mine: GarageNotification = {
+const mine: AppNotification = {
   id: 10, kind: NotificationKindEnum.ct_immobilized, message: 'CT expiré le 11/12/2026 : AB-123-CD est loué.', created_at: '2026-12-13T06:00:00+01:00',
   read_at: null, vehicle: { id: 12, imat: 'AB-123-CD', action: { id: 1, name: 'Garrigues' } }, contract: { id: 214, action: 1 },
 }
-const elsewhere: GarageNotification = {
+const elsewhere: AppNotification = {
   id: 9, kind: NotificationKindEnum.ct_expiring, message: "CT de JK-012-LM valable jusqu'au 24/12/2026.", created_at: '2026-12-12T06:00:00+01:00',
   read_at: null, vehicle: { id: 20, imat: 'JK-012-LM', action: { id: 2, name: 'En Chemin' } }, contract: null,
 }
@@ -119,7 +119,7 @@ describe('Cloche (maquettes A1 à A3)', () => {
   it('lien de la même Action : marque comme lue, ferme et ouvre', async () => {
     await openBell()
     fireEvent.click(screen.getByRole('button', { name: /Contrat n° 214/ }))
-    expect(posted()).toEqual(['http://api/garage/notification/10/read/'])
+    expect(posted()).toEqual(['http://api/notification/10/read/'])
     expect(navigate).toHaveBeenCalledWith('/contract/214')
     expect(changeCurrentAction).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
@@ -138,8 +138,8 @@ describe('Cloche (maquettes A1 à A3)', () => {
     await openBell()
     fireEvent.click(screen.getByText(mine.message))
     fireEvent.click(screen.getByRole('button', { name: 'Tout marquer comme lu' }))
-    expect(posted()).toEqual(['http://api/garage/notification/10/read/', 'http://api/garage/notification/read-all/'])
-    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ resource: 'garage/notification', invalidates: ['list'] }))
+    expect(posted()).toEqual(['http://api/notification/10/read/', 'http://api/notification/read-all/'])
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ resource: 'notification', invalidates: ['list'] }))
     expect(navigate).not.toHaveBeenCalled()
   })
 
@@ -175,7 +175,7 @@ describe('PWA : « Compte » (maquettes B6, B2, B3)', () => {
     expect(await screen.findByText(mine.message)).toBeTruthy()
     await waitFor(() => expect(screen.queryByText('Karim B.')).toBeNull())
     fireEvent.click(screen.getByRole('button', { name: 'Tout lu' }))
-    expect(posted()).toEqual(['http://api/garage/notification/read-all/'])
+    expect(posted()).toEqual(['http://api/notification/read-all/'])
     fireEvent.click(screen.getByRole('button', { name: 'Fermer' }))
     await waitFor(() => expect(screen.queryByText(mine.message)).toBeNull())
   })

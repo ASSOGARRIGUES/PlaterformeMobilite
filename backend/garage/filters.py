@@ -6,7 +6,7 @@ from django.utils import timezone
 from django_filters.rest_framework import FilterSet
 from api.models import Vehicle
 from api.models import Contract
-from .models import TaskCatalog, InterventionSheet, InspectionSheet, Notification
+from .models import TaskCatalog, InterventionSheet, InspectionSheet
 
 
 class TaskCatalogFilter(FilterSet):
@@ -67,11 +67,3 @@ class InspectionSheetFilter(FilterSet):
             'created_by': ['exact'],
             'created_at': ['gte', 'lte'],
         }
-
-
-class NotificationFilter(FilterSet):
-    unread = django_filters.BooleanFilter(field_name='read_at', lookup_expr='isnull')
-
-    class Meta:
-        model = Notification
-        fields = ['unread']

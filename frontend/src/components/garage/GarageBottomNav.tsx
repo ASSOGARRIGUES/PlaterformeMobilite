@@ -16,8 +16,8 @@ import ActionSelector from '../actions/ActionSelector'
 import OpenBugReportButton from '../bugreporter/OpenBugReportButton'
 import CanAccess from '../CanAccess'
 import WearInputSetting from './WearInputSetting'
-import { NotificationsDrawer } from './notifications/NotificationsDrawer'
-import { useUnreadCount } from '../../hooks/garage/useNotifications'
+import { NotificationsDrawer } from '../notifications/NotificationsDrawer'
+import { useUnreadCount } from '../../hooks/useNotifications'
 
 const NAV_HEIGHT = 64
 

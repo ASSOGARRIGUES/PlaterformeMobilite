@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { Alert, Anchor, Badge, Box, Button, Center, Group, Loader, Stack, Text, ThemeIcon, UnstyledButton } from '@mantine/core'
 import { IconAlertTriangle, IconBellCheck, IconCalendarDue, IconCar, IconClipboardCheck, IconFileDescription, IconLock, IconTool } from '@tabler/icons-react'
 import { useNavigate } from 'react-router-dom'
-import { humanizeDateTime } from '../../../constants'
-import { useUserActions } from '../../../context/UserActionsProvider'
-import { NOTIFICATION_PAGE_SIZE, useMarkNotificationsRead, useNotificationList } from '../../../hooks/garage/useNotifications'
-import useAccessControl from '../../../hooks/useAccessControl'
-import { GarageNotification } from '../../../types/garage'
-import { NotificationKindEnum } from '../../../types/schema.d'
+import { humanizeDateTime } from '../../constants'
+import { useUserActions } from '../../context/UserActionsProvider'
+import { NOTIFICATION_PAGE_SIZE, useMarkNotificationsRead, useNotificationList } from '../../hooks/useNotifications'
+import useAccessControl from '../../hooks/useAccessControl'
+import { AppNotification } from '../../types/notification'
+import { NotificationKindEnum } from '../../types/schema.d'
 
 const KIND_ICONS: Record<NotificationKindEnum, { Icon: typeof IconTool; color: string }> = {
   ct_expiring: { Icon: IconCalendarDue, color: 'orange' },
@@ -19,7 +19,7 @@ const KIND_ICONS: Record<NotificationKindEnum, { Icon: typeof IconTool; color: s
   return_maintenance: { Icon: IconTool, color: 'gray' },
 }
 
-type ItemProps = { notification: GarageNotification; onOpen: (path: string, actionId: number) => void; onRead: () => void }
+type ItemProps = { notification: AppNotification; onOpen: (path: string, actionId: number) => void; onRead: () => void }
 
 function NotificationItem({ notification, onOpen, onRead }: ItemProps) {
   const { isAuthorized } = useAccessControl()
@@ -42,13 +42,15 @@ function NotificationItem({ notification, onOpen, onRead }: ItemProps) {
         {unread ? <UnstyledButton onClick={onRead} title="Marquer comme lue">{text}</UnstyledButton> : text}
         <Group gap="xs" mt={4}>
           <Text size="xs" c="dimmed">{humanizeDateTime(notification.created_at)}</Text>
-          {current_action && vehicle.action.id !== current_action.id &&
+          {current_action && vehicle && vehicle.action.id !== current_action.id &&
             <Badge size="sm" radius="sm" variant="light" color="cyan" tt="none">{vehicle.action.name}</Badge>}
         </Group>
         <Group gap="md" style={{ rowGap: 0 }}>
-          <Anchor {...link} onClick={() => onOpen(`/vehicle/${vehicle.id}`, vehicle.action.id)}>
-            <Group gap={4} wrap="nowrap"><IconCar size={16} />Véhicule <span className="sentry-mask">{vehicle.imat}</span></Group>
-          </Anchor>
+          {vehicle && (
+            <Anchor {...link} onClick={() => onOpen(`/vehicle/${vehicle.id}`, vehicle.action.id)}>
+              <Group gap={4} wrap="nowrap"><IconCar size={16} />Véhicule <span className="sentry-mask">{vehicle.imat}</span></Group>
+            </Anchor>
+          )}
           {contract && isAuthorized('api.view_contract') && (
             <Anchor {...link} onClick={() => onOpen(`/contract/${contract.id}`, contract.action)}>
               <Group gap={4} wrap="nowrap"><IconFileDescription size={16} />Contrat n° {contract.id}</Group>
@@ -69,7 +71,7 @@ export function NotificationList({ onClose }: { onClose: () => void }) {
   const { current_action, changeCurrentAction } = useUserActions()
   const navigate = useNavigate()
 
-  const open = (notification: GarageNotification) => (path: string, actionId: number) => {
+  const open = (notification: AppNotification) => (path: string, actionId: number) => {
     if (!notification.read_at) markRead(notification.id)
     const go = () => {
       onClose()

@@ -10,7 +10,8 @@ from garage.alerts import (
     OVERRIDE_CONTEXT_SET_AVAILABLE, apply_automatic_maintenance, compute_blocking_conditions, get_config, load_alert_data,
 )
 from garage.models import MaintenanceOverride
-from garage.notifications import get_emails_to_retry, notify_technical_control, send_emails
+from garage.notifications import notify_technical_control
+from notifications.services import get_emails_to_retry, send_emails
 
 
 def _is_overridden(vehicle, conditions) -> bool:
