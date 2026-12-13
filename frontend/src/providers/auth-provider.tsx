@@ -7,6 +7,11 @@ import {AuthActionResponse} from "@refinedev/core/dist/contexts/auth/types";
 import {axiosInstance} from "./rest-data-provider/utils";
 
 
+/** Page de connexion qui garde la page demandée (`?to=`), session expirée comprise. Déjà sur /login (la fenêtre des
+ * annonces y reçoit un 401) : l'adresse ne change pas. */
+export const loginPath = ({pathname, search} = window.location) =>
+  pathname === "/login" ? pathname + search
+    : pathname === "/" ? "/login" : `/login?to=${encodeURIComponent(pathname + search)}`;
 
 export const authProvider: AuthProvider = {
   login: async ({email, password}) => {
@@ -83,7 +88,7 @@ export const authProvider: AuthProvider = {
     if (!refreshToken) {
       return {
         logout: true,
-        redirectTo: "/login",
+        redirectTo: loginPath(),
       };
     }
 
@@ -103,7 +108,7 @@ export const authProvider: AuthProvider = {
 
       return {
         logout: true,
-        redirectTo: "/login",
+        redirectTo: loginPath(),
       };
     }
 
