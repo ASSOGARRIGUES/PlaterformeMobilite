@@ -43,7 +43,11 @@ La fenêtre liste chaque raison et ce qu'il faut faire. J'ai deux choix :
 
 Pas de fenêtre si rien ne bloque, ou si le véhicule est déjà en maintenance. Même chose pour une fiche d'intervention : là aussi, rien de ce qui est saisi au récapitulatif (dates) n'est enregistré avant ma réponse. Voir aussi [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md).
 
-*Capture à ajouter : fenêtre « Passage en maintenance » à la validation d'un contrôle.*
+![Sur téléphone, étape Usure : la ligne rouge « Le véhicule passera en maintenance à la validation » est dépliée et montre « Freins arrière : 1/10 », au-dessus de la carte de la pièce, en rouge.](img/controle-usure-critique-mobile.png)
+*À l'étape Usure, je touche la ligne rouge pour voir les pièces en cause.*
+
+![Sur téléphone, fenêtre « Passage en maintenance » : un encadré rouge avec l'usure des freins arrière et l'action à mener, puis les boutons « Confirmer et valider » et « Modifier la saisie ».](img/controle-avertissement-mobile.png)
+*À la validation, je confirme ou je reviens à la saisie.*
 
 ## Je corrige un contrôle déjà validé
 
@@ -74,7 +78,7 @@ Dans **Compte**, le sélecteur **Saisie de l'usure** permet de choisir **Curseur
 
 1. Accueil avec le bandeau « Fiche de contrôle en cours ».
 2. Modale « Une fiche est déjà en cours ».
-3. Étape Usure avec deux pièces, dont une critique, et le bandeau « Ce véhicule sera bloqué ».
+3. Étape Usure avec deux pièces, dont une critique, et la ligne « Le véhicule passera en maintenance à la validation » (déjà là : `controle-usure-critique-mobile.png`).
 4. Message « Étape non enregistrée » avec le bouton Réessayer.
 5. Récapitulatif.
-6. Fenêtre « Passage en maintenance » à la validation.
+6. Fenêtre « Passage en maintenance » à la validation (déjà là : `controle-avertissement-mobile.png`).
