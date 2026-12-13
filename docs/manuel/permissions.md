@@ -12,7 +12,7 @@ Les permissions s'attribuent par **groupe**. Quatre groupes existent. Ils sont r
 | **Garagiste** | Le mécanicien : saisit les interventions et les contrôles. |
 | **Responsable garagiste** | Le garagiste responsable : les corrections et les décisions sensibles. **S'ajoute** au groupe Garagiste. |
 | **Référents** | L'accompagnant social : gère bénéficiaires, contrats et paiements ; dans le Garage, consulte l'état des véhicules sans rien modifier. |
-| **Responsable référents** | Le responsable des référents : corrige un kilométrage. **S'ajoute** au groupe Référents. |
+| **Responsable référents** | Le responsable des référents : corrige un kilométrage, outrepasse un blocage. **S'ajoute** au groupe Référents. |
 
 > L'ancien groupe `referent` (minuscule) a été **fusionné** dans « Référents » : ses membres y sont passés et ses permissions métier aussi (migration `garage 0024`). Il n'existe plus. La même migration a donné le groupe de base à chaque responsable.
 
@@ -28,6 +28,7 @@ Les permissions s'attribuent par **groupe**. Quatre groupes existent. Ils sont r
 | `view_vehicle` | ✅ | — | ✅ | — |
 | `manage_intervention` | ✅ | — | — | — |
 | `manage_inspection` | ✅ | — | — | — |
+| `change_vehicle_status` | ✅ | — | — | — |
 | `correct_mileage` | — | ✅ | — | ✅ |
 | `override_maintenance_block` | — | ✅ | — | ✅ |
 | `edit_validated_inspection` | — | ✅ | — | — |
@@ -51,8 +52,9 @@ Les garagistes n'ont **aucune** permission `api.*` : ils n'ouvrent ni les pages 
 | `garage.manage_intervention` | Créer, modifier et valider une **fiche d'intervention** ; bouton **Continuer l'intervention** sur la fiche véhicule. |
 | `garage.manage_inspection` | Créer et modifier une **fiche de contrôle** ; bouton **Nouveau contrôle** et le **+** de la barre du bas sur mobile. |
 | `garage.edit_validated_inspection` | Modifier une fiche de contrôle **validée depuis plus de 3 jours**. Avant 3 jours, tout garagiste peut la corriger. |
+| `garage.change_vehicle_status` | Bouton **Placer en maintenance** / **Remettre en disponible** de la fiche véhicule et de la revue des véhicules au parking, pour les véhicules de **toutes ses Actions**, sans pouvoir modifier le reste de la fiche véhicule. Un véhicule loué ou archivé ne change pas de statut. La permission `api.change_vehicle` (référents) donne le même bouton, pour les véhicules de l'**Action active** seulement. Sans l'une des deux, le bouton n'est pas affiché. La remise en disponible d'un véhicule bloqué reste refusée : voir [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md). |
 | `garage.correct_mileage` | **Corriger un kilométrage** erroné dans l'historique (lien « Corriger le kilométrage »). |
-| `garage.override_maintenance_block` | **Outrepasser un blocage**, avec une raison obligatoire : remettre en **disponible** un véhicule bloqué, ou **créer (prolonger) un contrat** malgré un blocage. Un véhicule est bloqué tant qu'une condition est active : CT expiré ou contre-visite en attente, usure critique mesurée, plus de 8 000 km sans intervention, tâche critique en retard. L'outrepassement accompagne l'action elle-même et ne vaut **que pour elle** : il est tracé (auteur, date, raison, conditions couvertes, contrat) et rien ne reste couvert ensuite. Il faut aussi le droit de faire l'action (modifier le véhicule, créer le contrat). **Une immobilisation légale** (CT expiré, défaillances critiques, contre-visite non faite) **et un CT qui expire avant la fin du contrat ne s'outrepassent jamais.** *(Contrôle dans l'API depuis la story 4.3 ; l'écran arrive avec la 4.4.)* |
+| `garage.override_maintenance_block` | **Outrepasser un blocage**, avec une raison obligatoire : remettre en **disponible** un véhicule bloqué, **créer un contrat**, **reporter la date de fin** d'un contrat en cours ou le **renouveler** malgré un blocage. Un véhicule est bloqué tant qu'une condition est active : CT expiré ou contre-visite en attente, usure critique mesurée, plus de 8 000 km sans intervention, tâche critique en retard. L'outrepassement accompagne l'action elle-même et ne vaut **que pour elle** : il est tracé (auteur, date, raison, conditions couvertes, contrat) et rien ne reste couvert ensuite. Il faut aussi le droit de faire l'action (changer le statut du véhicule, créer ou modifier le contrat). **Une immobilisation légale** (CT expiré, défaillances critiques, contre-visite non faite) **et un CT qui expire avant la fin du contrat ne s'outrepassent jamais.** Sans la permission, le panneau des raisons dit qui peut outrepasser. Voir [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md). |
 | `api.view_contract`, `api.view_beneficiary`, `api.view_payment` | **Lire** les contrats, bénéficiaires et paiements (pages, tableaux, API). Sans elles, l'API répond 403 et les pages affichent « Vous n'avez pas accès à cette page ». |
 | `garage.view_technicalcontrol` | Voir l'onglet **CT** de la fiche véhicule, le détail d'un contrôle technique et son **procès-verbal**. La ligne « Contrôle technique » des Informations, elle, est visible par **toute personne qui voit le véhicule**. |
 | `garage.add_technicalcontrol` | **Ajouter un CT** ou une contre-visite, et **modifier les CT qu'on a soi-même saisis**. Voir [J'enregistre un contrôle technique](garage-enregistrer-un-controle-technique.md). |
@@ -101,7 +103,14 @@ Le même onglet **CT**, selon les permissions `add_technicalcontrol` / `change_t
 
 **Donner le droit d'ajouter des CT à quelques référents.** Les trois permissions s'attribuent dans l'administration, à un utilisateur (fiche de l'utilisateur, « Permissions de l'utilisateur ») ou à un groupe dédié (par exemple « Référents CT »). **Ne pas les ajouter au groupe « Référents »** : ses permissions garage sont réécrites à chaque déploiement. Un référent qui a `add_technicalcontrol` ajoute des CT et modifie ceux qu'il a saisis ; il lui faut `change_technicalcontrol` pour modifier ceux des autres.
 
-## 8. Ajouter une permission
+## 8. Exemple : le bouton de statut
+
+Avec `garage.change_vehicle_status` (ou `api.change_vehicle`), la fiche véhicule affiche le bouton de statut ; sans l'une des deux, il n'y est pas.
+
+![Fiche d'un véhicule en maintenance vue par un garagiste : à droite, les boutons « Nouvelle intervention », « Nouveau contrôle » et « Remettre en disponible » en vert.](img/vehicule-garagiste-statut.png)
+*Un garagiste remet le véhicule en disponible sans pouvoir modifier le reste de la fiche.*
+
+## 9. Ajouter une permission
 
 1. Déclarer la permission dans le `Meta.permissions` d'un modèle `garage/models.py`, puis générer la migration.
 2. L'attribuer aux groupes voulus dans `GROUPS_PERMISSIONS` (`garage/apps.py`).

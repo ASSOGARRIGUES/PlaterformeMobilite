@@ -794,7 +794,7 @@ def compute_blocking_conditions(data, vehicle, today, config, rows=None) -> list
             conditions.append(_condition(
                 f"wear_critical:{row['catalog_task_id']}:{measure['sheet_id']}", 'wear_critical',
                 f"{row['name']} : usure {measure['level']}/10 mesurée le {_d(measure['date'])}, "
-                f"au seuil critique ou en dessous ({config.wear_critical_threshold}/10).",
+                "en dessous du seuil critique.",
                 "Remplacer la pièce et valider l'intervention.",
             ))
         elif row['is_critical'] and row.get('due_overdue'):
@@ -979,3 +979,23 @@ def record_override(vehicle, user, reason, context, keys, vehicle_status, contra
             vehicle=vehicle, created_by=user, reason=reason, context=context, condition_keys=keys,
             vehicle_status=vehicle_status, contract=contract,
         )
+
+
+def get_return_check(contract, kilometer=None) -> dict:
+    """Retour d'un contrat (story 4.4) : conditions qui feront passer le véhicule en maintenance à la clôture, et
+    outrepassements qui avaient permis ce contrat (ou ceux qu'il renouvelle) malgré ces mêmes conditions."""
+    from .models import MaintenanceOverride
+    vehicle = contract.vehicle
+    if kilometer is not None and kilometer > vehicle.kilometer:
+        vehicle = _with(vehicle, kilometer=kilometer)
+    conditions = get_blocking_conditions(vehicle)
+    chain, current = [], contract
+    while current is not None and current.pk not in chain:
+        chain.append(current.pk)
+        current = current.renewed_from
+    keys = {condition['key'] for condition in conditions}
+    overrides = [
+        override for override in MaintenanceOverride.objects.filter(contract_id__in=chain, vehicle=contract.vehicle).select_related('created_by')
+        if keys & set(override.condition_keys)
+    ]
+    return {'blocking_conditions': conditions, 'overrides': overrides}

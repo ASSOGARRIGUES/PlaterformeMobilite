@@ -60,6 +60,10 @@ type InterventionValidateWarning = {
 };
 type ValidateInterventionResponse = InterventionSheet & { warnings: InterventionValidateWarning[] };
 
+// ── Blocages (story 4.4) ─────────────────────────────────────────────────────
+type BlockingCondition = components["schemas"]["BlockingCondition"];
+type ContractReturnCheck = components["schemas"]["ContractReturnCheck"];
+
 // ── Traçabilité fiches validées (story 2.7) ──────────────────────────────────
 type AuditLogEntry = {
     id: number;

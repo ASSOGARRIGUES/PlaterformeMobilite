@@ -5,6 +5,7 @@ import {
     Alert,
     Button,
     Center,
+    Fieldset,
     Flex,
     Group,
     NumberInput,
@@ -50,6 +51,7 @@ import {DatePickerInput} from "@mantine/dates";
 import {DatesRangeValue} from "@mantine/dates/lib/types/DatePickerValue";
 import {Create} from "@refinedev/mantine";
 import BeneficiaryBadge from "../../components/beneficiary/BeneficiaryBadge";
+import {useContractBlockingCheck} from "../../hooks/contract/useContractBlockingCheck";
 
 // ---------------------------------------------------------------------------
 // ContractForm — handles both creation and renewal in a single component.
@@ -62,7 +64,7 @@ const ContractForm = () => {
     const isRenew = id !== undefined;
 
     const apiUrl = useApiUrl();
-    const {mutate: renewMutate, isLoading: isRenewSaving} = useCustomMutation<Contract>();
+    const {mutateAsync: renewMutate, isLoading: isRenewSaving} = useCustomMutation<Contract>();
     const invalidate = useInvalidate();
     const go = useGo();
 
@@ -203,11 +205,18 @@ const ContractForm = () => {
         errors,
         steps: {currentStep, gotoStep},
         setValues,
+        validate: validateStep,
+        onSubmit,
+        refineCore: {onFinish},
     } = useStepsForm({
         initialValues,
         validate: (values) => validate(values as ContractWritableFields, currentStepRef.current),
         validateInputOnBlur: true,
-        refineCoreProps: {action: "create", redirect: "show"},
+        refineCoreProps: {
+            action: "create",
+            redirect: "show",
+            errorNotification: (error) => errorNotification(error),
+        },
         transformValues: (values) => ({
             ...values,
             start_kilometer: startKilometerDirty ? values.start_kilometer : undefined,
@@ -289,6 +298,27 @@ const ContractForm = () => {
     const referentValue = referentObj?.id || referentObj;
 
     // -------------------------------------------------------------------------
+    // Blocages du véhicule : vérifiés en fin d'étape 1 et 2, puis juste avant l'envoi
+    // -------------------------------------------------------------------------
+    const {guard, checking, errorNotification} = useContractBlockingCheck({
+        action: isRenew ? "renew" : "create",
+        query: isRenew
+            ? {renewed_from: id, kilometer: endForm.values.end_kilometer}
+            : {vehicle: vehicleValue, kilometer: startKilometerDirty ? values.start_kilometer : undefined},
+        vehicle: vehicleValue,
+        vehicleLabel: (isRenew ? sourceVehicle : selectedVehicle)?.imat,
+    });
+    const endDate = dayjs(values.end_date).format("YYYY-MM-DD");
+
+    const handleNext = () => {
+        if (isRenew && currentStep === 0 && endForm.validate().hasErrors) return;
+        if (validateStep().hasErrors) return;
+        const next = () => gotoStep(currentStep + 1);
+        if (currentStep > 1) next();
+        else guard(next, currentStep === 1 ? endDate : undefined, "Continuer malgré tout");
+    };
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
     const reasonOptions = Object.values(ReasonEnum).map((r) => ({
@@ -318,27 +348,31 @@ const ContractForm = () => {
     );
 
     // -------------------------------------------------------------------------
-    // Renew submit (create uses saveButtonProps from useStepsForm)
+    // Submit
     // -------------------------------------------------------------------------
+    const handleCreateSave = onSubmit((formValues) => guard(
+        (override_reason) => onFinish({...formValues, override_reason} as typeof formValues),
+        endDate,
+    ));
+
     const handleRenewSave = () => {
         if (endForm.validate().hasErrors) return;
-        renewMutate(
-            {
+        const send = async (override_reason?: string) => {
+            const data = await renewMutate({
                 url: `${apiUrl}/contract/${id}/renew/`,
                 method: "post",
                 values: {
                     ...values,
                     start_kilometer: startKilometerDirty ? values.start_kilometer : undefined,
                     closing: endForm.values,
+                    override_reason,
                 },
-            },
-            {
-                onSuccess: (data) => {
-                    invalidate({resource: "contract", invalidates: ["list", "detail"]});
-                    go({to: `/contract/${data.data.id}`});
-                },
-            }
-        );
+                errorNotification,
+            });
+            invalidate({resource: "contract", invalidates: ["list", "detail"]});
+            go({to: `/contract/${data.data.id}`});
+        };
+        guard(send, endDate);
     };
 
     // -------------------------------------------------------------------------
@@ -542,20 +576,17 @@ const ContractForm = () => {
     const footerButtons = (
         <Group gap="right" mt="xl">
             {currentStep !== 0 && (
-                <Button variant="default" onClick={() => gotoStep(currentStep - 1)}>
+                <Button variant="default" disabled={checking} onClick={() => gotoStep(currentStep - 1)}>
                     Retour
                 </Button>
             )}
             {currentStep !== LAST_STEP && (
-                <Button onClick={() => {
-                    if (isRenew && currentStep === 0 && endForm.validate().hasErrors) return;
-                    gotoStep(currentStep + 1);
-                }}>Étape suivante</Button>
+                <Button onClick={handleNext} loading={checking}>Étape suivante</Button>
             )}
             {currentStep === LAST_STEP && (
                 isRenew
-                    ? <SaveButton onClick={handleRenewSave} loading={isRenewSaving}/>
-                    : <SaveButton {...saveButtonProps}/>
+                    ? <SaveButton onClick={handleRenewSave} loading={checking || isRenewSaving}/>
+                    : <SaveButton {...saveButtonProps} onClick={() => handleCreateSave()} loading={checking}/>
             )}
         </Group>
     );
@@ -590,7 +621,9 @@ const ContractForm = () => {
         </>
     );
 
+    // Saisie figée pendant la vérification : la réponse porte sur les valeurs envoyées
     const stepperContent = (
+        <Fieldset variant="unstyled" disabled={checking}>
         <Stepper
             active={currentStep}
             onStepClick={gotoStep}
@@ -615,6 +648,7 @@ const ContractForm = () => {
                 {stepSummary}
             </Stepper.Step>
         </Stepper>
+        </Fieldset>
     );
 
     const title = isRenew

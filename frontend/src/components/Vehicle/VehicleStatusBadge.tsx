@@ -11,7 +11,7 @@ const VehicleStatusBadge = ({vehicle}: {vehicle: Vehicle}) => {
 
     const statusColorMap: Record<string, string> = {
         [VehicleStatusEnum.available]: "teal",
-        [VehicleStatusEnum.rented]: "red",
+        [VehicleStatusEnum.rented]: "blue.8",
         [VehicleStatusEnum.maintenance]: "orange",
     }
 

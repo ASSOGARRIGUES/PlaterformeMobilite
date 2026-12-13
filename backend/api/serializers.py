@@ -461,6 +461,46 @@ class EndContractSerializer(serializers.ModelSerializer):
         return value
 
 
+class BlockingConditionSerializer(serializers.Serializer):
+    """Condition bloquante calculée par garage/alerts.py (stories 4.3 et 4.4)."""
+    key = serializers.CharField()
+    code = serializers.CharField()
+    label = serializers.CharField()
+    action = serializers.CharField()
+    overridable = serializers.BooleanField()
+
+
+class ContractOverrideSerializer(serializers.Serializer):
+    reason = serializers.CharField()
+    created_at = serializers.DateTimeField()
+    created_by = serializers.SerializerMethodField()
+
+    def get_created_by(self, obj) -> str:
+        return f"{obj.created_by.first_name} {obj.created_by.last_name}".strip() or obj.created_by.email
+
+
+class ContractReturnCheckSerializer(serializers.Serializer):
+    blocking_conditions = BlockingConditionSerializer(many=True)
+    overrides = ContractOverrideSerializer(many=True)
+
+
+class ContractBlockingCheckQuerySerializer(serializers.Serializer):
+    """`vehicle` pour une création, `renewed_from` (contrat renouvelé) pour un renouvellement."""
+    vehicle = serializers.IntegerField(required=False)
+    renewed_from = serializers.IntegerField(required=False)
+    kilometer = serializers.IntegerField(required=False, help_text="Kilométrage initial, ou final du contrat renouvelé")
+    end_date = serializers.DateField(required=False)
+
+    def validate(self, attrs):
+        if 'vehicle' not in attrs and 'renewed_from' not in attrs:
+            raise serializers.ValidationError({'vehicle': "Le véhicule est requis."})
+        return attrs
+
+
+class ContractBlockingCheckSerializer(serializers.Serializer):
+    blocking_conditions = BlockingConditionSerializer(many=True)
+
+
 # WhoAmISerializer is used to get the current user information in the frontend --> it should return {'id', 'username', 'email', 'first_name', 'last_name'}
 class WhoAmISerializer(serializers.ModelSerializer):
     permissions = serializers.SerializerMethodField()
