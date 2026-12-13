@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ActionIcon, Badge, Indicator, Text, Stack, Popover, UnstyledButton, Box, Divider, useMantineTheme } from '@mantine/core'
 import {
   IconLayoutDashboard,
@@ -29,6 +29,9 @@ export function GarageBottomNav() {
   const [accountOpen, setAccountOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const unread = useUnreadCount()
+
+  // Retour Android : la page change sous la liste, qui resterait ouverte (la barre du bas n'est pas démontée)
+  useEffect(() => setNotificationsOpen(false), [location.pathname])
   const { data } = useGetIdentity()
   const user = data as WhoAmI
 
