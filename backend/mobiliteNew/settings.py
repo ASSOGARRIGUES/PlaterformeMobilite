@@ -280,9 +280,14 @@ DBBACKUP_STORAGE_OPTIONS = {'location': os.path.join(BASE_DIR, 'db_backups')}
 
 ADMINS = [("Simon", "simon.galand43@gmail.com")]
 
+# Heures UTC (fuseau du conteneur). Le service cron est démarré par entrypoint.sh.
 CRONJOBS = [
-    ('0 22 * * *', 'core.crons.dbBackup')
+    ('0 22 * * *', 'core.crons.dbBackup'),
+    ('0 4 * * *', 'django.core.management.call_command', ['garage_daily_check']),
 ]
+# cron ne transmet pas les variables du conteneur (SECRET_KEY, accès à la base…) : entrypoint.sh les enregistre ici.
+CRONTAB_COMMAND_PREFIX = '. /run/cron-env;'
+CRONTAB_COMMAND_SUFFIX = '>> /proc/1/fd/1 2>&1'  # visible dans `docker logs`
 
 
 SPECTACULAR_SETTINGS = {

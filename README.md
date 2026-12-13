@@ -139,23 +139,24 @@ docker-compose up -d
 
 Migrations and initial data are applied automatically by `entrypoint.sh`.
 
-### Daily garage check (cron)
+### Scheduled jobs (cron)
 
-`garage_daily_check` creates the time-based notifications (in the app and by e-mail), retries the e-mails that failed in the last 48 hours, and puts non-rented vehicles with a blocking condition in maintenance. Run it once a day, early in the morning, from the **host's** crontab (not `CRONJOBS`: the container does not start a cron daemon):
+The backend container runs its own cron daemon, started by `entrypoint.sh`: nothing to install on the host. The jobs are declared in `CRONJOBS` (`settings.py`), in UTC:
 
-```cron
-0 6 * * * docker exec mobilite-backend python manage.py garage_daily_check
-# Preprod (container without a fixed name):
-0 6 * * * docker compose -p mobilite-preprod exec -T backend python manage.py garage_daily_check
-```
+| Time (UTC) | Job |
+|---|---|
+| 22:00 | Database backup, written to `db_backups/` |
+| 04:00 | `garage_daily_check`: time-based notifications (in the app and by e-mail), retry of the e-mails that failed in the last 48 hours, and non-rented vehicles with a blocking condition put in maintenance. Running it twice creates nothing more, and a missed day is caught up. |
 
-The time is the host's: the dates are compared in `Europe/Paris`. Running it twice creates nothing more, and a missed day is caught up. Before installing the cron, check what it would do (nothing is written or sent):
+Their output goes to `docker logs mobilite-backend`. To check the setup, or run the garage check by hand (`--dry-run` writes and sends nothing):
 
 ```bash
+docker exec mobilite-backend crontab -l
+docker exec mobilite-backend service cron status
 docker exec mobilite-backend python manage.py garage_daily_check --dry-run
 ```
 
-E-mail links use `BASE_URL`.
+**Before the first deployment with this job**, run the `--dry-run` on a copy of the production data (preprod): the first run puts every blocked vehicle in maintenance. E-mail links use `BASE_URL`.
 
 ### Frontend static asset caching
 

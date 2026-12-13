@@ -1,5 +1,5 @@
 """Vérification quotidienne du garage (story 4.5) : notifications liées au temps, puis mise en maintenance des véhicules
-non loués qui ont une condition bloquante. À lancer par le cron de l'hôte (voir README)."""
+non loués qui ont une condition bloquante. Lancée chaque jour par cron (CRONJOBS)."""
 import sentry_sdk
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
