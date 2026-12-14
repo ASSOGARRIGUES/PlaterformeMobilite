@@ -1,8 +1,9 @@
-import {Center, Paper, Tabs, Title} from "@mantine/core";
+import {Paper, Tabs} from "@mantine/core";
 import AttributedVehicleReview from "../components/dashboard/vehicleReview/AttributedVehicleReview";
 import ParkedVehicleReview from "../components/dashboard/vehicleReview/ParkedVehicleReview";
 import SummaryVehicleReview from "../components/dashboard/vehicleReview/SummaryVehicleReview";
 import {useState} from "react";
+import {PageBar} from "../components/layout/PageBar";
 import ReferentGroup from "../components/dashboard/vehicleReview/ReferentGroup";
 
 const VehicleReview = () => {
@@ -10,7 +11,7 @@ const VehicleReview = () => {
 
     return (
         <Paper shadow="sm" p="md" style={{display:"flex", flexDirection:"column"}}>
-            <Center><Title order={2}>Revue véhicule</Title></Center>
+            <PageBar title="Revue des véhicules"/>
 
             <Tabs variant="outline" style={{display:"flex", flexDirection:"column"}} defaultValue="summary">
                 <Tabs.List grow>

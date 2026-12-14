@@ -1,4 +1,4 @@
-import {Center, Group, Paper, Stack, Title, ActionIcon, Button} from "@mantine/core";
+import {Center, Group, Paper, Stack, Text, Title, ActionIcon, Button} from "@mantine/core";
 import BackTodayTable from "../../components/dashboard/BackTodayTable";
 import {useGetIdentity} from "@refinedev/core";
 import LateReturnTable from "../../components/dashboard/LateReturnTable";
@@ -8,6 +8,7 @@ import {IconInfoCircle} from "@tabler/icons-react";
 import React from "react";
 import {closeAllModals, closeModal, openModal} from "@mantine/modals";
 import CanAccess from "../../components/CanAccess";
+import {PageBar} from "../../components/layout/PageBar";
 
 
 const Dashboard = () => {
@@ -30,17 +31,16 @@ const Dashboard = () => {
 
     return (
         <Stack>
-            <Paper>
-                <Center>
-                    <Title>Tableau de bord</Title>
-                    <ActionIcon title="Tableau de bord" color="blue" radius="xl" style={{margin: "0.5em"}} onClick={info}>
-                        <IconInfoCircle/>
-                    </ActionIcon>
-                </Center>
-            </Paper>
+            <PageBar title="Tableau de bord"/>
 
             {/* Tableaux de contrats : seulement avec api.view_contract (le tableau de bord garage viendra avec l'epic 5). */}
             <CanAccess permKey="api.view_contract">
+            <Group gap="xs" px="xs" wrap="nowrap">
+                <Text c="dimmed">Les contrats dont vous êtes le référent</Text>
+                <ActionIcon aria-label="À propos du tableau de bord" variant="subtle" radius="xl" onClick={info}>
+                    <IconInfoCircle/>
+                </ActionIcon>
+            </Group>
             <Group justify="space-between" grow style={{alignItems: "stretch"}}>
                 <Paper style={{display:"flex", flexDirection: "column"}}>
                     <Center><Title order={2}>Retour du jour</Title></Center>

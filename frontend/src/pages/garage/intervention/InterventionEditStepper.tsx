@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Alert, Button, Center, Loader, NumberInput, Tooltip } from '@mantine/core'
+import { Alert, Button, Center, Loader, NumberInput, Tooltip, Text } from '@mantine/core'
 import {
   IconAlertTriangle,
   IconArrowRight,
@@ -144,8 +144,8 @@ export function InterventionEditStepper({ sheetId }: InterventionEditStepperProp
 
   return (
     <InterventionStepperShell
-      title={`Modifier — ${vehicle.imat}`}
-      maskTitle
+      title="Modifier l'intervention"
+      subtitle={<>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text></>}
       onBack={goBack}
       stepError={stepError}
       extraAlert={extraAlert}

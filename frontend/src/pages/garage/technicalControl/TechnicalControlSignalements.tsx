@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useInvalidate, useOne, useUpdate } from '@refinedev/core'
-import { ActionIcon, Alert, Box, Button, Center, Group, Loader, Paper, Stack, Text, useMantineTheme } from '@mantine/core'
+import { Alert, Box, Button, Center, Group, Loader, Paper, Stack, Text, useMantineTheme } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
-import { IconArrowLeft, IconCertificate, IconChevronRight, IconCircleCheck, IconFileAlert, IconListCheck } from '@tabler/icons-react'
+import { IconCertificate, IconChevronRight, IconCircleCheck, IconFileAlert, IconListCheck } from '@tabler/icons-react'
 import { ErrorComponent } from '../../../components/ErrorComponent'
+import { PageBar } from '../../../components/layout/PageBar'
 import { SignalementStep } from '../../../components/garage/technicalControl/SignalementStep'
 import {
   StepDefect, defectMatchKey, newSignalementCount, signalementError, stepPayload, toStepDefects,
@@ -67,7 +68,8 @@ const TechnicalControlSignalements = () => {
 
   if (controlData && control && String(control.vehicle) !== vehicleId) return <ErrorComponent errorMessage="Le contrôle technique n'existe pas ou n'est pas accessible" />
   if (isError) return <ErrorComponent errorMessage="Le contrôle technique n'existe pas ou n'est pas accessible" />
-  if (!control || !defects) return <Center h="60vh"><Loader /></Center>
+  const backToControl = () => returnTo(technicalControlRoute(Number(vehicleId), Number(ctId)))
+  if (!control || !defects) return <><PageBar title="Suivi d'entretien" onBack={backToControl} refreshable={false} /><Center h="60vh"><Loader /></Center></>
   if (!control.can_edit) return <ErrorComponent errorMessage="Vous n'avez pas la permission de modifier ce contrôle technique" />
 
   const finish = () => returnTo(`/vehicle/${vehicleId}?tab=technical-controls`)
@@ -128,20 +130,16 @@ const TechnicalControlSignalements = () => {
     </Stack>
   )
   const header = (
-    <Paper shadow={isMobile ? undefined : 'sm'} p={isMobile ? 'xs' : 'md'} style={isMobile ? { borderBottom: '1px solid var(--mantine-color-default-border)' } : undefined}>
-      <Group gap="sm" wrap="nowrap">
-        <ActionIcon variant="subtle" size={isMobile ? 48 : 44} aria-label="Retour au CT" onClick={() => returnTo(technicalControlRoute(Number(vehicleId), control.id))}>
-          <IconArrowLeft size={22} />
-        </ActionIcon>
-        <Box style={{ minWidth: 0 }}>
-          <Text fz={isMobile ? 17 : 20} fw={700}>Suivi d'entretien</Text>
-          <Text fz={12.5} c="dimmed">
-            {vehicle ? <>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" fz={12.5} className="sentry-mask">{vehicle.imat}</Text> · </> : null}
-            {ctTitle(control)}{control.original ? ` (CT d'origine du ${ctDate(control.original.date)})` : ''}
-          </Text>
-        </Box>
-      </Group>
-    </Paper>
+    <PageBar
+      title="Suivi d'entretien"
+      subtitle={<>
+        {vehicle ? <><Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text> · </> : null}
+        {ctTitle(control)}{control.original ? ` (CT d'origine du ${ctDate(control.original.date)})` : ''}
+      </>}
+      onBack={backToControl}
+      backLabel="Retour au CT"
+      refreshable={false}
+    />
   )
   const body = (
     <Stack gap="md">

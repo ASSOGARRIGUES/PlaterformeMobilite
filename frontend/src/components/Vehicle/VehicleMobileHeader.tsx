@@ -1,16 +1,15 @@
-import {Button, Drawer, Group, Skeleton, Stack, Text} from "@mantine/core";
+import {Button, Drawer, Group, Skeleton, Stack} from "@mantine/core";
 import {useDisclosure} from "@mantine/hooks";
 import {IconDots, IconInfoCircle} from "@tabler/icons-react";
 import {MouseEvent, ReactNode} from "react";
 import {Vehicle} from "../../types/vehicle";
-import {humanizeNumber} from "../../constants";
 import VehicleStatusBadge from "./VehicleStatusBadge";
 import VehicleCard from "./VehicleCard";
 import VehicleActions from "./VehicleActions";
 import {TechnicalControlHeaderBadge} from "../garage/technicalControl/TechnicalControlStatus";
 
-// En-tête compact (< 768 px) : méta + deux boutons ouvrant des panneaux bas.
-// Le titre et le bouton retour restent portés par `Show` dans VehicleShow.
+// En-tête compact (< 768 px) : statuts + deux boutons ouvrant des panneaux bas.
+// Le titre, l'immatriculation, le kilométrage et le retour sont dans la barre (PageBar).
 const VehicleMobileHeader = ({vehicle, infoFooter}: {vehicle: Vehicle | undefined, infoFooter?: (close: () => void) => ReactNode}) => {
 
     const [infoOpened, {open: openInfo, close: closeInfo}] = useDisclosure(false);
@@ -34,9 +33,6 @@ const VehicleMobileHeader = ({vehicle, infoFooter}: {vehicle: Vehicle | undefine
                 <Group gap="xs" wrap="wrap" style={{rowGap: 4}}>
                     <VehicleStatusBadge vehicle={vehicle}/>
                     <TechnicalControlHeaderBadge summary={vehicle.technical_control}/>
-                    <Text ff="monospace" size="sm" className="sentry-mask">{vehicle.imat}</Text>
-                    <Text size="sm" c="dimmed">·</Text>
-                    <Text ff="monospace" size="sm">{humanizeNumber(vehicle.kilometer)} km</Text>
                 </Group>
                 <Group gap="xs" wrap="nowrap">
                     <Button variant="outline" h={40} style={{flex: 1}} leftSection={<IconInfoCircle size={18}/>} onClick={openInfo} aria-expanded={infoOpened}>

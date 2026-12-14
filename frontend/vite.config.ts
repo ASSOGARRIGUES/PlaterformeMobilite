@@ -68,7 +68,7 @@ export default defineConfig(({ mode }) => {
           name: 'Plateforme Mobilité',
           short_name: 'Mobilité',
           description: 'Gestion de flotte véhicules — module garage',
-          theme_color: '#0c8599',
+          theme_color: '#0b7285',
           background_color: '#ffffff',
           display: 'standalone',
           orientation: 'portrait',

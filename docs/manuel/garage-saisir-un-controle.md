@@ -43,7 +43,7 @@ La fenêtre liste chaque raison et ce qu'il faut faire. J'ai deux choix :
 
 Pas de fenêtre si rien ne bloque, ou si le véhicule est déjà en maintenance. Même chose pour une fiche d'intervention : là aussi, rien de ce qui est saisi au récapitulatif (dates) n'est enregistré avant ma réponse. Voir aussi [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md).
 
-![Sur téléphone, étape Usure : la ligne rouge « Le véhicule passera en maintenance à la validation » est dépliée et montre « Freins arrière : 1/10 », au-dessus de la carte de la pièce, en rouge.](img/controle-usure-critique-mobile.png)
+![Sur téléphone, étape Usure : la ligne rouge « Le véhicule passera en maintenance à la validation » est dépliée et montre « Freins arrière : 1/10 », au-dessus de la carte de la pièce, en rouge, et de celle des plaquettes, en bon état.](img/controle-usure-critique-mobile.png)
 *À l'étape Usure, je touche la ligne rouge pour voir les pièces en cause.*
 
 ![Sur téléphone, fenêtre « Passage en maintenance » : un encadré rouge avec l'usure des freins arrière et l'action à mener, puis les boutons « Confirmer et valider » et « Modifier la saisie ».](img/controle-avertissement-mobile.png)

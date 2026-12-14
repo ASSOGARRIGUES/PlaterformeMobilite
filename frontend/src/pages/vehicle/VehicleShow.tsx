@@ -5,7 +5,7 @@ import {useEffect, useMemo, useRef, useState} from "react";
 import {CompleteContract} from "../../types/contract";
 import {Vehicle} from "../../types/vehicle";
 import VehicleBadge from "../../components/Vehicle/VehicleBadge";
-import {Badge, Group, Paper, Stack, Tabs, Text, Title, useMantineTheme} from "@mantine/core";
+import {Badge, Group, Paper, Stack, Tabs, Text, useMantineTheme} from "@mantine/core";
 import ContractTable from "../../components/contract/ContractTable";
 import BeneficiaryBadge from "../../components/beneficiary/BeneficiaryBadge";
 import VehicleCard from "../../components/Vehicle/VehicleCard";
@@ -17,12 +17,14 @@ import useContractModalForm from "../../hooks/contract/useContractModalForm";
 import useEndContractForm from "../../hooks/useEndContractForm";
 import ContractStatusBadge from "../../components/contract/ContractStatusBadge";
 import ContractEditButton from "../../components/contract/ContractEditButton";
-import {humanizeDate} from "../../constants";
+import {humanizeDate, humanizeNumber} from "../../constants";
 import ContractSearchTooltip from "../../components/contract/ContractSearchTooltip";
 import VehicleActions from "../../components/Vehicle/VehicleActions";
 import {DataTableColumn} from "mantine-datatable";
-import {Show} from "../../components/forkedFromRefine/Show";
-import {useHeadroom, useMediaQuery} from "@mantine/hooks";
+import {PAGE_BAR_BOTTOM, PAGE_HEIGHT, PageBar} from "../../components/layout/PageBar";
+import VehicleStatusBadge from "../../components/Vehicle/VehicleStatusBadge";
+import {useGoBack} from "../../hooks/useReturnTo";
+import {useMediaQuery} from "@mantine/hooks";
 import {ErrorComponent} from "../../components/ErrorComponent";
 import CanAccess from "../../components/CanAccess";
 import MileageHistoryChart from "../../components/garage/MileageHistoryChart";
@@ -45,11 +47,7 @@ const VehicleShowContent = () => {
     const theme = useMantineTheme();
     const smallerThanMd = useMediaQuery(`(max-width: ${theme.breakpoints.md})`);
     const isMobile = useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, {getInitialValueInEffect: false});
-    // Même état que le header de l'application (layout) : épinglé hors mode standalone, il recouvre le haut de l'écran
-    const headerPinned = useHeadroom({fixedAt: 52});
-    const isStandalone = useMediaQuery('(display-mode: standalone)', false);
-    // En standalone, le layout superpose une bande safe-area fixe : les onglets collants se placent dessous
-    const stickyTop = isStandalone ? "env(safe-area-inset-top)" : headerPinned ? 52 : 0;
+    const goBack = useGoBack("/vehicle");
 
     const { queryResult: showResponse } = useShow<Vehicle>()
     const vehicle  = showResponse.data?.data;
@@ -166,17 +164,19 @@ const VehicleShowContent = () => {
             <ContractModal {...editModalForm}/>
             <EndContractModal {...endModalForm}/>
 
-            <Stack style={{height:"100%"}} gap={isMobile ? "xs" : undefined}>
+            <PageBar
+                title={<VehicleBadge vehicle={vehicle} noLink noColor/>}
+                badge={vehicle && <VehicleStatusBadge vehicle={vehicle}/>}
+                crumbs={[{label: "Véhicules", to: "/vehicle"}]}
+                subtitle={vehicle && <><Text span inherit ff="monospace" className="sentry-mask">{vehicle.imat}</Text> · {humanizeNumber(vehicle.kilometer)} km</>}
+                onBack={goBack}
+            />
+
+            {/* Mobile : la page grandit avec son contenu, pour garder l'espace de la barre du bas (PWA) */}
+            <Stack style={isMobile ? {minHeight:PAGE_HEIGHT} : {height:PAGE_HEIGHT}} gap={isMobile ? "xs" : undefined}>
 
                 {isMobile ? (
                     <>
-                        <Show
-                            title={<Text fw={700} truncate><VehicleBadge vehicle={vehicle} noLink noColor/></Text>}
-                            wrapperProps={{flex:"none", p:"xs", style:{minWidth:0}}}
-                            headerProps={{wrap:"nowrap"}}
-                            hideButtonText
-                            contentProps={{style:{padding:0}}}
-                        />
                         <VehicleMobileHeader
                             vehicle={vehicle}
                             infoFooter={canViewGarage && maintenance ? (close) => (
@@ -186,8 +186,6 @@ const VehicleShowContent = () => {
                     </>
                 ) : (
                     <>
-                        <Show title={<Title><VehicleBadge vehicle={vehicle} noLink noColor/> </Title>} wrapperProps={{flex:"none"}} contentProps={{style:{padding:0}}}/>
-
                         <Group grow style={{alignItems:"stretch"}}>
                             <VehicleCard
                                 vehicle={vehicle}
@@ -206,7 +204,7 @@ const VehicleShowContent = () => {
                 {/* L'onglet Entretien grandit avec son contenu (la page défile) ; les autres onglets restent à la hauteur de l'écran */}
                 <Paper ref={tabsRef} shadow="sm" p={isMobile ? "xs" : "md"} style={{flex: activeTab === 'maintenance' || activeTab === 'inspections' || activeTab === 'technical-controls' ? "0 0 auto" : "auto", minHeight:(smallerThanMd ? "100vh" : 0), display: "flex", flexDirection: "column"}}>
                     <Tabs variant="outline" value={activeTab} onChange={setChosenTab} keepMounted={false} style={{display: "flex", flexDirection: "column", flex: "1 1 auto"}}>
-                        <Tabs.List grow={isMobile} style={isMobile ? {position: "sticky", top: stickyTop, transition: "top 200ms ease", zIndex: 10, backgroundColor: "white", flexWrap: "nowrap"} : undefined}>
+                        <Tabs.List grow={isMobile} style={isMobile ? {position: "sticky", top: PAGE_BAR_BOTTOM, zIndex: 10, backgroundColor: "white", flexWrap: "nowrap"} : undefined}>
                             <CanAccess permKey="garage.view_vehicle">
                                 <Tabs.Tab
                                     leftSection={isMobile ? undefined : <IconTool size={18}/>}
@@ -270,7 +268,6 @@ const VehicleShowContent = () => {
                             <ContractTable
                                 searchPlaceHolder={"Rechercher un contrat"}
                                 columns={columns}
-                                withReloadIcon
                                 /*@ts-ignore*/
                                 verticalSpacing="md"
                                 style={{flex: "auto", minHeight:0}}

@@ -12,15 +12,15 @@ import {
     Title,
     Text,
     Group,
-    Tooltip,
-    ActionIcon,
     Button,
     Space, useMantineTheme, useMantineColorScheme, useMatches,
 } from "@mantine/core";
-import { IconInfoCircle } from "@tabler/icons-react";
+import { PageBar } from "./layout/PageBar";
+import { useGoBack } from "../hooks/useReturnTo";
 
 export const ErrorComponent = ({errorMessage}: {errorMessage?:string}) => {
     const go = useGo();
+    const goBack = useGoBack('/');
 
     const theme = useMantineTheme()
     const {colorScheme} = useMantineColorScheme()
@@ -31,6 +31,8 @@ export const ErrorComponent = ({errorMessage}: {errorMessage?:string}) => {
     })
 
     return (
+        <>
+        <PageBar title="Page indisponible" onBack={goBack} refreshable={false}/>
         <Box
             style={{
                 display: "flex",
@@ -72,5 +74,6 @@ export const ErrorComponent = ({errorMessage}: {errorMessage?:string}) => {
                 Retour à l'accueil
             </Button>
         </Box>
+        </>
     );
 };

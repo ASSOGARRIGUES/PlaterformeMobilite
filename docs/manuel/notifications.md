@@ -41,7 +41,7 @@ La liste ne montre que **ce qui reste à voir**. Une notification en sort dans d
 
 ## 3. Sur ordinateur : la cloche
 
-La cloche, en haut de l'écran, affiche le nombre de notifications à voir. Elle devient **rouge et clignote** s'il y a une alerte critique. Je clique dessus pour ouvrir la liste.
+La cloche, à droite de [la barre du haut](la-barre-du-haut.md), affiche le nombre de notifications à voir. Elle devient **rouge et clignote** s'il y a une alerte critique. Je clique dessus pour ouvrir la liste.
 
 ![Cloche rouge ouverte sur ordinateur : une alerte « Interdit de circuler » sur fond rouge en tête, puis deux notifications ordinaires.](img/notifications-cloche.png)
 
@@ -59,6 +59,8 @@ Le nombre se met à jour après chacune de mes actions, toutes les 5 minutes et 
 |---|---|
 | ![Menu Compte ouvert : ligne Notifications avec 3 notifications à voir, en rouge, et le même nombre sur l'icône Compte.](img/notifications-compte-mobile.png) | ![Liste des notifications en plein écran sur téléphone : l'alerte « Interdit de circuler » en rouge, en tête.](img/notifications-liste-mobile.png) |
 | Le nombre s'affiche sur **Compte**, en rouge s'il y a une alerte critique. Je touche **Compte**, puis **Notifications**. | La liste s'ouvre en plein écran. **Tout lu** marque tout comme lu, la flèche ferme la liste. |
+
+Dans le **navigateur** du téléphone, il n'y a pas de barre en bas : le nombre s'affiche sur mes **initiales**, en haut à droite. Je les touche, puis **Notifications**.
 
 Un garagiste n'a pas de lien **Contrat** : il n'a pas accès aux contrats.
 

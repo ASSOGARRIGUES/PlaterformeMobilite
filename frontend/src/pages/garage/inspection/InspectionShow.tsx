@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { useGo, useList, useShow } from '@refinedev/core'
-import { ActionIcon, Alert, Anchor, Box, Breadcrumbs, Button, Center, Fieldset, Group, Loader, Paper, SimpleGrid, Stack, Text, Textarea, Title, useMantineTheme } from '@mantine/core'
+import { useList, useShow } from '@refinedev/core'
+import { Alert, Box, Button, Center, Fieldset, Group, Loader, Paper, SimpleGrid, Stack, Text, Textarea, useMantineTheme } from '@mantine/core'
 import { openConfirmModal } from '@mantine/modals'
 import { useMediaQuery } from '@mantine/hooks'
-import { IconArrowLeft, IconArrowUpRight, IconCheck, IconInfoCircle, IconLock, IconPencil, IconPlus } from '@tabler/icons-react'
+import { IconArrowUpRight, IconCheck, IconInfoCircle, IconLock, IconPencil, IconPlus } from '@tabler/icons-react'
 import { ErrorComponent } from '../../../components/ErrorComponent'
+import { Crumb, PAGE_BAR_BOTTOM, PageBar } from '../../../components/layout/PageBar'
 import { humanizeDate, humanizeNumber, plural } from '../../../constants'
 import { BinaryToggle } from '../../../components/garage/inspection/BinaryToggle'
 import { LevelCheckGroup, LevelKey } from '../../../components/garage/inspection/LevelCheckGroup'
@@ -67,9 +68,12 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
   if (queryResult.error?.statusCode === 404 || wrongVehicle) {
     return <ErrorComponent errorMessage="La fiche de contrôle n'existe pas ou n'est pas accessible" />
   }
+  const back = () => returnTo(`/${origin}/${originId}?tab=inspections`)
   if (!sheet || !config) {
+    const bar = <PageBar title="Contrôle" onBack={back} refreshable={false} />
     return configError || queryResult.isError ? (
       <Stack align="center" gap="md" p="lg" ta="center">
+        {bar}
         <Text>Impossible de charger la fiche de contrôle.</Text>
         <Button mih={48} onClick={() => {
           if (queryResult.isError) void queryResult.refetch()
@@ -77,7 +81,7 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
         }}>Réessayer</Button>
       </Stack>
     ) : (
-      <Center h="60vh"><Loader /></Center>
+      <>{bar}<Center h="60vh"><Loader /></Center></>
     )
   }
   void configLoading
@@ -89,7 +93,6 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
       })
     : 'none'
 
-  const back = () => returnTo(`/${origin}/${originId}?tab=inspections`)
   const openPhoto: OpenPhoto = (photos, index) => setPhoto({ photos, index })
 
   const vehicle = sheet.vehicle
@@ -101,16 +104,15 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
       ? { label: 'Véhicules', to: '/vehicle' }
       : { label: 'Contrats', to: '/contract' },
     origin === 'vehicle'
-      ? { label: vehicle.imat, to: `/vehicle/${originId}`, mask: true }
+      ? { label: <span className="sentry-mask">{vehicle.imat}</span>, to: `/vehicle/${originId}` }
       : { label: `Contrat n° ${originId}`, to: `/contract/${originId}` },
     { label: 'Contrôles', to: `/${origin}/${originId}`, query: { tab: 'inspections' } },
-    { label: `Contrôle du ${inspectionDate(sheet)}` },
   ]
 
   const lockedText = editDays != null
     ? `Modification réservée aux responsables après ${editDays} ${editDays === 1 ? 'jour' : 'jours'}`
     : 'Modification réservée aux responsables'
-  const actions = editing ? null : access === 'allowed' ? (
+  const actions = access === 'allowed' ? (
     <Button variant="outline" color="cyan" mih={isMobile ? 48 : undefined} leftSection={<IconPencil size={18} />} disabled={queryResult.isFetching} onClick={() => setEditing(true)}>Modifier</Button>
   ) : access === 'locked' ? (
     <Group gap={6} c="dimmed" wrap="nowrap" maw={isMobile ? 150 : 260}>
@@ -124,7 +126,7 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
       header={{ title, vehicle, byline, back, origin, crumbs }} />
   ) : (
     <ReadMode sheet={sheet} config={config} isMobile={isMobile} onOpenPhoto={openPhoto}
-      header={{ title, vehicle, byline, back, origin, actions, crumbs }} />
+      actions={actions} header={{ title, vehicle, byline, back, origin, crumbs }} />
   )
 
   return (
@@ -146,80 +148,38 @@ function validationText(sheet: InspectionSheet): { sameDay: boolean; text: strin
   return { sameDay: false, text: `validé le ${humanizeDate(sheet.validated_at)} à ${validated.format('HH:mm')}` }
 }
 
-type Crumb = { label: string; to?: string; query?: Record<string, string>; mask?: boolean }
-
 type HeaderProps = {
   title: string
   vehicle: InspectionSheet['vehicle']
   byline: string
   back: () => void
   origin: Origin
-  /** Fil d'Ariane (desktop seulement) : liste, véhicule ou contrat, onglet Contrôles, fiche. */
+  /** Fil d'Ariane (desktop seulement) : liste, véhicule ou contrat, onglet Contrôles. */
   crumbs: Crumb[]
-  actions?: React.ReactNode
-  /** Mode édition : « Terminer » à la place de « Modifier ». */
-  done?: React.ReactNode
-  /** Mode édition : toute sortie (flèche, fil d'Ariane) passe par la même séquence que « Terminer ». */
-  leave?: (navigate: () => void) => void
 }
 
-const direct = (navigate: () => void) => navigate()
-
-function Trail({ crumbs, leave }: { crumbs: Crumb[]; leave: (navigate: () => void) => void }) {
-  const go = useGo()
+/** Barre de la page. En modification, `leave` : toute sortie (flèche, fil d'Ariane) passe par la même séquence que « Terminer ». */
+function Header({ title, vehicle, back, origin, crumbs, leave }: HeaderProps & { leave?: (navigate: () => void) => void }) {
   return (
-    <Breadcrumbs separator="›" separatorMargin={6} fz={13}>
-      {crumbs.map((crumb) => crumb.to ? (
-        <Anchor
-          key={crumb.label}
-          href={crumb.to}
-          fz={13}
-          c="cyan.8"
-          className={crumb.mask ? 'sentry-mask' : undefined}
-          onClick={(event) => { event.preventDefault(); leave(() => go({ to: crumb.to!, query: crumb.query })) }}
-        >
-          {crumb.label}
-        </Anchor>
-      ) : (
-        <Text key={crumb.label} fz={13} c="dimmed">{crumb.label}</Text>
-      ))}
-    </Breadcrumbs>
+    <PageBar
+      title={title}
+      subtitle={<>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text></>}
+      crumbs={crumbs}
+      onBack={back}
+      backLabel={origin === 'contract' ? 'Retour au contrat' : 'Retour aux contrôles'}
+      refreshable={!leave}
+      leave={leave}
+    />
   )
 }
 
-function Header({ title, vehicle, byline, back, origin, crumbs, actions, done, leave = direct, isMobile }: HeaderProps & { isMobile: boolean }) {
-  const goBack = () => leave(back)
-  const backLabel = origin === 'contract' ? 'Retour au contrat' : 'Retour aux contrôles'
-  const right = done ?? actions
-  if (isMobile) {
-    return (
-      <Stack gap={4} bg="white" p="xs" pb="sm" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
-        <Group gap={2} wrap="nowrap">
-          <ActionIcon variant="subtle" size={48} ml={-8} aria-label={backLabel} onClick={goBack}><IconArrowLeft size={22} /></ActionIcon>
-          <Title order={2} fz={19}>{title}</Title>
-        </Group>
-        <Group gap={10} wrap="nowrap" align="center">
-          <Stack gap={1} fz={13} c="dimmed" style={{ flex: 1, minWidth: 0 }}>
-            <Text fz={13} c="dimmed">{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" fz={12.5} className="sentry-mask">{vehicle.imat}</Text></Text>
-            <Text fz={13} c="dimmed">{byline}</Text>
-          </Stack>
-          {right}
-        </Group>
-      </Stack>
-    )
-  }
+/** Mobile : auteur et action principale, juste sous la barre (jamais d'action dans la barre). */
+function MobileLine({ byline, children }: { byline: string; children: React.ReactNode }) {
   return (
-    <Paper shadow="sm" p="md">
-      <Box mb={6}><Trail crumbs={crumbs} leave={leave} /></Box>
-      <Group gap="sm" wrap="nowrap">
-        <ActionIcon variant="subtle" size={44} aria-label={backLabel} onClick={goBack}><IconArrowLeft size={22} /></ActionIcon>
-        <Box style={{ flex: 1 }}>
-          <Title order={1} fz={22}>{title}</Title>
-          <Text fz={13} c="dimmed">{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" fz={12.5} className="sentry-mask">{vehicle.imat}</Text></Text>
-        </Box>
-        {right}
-      </Group>
-    </Paper>
+    <Group gap={10} wrap="nowrap" px="xs">
+      <Text fz={13} c="dimmed" style={{ flex: 1, minWidth: 0 }}>{byline}</Text>
+      {children}
+    </Group>
   )
 }
 
@@ -271,14 +231,14 @@ function Layout({ isMobile, main, aside, top }: { isMobile: boolean; main: React
       {top}
       <Box style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 290px', gap: 14, alignItems: 'start' }}>
         <Stack gap="sm">{main}</Stack>
-        <Stack gap="sm" style={{ position: 'sticky', top: 8 }}>{aside}</Stack>
+        <Stack gap="sm" style={{ position: 'sticky', top: `calc(${PAGE_BAR_BOTTOM} + 8px)` }}>{aside}</Stack>
       </Box>
     </Stack>
   )
 }
 
-function ReadMode({ sheet, config, isMobile, onOpenPhoto, header }: {
-  sheet: InspectionSheet; config: WearConfig; isMobile: boolean; onOpenPhoto: OpenPhoto; header: HeaderProps
+function ReadMode({ sheet, config, isMobile, onOpenPhoto, header, actions }: {
+  sheet: InspectionSheet; config: WearConfig; isMobile: boolean; onOpenPhoto: OpenPhoto; header: HeaderProps; actions: React.ReactNode
 }) {
   const findings = inspectionFindings(sheet, config)
   const planned = usePlannedRead(sheet)
@@ -319,9 +279,9 @@ function ReadMode({ sheet, config, isMobile, onOpenPhoto, header }: {
   return (
     <Layout
       isMobile={isMobile}
-      top={<Header {...header} isMobile={isMobile} />}
+      top={<><Header {...header} />{isMobile && <MobileLine byline={header.byline}>{actions}</MobileLine>}</>}
       main={main}
-      aside={<>{highlights}<InfoCard sheet={sheet} /></>}
+      aside={<>{actions}{highlights}<InfoCard sheet={sheet} /></>}
     />
   )
 }
@@ -493,9 +453,9 @@ function EditMode({ sheet, config, isMobile, onDone, onOpenPhoto, header }: {
   return (
     <Layout
       isMobile={isMobile}
-      top={<Header {...header} isMobile={isMobile} done={done} leave={(navigate) => { void finish(navigate) }} />}
+      top={<><Header {...header} leave={(navigate) => { void finish(navigate) }} />{isMobile && <MobileLine byline={header.byline}>{done}</MobileLine>}</>}
       main={main}
-      aside={<Paper withBorder radius="md" p="xs"><Stack gap="xs"><EditBar engine={engine} desk /><ErrorList engine={engine} /></Stack></Paper>}
+      aside={<>{done}<Paper withBorder radius="md" p="xs"><Stack gap="xs"><EditBar engine={engine} desk /><ErrorList engine={engine} /></Stack></Paper></>}
     />
   )
 }

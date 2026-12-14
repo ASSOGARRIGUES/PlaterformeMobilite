@@ -86,7 +86,6 @@ const PaymentTable = ({contract}: {contract: Contract}) => {
                 <PaymentModal {...editModalForm} />
 
                 <SearchableDataTable
-                    withReloadIcon
                     withoutSearch
                     withArchivedSwitch={false}
                     withAddIcon = {contract.status !== "payed" && !contract.archived}

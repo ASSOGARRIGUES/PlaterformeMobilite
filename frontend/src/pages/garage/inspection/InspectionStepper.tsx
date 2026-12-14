@@ -169,12 +169,8 @@ const InspectionStepper = () => {
   return (
     <>
       <InterventionStepperShell
-        title={
-          <>
-            Contrôle{' '}
-            <Text component="span" ff="monospace" fz="sm" className="sentry-mask">{vehicle.imat}</Text>
-          </>
-        }
+        title="Contrôle"
+        subtitle={<>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text></>}
         onBack={() => (showRecap || activeStep > 0 ? void s.goBack() : s.goHome())}
         stepError={null}
         progress={<InspectionProgress step={viewStep} total={INSPECTION_STEP_COUNT} saveState={s.saveState} />}

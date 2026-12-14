@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ActionIcon, Badge, Indicator, Text, Stack, Popover, UnstyledButton, Box, Divider, useMantineTheme } from '@mantine/core'
+import { ActionIcon, Indicator, Text, Stack, Popover, UnstyledButton, Box, useMantineTheme } from '@mantine/core'
 import {
   IconLayoutDashboard,
   IconCar,
@@ -7,15 +7,10 @@ import {
   IconTool,
   IconClipboardList,
   IconUserCircle,
-  IconBell,
 } from '@tabler/icons-react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { useGetIdentity } from '@refinedev/core'
-import { WhoAmI } from '../../types/auth'
-import ActionSelector from '../actions/ActionSelector'
-import OpenBugReportButton from '../bugreporter/OpenBugReportButton'
 import CanAccess from '../CanAccess'
-import WearInputSetting from './WearInputSetting'
+import { AccountMenuContent } from '../layout/AccountMenu'
 import { NotificationsDrawer } from '../notifications/NotificationsDrawer'
 import { useUnreadNotifications } from '../../hooks/useNotifications'
 
@@ -32,8 +27,6 @@ export function GarageBottomNav() {
 
   // Retour Android : la page change sous la liste, qui resterait ouverte (la barre du bas n'est pas démontée)
   useEffect(() => setNotificationsOpen(false), [location.pathname])
-  const { data } = useGetIdentity()
-  const user = data as WhoAmI
 
   const isActive = (path: string) =>
     location.pathname === path || location.pathname.startsWith(path + '/')
@@ -178,33 +171,7 @@ export function GarageBottomNav() {
           </Popover.Target>
 
           <Popover.Dropdown>
-            <Stack gap="sm" style={{ minWidth: 180 }}>
-              {user?.first_name && (
-                <Text size="sm" fw={500}>
-                  {user.first_name} {user.last_name}
-                </Text>
-              )}
-              <UnstyledButton
-                onClick={() => {
-                  setAccountOpen(false)
-                  setNotificationsOpen(true)
-                }}
-                px="sm"
-                mih={48}
-                bg="var(--mantine-color-blue-light)"
-                style={{ display: 'flex', alignItems: 'center', gap: 10, borderRadius: 8 }}
-              >
-                <IconBell size={20} />
-                <Text size="sm" fw={500} flex={1}>Notifications</Text>
-                {unread > 0 && <Badge color={critical ? 'red.9' : 'blue.9'} circle>{unread}</Badge>}
-              </UnstyledButton>
-              <Divider />
-              <ActionSelector />
-              <CanAccess permKey="garage.manage_inspection">
-                <WearInputSetting />
-              </CanAccess>
-              <OpenBugReportButton />
-            </Stack>
+            <AccountMenuContent onClose={() => setAccountOpen(false)} onOpenNotifications={() => setNotificationsOpen(true)} />
           </Popover.Dropdown>
         </Popover>
       </Box>

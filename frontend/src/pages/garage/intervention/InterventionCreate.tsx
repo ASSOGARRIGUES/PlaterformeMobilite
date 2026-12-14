@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useCreate, useList, useGo, useBack } from '@refinedev/core'
-import { ActionIcon, Center, Group, Loader, Stack, Text, Title } from '@mantine/core'
-import { IconArrowLeft } from '@tabler/icons-react'
+import { useCreate, useList, useGo } from '@refinedev/core'
+import { Center, Loader, Stack, Text } from '@mantine/core'
+import { PageBar } from '../../../components/layout/PageBar'
 import VehicleSelect from '../../../components/Vehicle/VehicleSelect'
+import { useGoBack } from '../../../hooks/useReturnTo'
 import { CreateInterventionPayload, InterventionSheet } from '../../../types/garage'
 
 const InterventionCreate = () => {
   const [searchParams] = useSearchParams()
   const vehicleParam = searchParams.get('vehicle')
   const go = useGo()
-  const back = useBack()
+  const goBack = useGoBack('/garage/intervention')
   const { mutateAsync: create } = useCreate()
   const createdRef = useRef(false)
   const [conflictVehicle, setConflictVehicle] = useState<number | null>(null)
@@ -25,7 +26,8 @@ const InterventionCreate = () => {
         successNotification: false,
         errorNotification: false,
       })
-      go({ to: `/garage/intervention/${response.data.id}` })
+      // Remplace cette page dans l'historique : y revenir avec ?vehicle= créerait une nouvelle fiche
+      go({ to: `/garage/intervention/${response.data.id}`, type: 'replace' })
     } catch (error) {
       // 400 = une fiche est déjà ouverte pour ce véhicule (AC8) → on reprend l'existante
       const statusCode = (error as { statusCode?: number })?.statusCode
@@ -60,21 +62,18 @@ const InterventionCreate = () => {
     if (!openSheetsFetched) return
     const existing = openSheets?.data?.[0]
     if (existing) {
-      go({ to: `/garage/intervention/${existing.id}` })
+      go({ to: `/garage/intervention/${existing.id}`, type: 'replace' })
     } else {
       setCreateError("Impossible de créer la fiche d'intervention. Réessayez.")
     }
   }, [openSheets, openSheetsFetched, go])
 
+  const header = <PageBar title="Nouvelle intervention" onBack={goBack} refreshable={false} />
+
   if (createError) {
     return (
       <Stack p="md" maw={480}>
-        <Group gap="xs">
-          <ActionIcon variant="subtle" onClick={back} aria-label="Retour">
-            <IconArrowLeft size={20} />
-          </ActionIcon>
-          <Title order={3}>Nouvelle intervention</Title>
-        </Group>
+        {header}
         <Text c="red">{createError}</Text>
       </Stack>
     )
@@ -83,12 +82,7 @@ const InterventionCreate = () => {
   if (!vehicleParam) {
     return (
       <Stack p="md" maw={480}>
-        <Group gap="xs">
-          <ActionIcon variant="subtle" onClick={back} aria-label="Retour">
-            <IconArrowLeft size={20} />
-          </ActionIcon>
-          <Title order={3}>Nouvelle intervention</Title>
-        </Group>
+        {header}
         <VehicleSelect
           onChange={(value) => {
             if (value) void doCreate(Number(value))
@@ -99,9 +93,12 @@ const InterventionCreate = () => {
   }
 
   return (
-    <Center h="60vh">
-      <Loader />
-    </Center>
+    <>
+      {header}
+      <Center h="60vh">
+        <Loader />
+      </Center>
+    </>
   )
 }
 

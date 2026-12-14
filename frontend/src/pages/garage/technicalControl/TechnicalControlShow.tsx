@@ -2,15 +2,16 @@ import { ReactNode, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useGo, useOne, useShow } from '@refinedev/core'
 import {
-  ActionIcon, Alert, Badge, Box, Button, Center, Code, Group, Image, Loader, Paper, SimpleGrid, Stack, Text, ThemeIcon, Title,
+  Alert, Badge, Box, Button, Center, Code, Group, Image, Loader, Paper, SimpleGrid, Stack, Text, ThemeIcon, Title,
   UnstyledButton, useMantineTheme,
 } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import {
-  IconAlertTriangle, IconArrowLeft, IconChevronRight, IconCircleCheck, IconCornerDownRight, IconFileTypePdf,
+  IconAlertTriangle, IconChevronRight, IconCircleCheck, IconCornerDownRight, IconFileTypePdf,
   IconListCheck, IconPencil, IconRotateClockwise2,
 } from '@tabler/icons-react'
 import { ErrorComponent } from '../../../components/ErrorComponent'
+import { PageBar } from '../../../components/layout/PageBar'
 import { ScanViewer } from '../../../components/garage/technicalControl/ScanViewer'
 import {
   defectSeverityLabelMap, humanizeNumber, technicalControlResultCodeMap, technicalControlResultColorMap, technicalControlResultLabelMap,
@@ -51,51 +52,41 @@ const TechnicalControlShow = () => {
   if (queryResult.error?.statusCode === 404 || wrongVehicle) {
     return <ErrorComponent errorMessage="Le contrôle technique n'existe pas ou n'est pas accessible" />
   }
+  const back = () => returnTo(`/vehicle/${vehicleId}?tab=technical-controls`)
   if (!control) {
+    const loadingBar = <PageBar title="Contrôle technique" onBack={back} refreshable={false} />
     return queryResult.isError ? (
       <Stack align="center" gap="md" p="lg" ta="center">
+        {loadingBar}
         <Text>Impossible de charger le contrôle technique.</Text>
         <Button mih={48} onClick={() => void queryResult.refetch()}>Réessayer</Button>
       </Stack>
-    ) : <Center h="60vh"><Loader /></Center>
+    ) : <>{loadingBar}<Center h="60vh"><Loader /></Center></>
   }
 
-  const back = () => returnTo(`/vehicle/${vehicleId}?tab=technical-controls`)
   const edit = () => go({ to: `${technicalControlRoute(Number(vehicleId), control.id)}/edit` })
   const openOther = (otherId: number) => go({ to: technicalControlRoute(Number(vehicleId), otherId) })
   const vehicleLine = vehicle ? (
-    <>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" fz={12.5} className="sentry-mask">{vehicle.imat}</Text></>
+    <>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text></>
   ) : null
   const editButton = control.can_edit ? (
     <Button variant="outline" color="cyan" mih={isMobile ? 48 : undefined} leftSection={<IconPencil size={18} />} onClick={edit}>Modifier</Button>
   ) : null
 
-  const header = isMobile ? (
-    <Stack gap={4} bg="white" p="xs" pb="sm" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
-      <Group gap={2} wrap="nowrap">
-        <ActionIcon variant="subtle" size={48} ml={-8} aria-label="Retour à l'onglet CT" onClick={back}><IconArrowLeft size={22} /></ActionIcon>
-        <Title order={2} fz={19}>{ctTitle(control)}</Title>
-      </Group>
-      <Group gap={10} wrap="nowrap" align="center">
-        <Stack gap={1} style={{ flex: 1, minWidth: 0 }}>
-          <Text fz={13} c="dimmed">{vehicleLine}</Text>
-          <Text fz={13} c="dimmed">Saisi par {authorName(control)}</Text>
-        </Stack>
-        {editButton}
-      </Group>
-    </Stack>
-  ) : (
-    <Paper shadow="sm" p="md">
-      <Group gap="sm" wrap="nowrap">
-        <ActionIcon variant="subtle" size={44} aria-label="Retour au véhicule" onClick={back}><IconArrowLeft size={22} /></ActionIcon>
-        <Box style={{ flex: 1 }}>
-          <Title order={1} fz={22}>{ctTitle(control)}</Title>
-          <Text fz={13} c="dimmed">{vehicleLine}{vehicleLine ? ' · ' : ''}saisi par {authorName(control)}</Text>
-        </Box>
-        {editButton}
-      </Group>
-    </Paper>
+  const bar = (
+    <PageBar
+      title={ctTitle(control)}
+      subtitle={vehicleLine}
+      crumbs={[
+        { label: 'Véhicules', to: '/vehicle' },
+        { label: <span className="sentry-mask">{vehicle?.imat ?? 'Véhicule'}</span>, to: `/vehicle/${vehicleId}` },
+        { label: 'CT', to: `/vehicle/${vehicleId}`, query: { tab: 'technical-controls' } },
+      ]}
+      onBack={back}
+      backLabel="Retour à l'onglet CT"
+    />
   )
+  const author = <Text fz={13} c="dimmed" style={{ flex: 1, minWidth: 0 }}>Saisi par {authorName(control)}</Text>
 
   const result = <ResultSection control={control} onOpen={openOther} />
   const defects = <DefectsSection control={control} onSignalements={() => go({ to: `${technicalControlRoute(Number(vehicleId), control.id)}/signalements` })} />
@@ -104,17 +95,18 @@ const TechnicalControlShow = () => {
   if (isMobile) {
     return (
       <Stack gap="sm" style={{ minWidth: 0 }}>
-        {header}
+        {bar}
+        <Group gap={10} wrap="nowrap" px="xs">{author}{editButton}</Group>
         <Stack gap="sm" p="xs">{result}{defects}{report}</Stack>
       </Stack>
     )
   }
   return (
     <Stack gap="md">
-      {header}
+      {bar}
       <Box style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 340px', gap: 14, alignItems: 'start' }}>
         <Stack gap="sm">{result}{defects}</Stack>
-        <Stack gap="sm">{report}</Stack>
+        <Stack gap="sm">{editButton}{report}{author}</Stack>
       </Box>
     </Stack>
   )

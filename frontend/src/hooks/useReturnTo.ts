@@ -42,3 +42,12 @@ export function useReturnTo() {
     navigate(to, { replace: true })
   }, [navigate])
 }
+
+/** Retour à la page précédente, ou vers `fallback` si l'onglet s'est ouvert directement sur cette page. */
+export function useGoBack(fallback: string) {
+  const navigate = useNavigate()
+  return useCallback(() => {
+    if (currentIdx()) navigate(-1)
+    else navigate(fallback, { replace: true })
+  }, [navigate, fallback])
+}

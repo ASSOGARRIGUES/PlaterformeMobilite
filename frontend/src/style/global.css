@@ -4,3 +4,8 @@ body{
             var(--mantine-color-dark-6)
     );
 }
+
+/* Pas de rechargement complet du navigateur quand on tire la page vers le bas : il ferait perdre une saisie (story 5.5) */
+html, body {
+    overscroll-behavior-y: contain;
+}

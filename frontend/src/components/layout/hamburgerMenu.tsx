@@ -19,32 +19,34 @@ export const HamburgerMenu: React.FC = () => {
         <>
             <ActionIcon
                 visibleFrom="md"
-                variant="subtle"
-                color="dark"
+                aria-label={siderCollapsed ? "Agrandir le menu" : "Réduire le menu"}
+                variant="transparent"
+                c="white"
                 style={{
                     border: "none",
                 }}
-                size="lg"
+                size={48}
                 onClick={() => setSiderCollapsed(!siderCollapsed)}
             >
                 {siderCollapsed ? (
-                    <IconIndentIncrease size={20} />
+                    <IconIndentIncrease size={22} />
                 ) : (
-                    <IconIndentDecrease size={20} />
+                    <IconIndentDecrease size={22} />
                 )}
             </ActionIcon>
 
             <ActionIcon
                 hiddenFrom="md"
-                variant="subtle"
-                color="dark"
+                aria-label="Menu"
+                variant="transparent"
+                c="white"
                 style={{
                     border: "none",
                 }}
-                size="lg"
+                size={48}
                 onClick={() => setMobileSiderOpen(!mobileSiderOpen)}
             >
-                <IconMenu2 size={20} />
+                <IconMenu2 size={22} />
             </ActionIcon>
         </>
     );

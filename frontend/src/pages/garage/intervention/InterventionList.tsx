@@ -1,5 +1,5 @@
 import { List } from '@refinedev/mantine'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useGo } from '@refinedev/core'
 import { DataTableRowClickHandler } from 'mantine-datatable'
 import VehicleBadge from '../../../components/Vehicle/VehicleBadge'
@@ -9,10 +9,12 @@ import InterventionDateFilter from '../../../components/garage/intervention/filt
 import SearchableDataTable, { SearchableDataTableColumn } from '../../../components/SearchableDataTable'
 import { InterventionSheet } from '../../../types/garage'
 import { Vehicle } from '../../../types/vehicle'
-import { humanizeDate, humanizeFirstName, humanizeNumber } from '../../../constants'
+import { PageBar } from '../../../components/layout/PageBar'
+import { humanizeDate, humanizeFirstName, humanizeNumber, plural } from '../../../constants'
 
 const InterventionList = () => {
   const go = useGo()
+  const [total, setTotal] = useState<number>()
 
   const columns = useMemo<SearchableDataTableColumn<InterventionSheet>[]>(
     () => [
@@ -57,12 +59,14 @@ const InterventionList = () => {
   }
 
   return (
-    <List title="Interventions" canCreate={false}>
+    <>
+    <PageBar title="Interventions" subtitle={total === undefined ? undefined : `${total} ${plural(total, 'intervention', 'interventions')}`} />
+    <List title="" canCreate={false}>
       <SearchableDataTable
+        onTotalChange={setTotal}
         resource="garage/intervention"
         searchPlaceHolder="Rechercher une intervention (véhicule, garagiste)"
         columns={columns}
-        withReloadIcon
         withArchivedSwitch={false}
         withAddIcon
         addPermKey="garage.manage_intervention"
@@ -74,6 +78,7 @@ const InterventionList = () => {
         onRowClick={rowClickHandler}
       />
     </List>
+    </>
   )
 }
 

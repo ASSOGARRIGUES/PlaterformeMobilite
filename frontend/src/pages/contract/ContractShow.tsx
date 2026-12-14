@@ -18,7 +18,6 @@ import {useSearchParams} from "react-router-dom";
 import {useMediaQuery} from "@mantine/hooks";
 import {Contract} from "../../types/contract";
 import ContractCard from "../../components/contract/ContractCard";
-import ContractBadge from "../../components/contract/ContractBadge";
 import BeneficiaryBadge from "../../components/beneficiary/BeneficiaryBadge";
 import VehicleCard from "../../components/Vehicle/VehicleCard";
 import BeneficiaryCard from "../../components/beneficiary/BeneficiaryCard";
@@ -40,7 +39,9 @@ import ContractRenewButton from "../../components/contract/ContractRenewButton";
 import PaymentTable from "../../components/contract/PaymentTable";
 import PaymentSummary from "../../components/contract/PaymentSummary";
 import ContractNewPaymentButton from "../../components/contract/ContractNewPaymentButton";
-import {Show} from "../../components/forkedFromRefine/Show";
+import {PAGE_HEIGHT, PageBar} from "../../components/layout/PageBar";
+import {useGoBack} from "../../hooks/useReturnTo";
+import ContractStatusBadge from "../../components/contract/ContractStatusBadge";
 import CanAccess from "../../components/CanAccess";
 import ContractDeleteButton from "../../components/contract/ContractDeleteButton";
 
@@ -50,6 +51,7 @@ const ContractShow = () => {
     const {modal: { show: showEndModal}} = endModalForm;
 
     const {handlePayContract} = usePayContract()
+    const goBack = useGoBack("/contract");
 
     const theme = useMantineTheme();
     const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, {getInitialValueInEffect: false});
@@ -165,9 +167,15 @@ const ContractShow = () => {
         <>
             <EndContractModal {...endModalForm}/>
 
-            <Stack style={{height:"100%"}} >
+            <Stack style={{minHeight:PAGE_HEIGHT}} >
 
-                <Show title={<Title><ContractBadge contract={contractResponse} /> </Title>} contentProps={{style:{padding:0}}}/>
+                <PageBar
+                    title={`Contrat ${contractResponse?.id ?? ""}`}
+                    badge={contractResponse && <ContractStatusBadge contract={contractResponse}/>}
+                    crumbs={[{label: "Contrats", to: "/contract"}]}
+                    subtitle={contractResponse && <><BeneficiaryBadge beneficiary={beneficiary} noLink/> · jusqu'au {humanizeDate(contractResponse.ended_at ?? contractResponse.end_date)}</>}
+                    onBack={goBack}
+                />
 
                 <Group grow style={{alignItems:"stretch"}}>
                     <BeneficiaryCard style={{flex:"1 1 8%", minWidth:"min(290px, 100%)", maxWidth:"100%"}} beneficiary={beneficiary} title={benefTitle}/>

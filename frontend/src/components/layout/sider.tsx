@@ -270,7 +270,7 @@ const NavBar: React.FC<RefineThemedLayoutV2SiderProps> = ({
                 }}
             >
                 <AppShell.Section
-                    h="52px"
+                    h={{base: 52, sm: 56}}
                     // pl={siderCollapsed ? 0 : 16}
                     // pr={siderCollapsed ? 0 : 16}
                     // align="center"

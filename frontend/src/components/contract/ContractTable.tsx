@@ -7,7 +7,7 @@ import {
     Tooltip,
     useMantineTheme, Switch
 } from "@mantine/core";
-import {IconCirclePlus, IconInfoCircle, IconRefresh, IconSearch} from "@tabler/icons-react";
+import {IconCirclePlus, IconInfoCircle, IconSearch} from "@tabler/icons-react";
 import {
     DataTable,
     DataTableColumn,
@@ -38,10 +38,9 @@ defaultSortedColumn : Permet de specifié l'accessor de la colonne à trié par 
 Il est possible de gérer les styles des composants avec la props styles.
         styles = {{input: {style of search field}, datable: {style of datatable}}}
 
-Il est possible d'ajouter un bouton d'ajout et un bouton de reload. Dans ce cas il faut passer le callback correspondant:
+Il est possible d'ajouter un bouton d'ajout. Dans ce cas il faut passer le callback correspondant:
    withAddIcon -> addCallback
-   withReloadicon -> reloadCallback
-Les logiques d'ajout et de reload sont à implémenter dans leur callback
+La logique d'ajout est à implémenter dans son callback
 il est possible d'ajouter des boutons grâce à la props "extraButtons"
 categoriesSelector : Doit contenir un noeuds react qui sera affiché contre la barre de recherche (Permet de mettre un selecteur de categorie par exemple)
 secondBarNodes: Liste de Nodes qui seront ajouter sous la barre principale (champ de recherche, boutons, ect)
@@ -57,7 +56,6 @@ type SearchableDataTableProps<T> = {
     elementSpacing?: MantineSpacing;
     searchBarPosition?: GroupProps["justify"];
     withAddIcon?: boolean;
-    withReloadIcon?: boolean;
     addCallback?: () => void;
     extraButtons?: any;
     categoriesSelector?: any;
@@ -81,7 +79,6 @@ function ContractTable<T extends BaseRecord>({
                                                  elementSpacing = "xs",
                                                  searchBarPosition = "space-between",
                                                  withAddIcon,
-                                                 withReloadIcon,
                                                  addCallback,
                                                  extraButtons,
                                                  categoriesSelector,
@@ -173,11 +170,6 @@ function ContractTable<T extends BaseRecord>({
         setFilters([{ field: "search", operator: "eq", value: debouncedSearch }, {field:"archived", operator:"eq", value: showArchived?1:0}]);
     }, [debouncedSearch, showArchived]);
 
-    const reloadCallback = () => {
-        tableQueryResult.refetch();
-    };
-
-
     const rowClickHandler:DataTableRowClickHandler<T> = ({record:contract, index, event}) => {
         const path = getToPath({
             resource: contractResourceItem,
@@ -192,10 +184,9 @@ function ContractTable<T extends BaseRecord>({
         });
     }
 
-
     return (
          <Stack gap={elementSpacing} style={{ height: "100%", width:"100%", ...style}}>
-            {(withAddIcon || withReloadIcon || extraButtons || !withoutSearch) && (
+            {(withAddIcon || extraButtons || !withoutSearch) && (
                 <Group
                     gap="xs"
                     justify={searchBarPosition}
@@ -221,7 +212,7 @@ function ContractTable<T extends BaseRecord>({
                     )}
 
                     {/* Ajout des boutons d'ajout et de refresh si demandé par l'utilisateur*/}
-                    {(withAddIcon || withReloadIcon || extraButtons || withArchivedSwitch) && (
+                    {(withAddIcon || extraButtons || withArchivedSwitch) && (
                         <Group style={{alignItems: "center", ...styles?.buttons}}>
                             {/* Ajout du selector si demandé par l'utilisateur*/}
                             {categoriesSelector}
@@ -240,14 +231,6 @@ function ContractTable<T extends BaseRecord>({
                                 <Tooltip label={"Nouveau"} position={"bottom"} openDelay={200} >
                                     <ActionIcon  style={{flex:"initial"}} size={35} variant="subtle" radius="lg" color = "green" onClick={()=>addCallback ? addCallback() : ""}>
                                         <IconCirclePlus size={33}/>
-                                    </ActionIcon>
-                                </Tooltip>
-                            )}
-
-                            {withReloadIcon && (
-                                <Tooltip label={"Rafraichir"} position={"bottom"} openDelay={200} >
-                                    <ActionIcon style={{flex:"initial"}} size={35} variant="subtle" radius="lg" color = "blue" onClick={()=>reloadCallback()}>
-                                        <IconRefresh size={33}/>
                                     </ActionIcon>
                                 </Tooltip>
                             )}
