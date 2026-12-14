@@ -56,7 +56,7 @@ function NotificationItem({ notification, onOpen, onRead }: ItemProps) {
         <Group gap="xs" mt={4}>
           <Text size="xs" c={critical ? 'white' : 'dimmed'}>{humanizeDateTime(notification.created_at)}</Text>
           {current_action && vehicle && vehicle.action.id !== current_action.id &&
-            <Badge size="sm" radius="sm" variant={critical ? 'white' : 'light'} color={critical ? 'red.9' : 'cyan'} tt="none">{vehicle.action.name}</Badge>}
+            <Badge size="sm" radius="sm" variant={critical ? 'white' : 'light'} color={critical ? 'red.9' : 'brand'} tt="none">{vehicle.action.name}</Badge>}
         </Group>
         <Group gap="md" style={{ rowGap: 0 }}>
           {vehicle && canOpen(vehicle.action.id) && (

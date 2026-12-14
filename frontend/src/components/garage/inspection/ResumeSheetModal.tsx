@@ -37,8 +37,8 @@ export function ResumeSheetModal({ opened, imat, since, stoppedAt, isAbandoning 
           <Box
             w={44}
             h={44}
-            bg={confirming ? 'red.0' : 'blue.0'}
-            c={confirming ? 'red.8' : 'blue.8'}
+            bg={confirming ? 'red.0' : 'brand.0'}
+            c={confirming ? 'red.8' : 'brand'}
             style={{ borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
           >
             {confirming ? <IconTrash size={24} aria-hidden /> : <IconClipboardCheck size={24} aria-hidden />}
@@ -69,7 +69,7 @@ export function ResumeSheetModal({ opened, imat, since, stoppedAt, isAbandoning 
             </Group>
           </Stack>
           <Stack gap={8}>
-            <Button color="cyan" mih={48} leftSection={<IconPlayerPlay size={18} />} onClick={onContinue} disabled={isAbandoning} data-autofocus>
+            <Button mih={48} leftSection={<IconPlayerPlay size={18} />} onClick={onContinue} disabled={isAbandoning} data-autofocus>
               Continuer
             </Button>
             <Button variant="subtle" color="red" mih={48} leftSection={<IconTrash size={18} />} onClick={() => setConfirming(true)}>

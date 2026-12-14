@@ -86,14 +86,14 @@ export function EditBar({ engine, desk = false }: { engine: Engine; desk?: boole
   return (
     <Paper
       role="status"
-      bg="cyan.0"
+      bg="brand.0"
       px="sm"
       py={10}
       radius="md"
-      style={{ border: '1px solid var(--mantine-color-cyan-2)', position: desk ? 'static' : 'sticky', top: desk ? undefined : 8, zIndex: 4 }}
+      style={{ border: '1px solid var(--mantine-color-brand-2)', position: desk ? 'static' : 'sticky', top: desk ? undefined : 8, zIndex: 4 }}
     >
       <Group gap={8} wrap="nowrap">
-        <IconPencil size={17} color="var(--mantine-color-cyan-9)" aria-hidden />
+        <IconPencil size={17} color="var(--mantine-color-brand-filled)" aria-hidden />
         <Text fz={13} lh={1.3} style={{ flex: 1 }}>Chaque changement est enregistré aussitôt.</Text>
         {engine.saving || engine.errors.length ? <FieldStatus status={status} /> : (
           <Group gap={5} wrap="nowrap">

@@ -15,7 +15,7 @@ import { Login } from "./pages/login";
 import {API_URL, APP_TITLE} from "./constants";
 import BeneficiaryList from "./pages/beneficiary/BeneficiaryList";
 import {dataProvider} from "./providers/rest-data-provider";
-import {createTheme, MantineProvider, Title} from "@mantine/core";
+import {MantineProvider, Title} from "@mantine/core";
 import VehicleList from "./pages/vehicle/VehicleList";
 import ContractList from "./pages/contract/ContractList";
 import BeneficiaryShow from "./pages/beneficiary/BeneficiaryShow";
@@ -63,6 +63,7 @@ import InterventionList from "./pages/garage/intervention/InterventionList";
 import InterventionEditStepperRoute from "./pages/garage/intervention/InterventionEditStepper";
 import RequirePermission from "./components/RequirePermission";
 import {RedirectAfterLogin} from "./components/RedirectAfterLogin";
+import {theme} from "./theme";
 
 const SentryRoutes = Sentry.withSentryRouting(Routes);
 
@@ -90,16 +91,11 @@ function App() {
     //Add the customParseFormat plugin to dayjs
     dayjs.extend(customParseFormat);
 
-    const theme = createTheme({
-
-    })
-
 
     return (
         <BrowserRouter>
             <HistoryTracker />
             <MantineProvider
-                // theme={RefineThemes.Blue}
                 theme={theme}
             >
                 <ModalsProvider>

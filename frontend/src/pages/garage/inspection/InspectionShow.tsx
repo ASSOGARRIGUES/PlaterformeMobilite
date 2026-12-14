@@ -113,7 +113,7 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
     ? `Modification réservée aux responsables après ${editDays} ${editDays === 1 ? 'jour' : 'jours'}`
     : 'Modification réservée aux responsables'
   const actions = access === 'allowed' ? (
-    <Button variant="outline" color="cyan" mih={isMobile ? 48 : undefined} leftSection={<IconPencil size={18} />} disabled={queryResult.isFetching} onClick={() => setEditing(true)}>Modifier</Button>
+    <Button variant="outline" mih={isMobile ? 48 : undefined} leftSection={<IconPencil size={18} />} disabled={queryResult.isFetching} onClick={() => setEditing(true)}>Modifier</Button>
   ) : access === 'locked' ? (
     <Group gap={6} c="dimmed" wrap="nowrap" maw={isMobile ? 150 : 260}>
       <IconLock size={16} aria-hidden style={{ flexShrink: 0 }} />
@@ -324,7 +324,7 @@ function EditMode({ sheet, config, isMobile, onDone, onOpenPhoto, header }: {
     })
   }
   const done = (
-    <Button color="cyan" mih={isMobile ? 48 : undefined} leftSection={<IconCheck size={18} />} loading={closing} onClick={() => { void finish() }}>Terminer</Button>
+    <Button mih={isMobile ? 48 : undefined} leftSection={<IconCheck size={18} />} loading={closing} onClick={() => { void finish() }}>Terminer</Button>
   )
 
   const levelErrors = engine.errors.map((error) => error.group).filter((group) => group.startsWith('levels.')).map((group) => group.split('.')[1] as LevelKey)
@@ -346,7 +346,7 @@ function EditMode({ sheet, config, isMobile, onDone, onOpenPhoto, header }: {
         <Group gap="sm" wrap="wrap">
           <Text ff="monospace" fz={22} fw={800}>{sheet.start_mileage != null ? `${humanizeNumber(sheet.start_mileage)} km` : '—'}</Text>
           {canCorrect && entry && (
-            <Button variant="subtle" color="cyan" mih={48} ml="auto" leftSection={<IconArrowUpRight size={18} />} onClick={correctMileage}>Corriger le kilométrage</Button>
+            <Button variant="subtle" mih={48} ml="auto" leftSection={<IconArrowUpRight size={18} />} onClick={correctMileage}>Corriger le kilométrage</Button>
           )}
         </Group>
         <Text fz={12.5} c="dimmed" lh={1.4}>Le kilométrage se modifie dans la correction kilométrique, pour garder l&apos;historique du véhicule cohérent.</Text>

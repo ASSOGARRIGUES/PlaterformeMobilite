@@ -14,7 +14,7 @@ export function InspectionProgress({ step, total, saveState }: InspectionProgres
   return (
     <Box px="md" pt={10} pb={8} style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}>
       <Group gap={10} wrap="nowrap">
-        <Progress value={(shown / total) * 100} color="cyan" size="sm" radius="xl" style={{ flex: 1 }} aria-label="Progression du contrôle" />
+        <Progress value={(shown / total) * 100} size="sm" radius="xl" style={{ flex: 1 }} aria-label="Progression du contrôle" />
         <Text fz={13} fw={700} style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
           {shown} / {total}
         </Text>
@@ -26,7 +26,7 @@ export function InspectionProgress({ step, total, saveState }: InspectionProgres
             key={index}
             w={index === step ? 18 : 8}
             h={8}
-            bg={index < step ? 'cyan.4' : index === step ? 'cyan.8' : 'gray.3'}
+            bg={index < step ? 'brand.4' : index === step ? 'brand' : 'gray.3'}
             style={{ borderRadius: 4 }}
           />
         ))}

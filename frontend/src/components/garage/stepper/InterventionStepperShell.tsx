@@ -110,7 +110,7 @@ export function InterventionStepperShell({
                 aria-label={stepLabels[index]}
                 icon={
                   isStepLoading?.(index) ? (
-                    <Loader size={stepIconSize * 0.55} color="cyan" />
+                    <Loader size={stepIconSize * 0.55} />
                   ) : (
                     <StepIcon size={stepIconSize * 0.55} />
                   )
@@ -123,7 +123,7 @@ export function InterventionStepperShell({
             size="xs"
             fw={700}
             tt="uppercase"
-            c="cyan.7"
+            c="brand"
             px="md"
             pb="xs"
             style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}

@@ -26,7 +26,7 @@ export function ExpiredSheetScreen({ imat, openedAt, onNew }: ExpiredSheetScreen
         <Text component="span" ff="monospace" fw={700} c="var(--mantine-color-text)" className="sentry-mask">{imat}</Text>
         {` · ouverte ${openedAt}`}
       </Text>
-      <Button color="cyan" size="md" mih={48} w="100%" maw={300} leftSection={<IconPlus size={18} />} onClick={onNew}>
+      <Button size="md" mih={48} w="100%" maw={300} leftSection={<IconPlus size={18} />} onClick={onNew}>
         Nouveau contrôle
       </Button>
     </Stack>

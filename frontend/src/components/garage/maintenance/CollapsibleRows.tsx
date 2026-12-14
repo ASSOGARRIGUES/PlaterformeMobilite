@@ -91,7 +91,7 @@ export function CollapsibleTaskRow({ task, color, today, authorOf, onOpenSheet, 
       )}
       {firstSignalement && (
         <Group gap={6} wrap="nowrap">
-          <Avatar size={16} radius="xl" color="blue" styles={{ placeholder: { fontSize: 7 } }}>{initials(authorOf(firstSignalement))}</Avatar>
+          <Avatar size={16} radius="xl" color="brand" styles={{ placeholder: { fontSize: 7 } }}>{initials(authorOf(firstSignalement))}</Avatar>
           <Text size="xs" c="dimmed" truncate="end">{firstSignalement.description || 'À faire au prochain passage'}</Text>
         </Group>
       )}
@@ -132,7 +132,7 @@ export function CollapsibleSignalementRow({ signalement, author, today, onOpenSh
 }) {
   const header = (
     <Group gap={8} wrap="nowrap">
-      <Avatar size={22} radius="sm" color="blue" styles={{ placeholder: { fontSize: 10 } }}>{initials(author)}</Avatar>
+      <Avatar size={22} radius="sm" color="brand" styles={{ placeholder: { fontSize: 10 } }}>{initials(author)}</Avatar>
       <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
         <Text fw={700} size="sm" truncate="end">{signalement.name}</Text>
         <Text size="xs" c="dimmed" truncate="end">

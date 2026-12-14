@@ -55,7 +55,7 @@ export const SaveButton: React.FC<SaveButtonProps> = ({
               ? {
                 variant: mapButtonVariantToActionIconVariant(variant),
               }
-              : { variant: "filled", color: "primary" })}
+              : { variant: "filled" })}
           aria-label={label}
           data-testid={RefineButtonTestIds.SaveButton}
           className={RefineButtonClassNames.SaveButton}

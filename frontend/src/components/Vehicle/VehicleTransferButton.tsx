@@ -18,7 +18,6 @@ const VehicleTransferButton = ({vehicle} : {vehicle: Vehicle | undefined}) => {
         <CanAccess permKey={"api.can_transfer_vehicle"}>
             <Button
                 onClick={() => go({to:`/vehicle/${vehicle.id}/transfer/`})}
-                color="blue"
                 disabled={vehicle.status === VehicleStatusEnum.rented}
             >
                 Transférer

@@ -39,7 +39,7 @@ export function GarageBottomNav() {
     gap: 4,
     minWidth: 48,
     minHeight: 48,
-    color: active ? 'var(--mantine-color-cyan-8)' : 'var(--mantine-color-dimmed)',
+    color: active ? 'var(--mantine-color-brand-filled)' : 'var(--mantine-color-dimmed)',
   })
 
   return (
@@ -80,7 +80,7 @@ export function GarageBottomNav() {
             size={56}
             radius="xl"
             style={{
-              backgroundColor: 'var(--mantine-color-cyan-8)',
+              backgroundColor: 'var(--mantine-color-brand-filled)',
               border: `4px solid ${theme.white}`,
               position: 'absolute',
               top: -28,

@@ -91,7 +91,7 @@ function SheetRow({ sheet, onOpen }: { sheet: MaintenanceSheet; onOpen: () => vo
   return (
     <UnstyledButton onClick={onOpen} p={6} style={{ minHeight: 48 }}>
       <Group gap="sm" wrap="nowrap">
-        <ThemeIcon size={32} radius="md" variant="light" color="cyan">
+        <ThemeIcon size={32} radius="md" variant="light">
           <IconFileDescription size={18} />
         </ThemeIcon>
         <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
@@ -266,7 +266,7 @@ export function MaintenanceTab({ summary, isLoading, isError }: MaintenanceTabPr
             <Text size="xs" c="dimmed">Échéance calculée</Text>
           </Group>
           <Group gap={6}>
-            <Avatar size={18} radius="xl" color="blue" styles={{ placeholder: { fontSize: 8 } }}>AB</Avatar>
+            <Avatar size={18} radius="xl" color="brand" styles={{ placeholder: { fontSize: 8 } }}>AB</Avatar>
             <Text size="xs" c="dimmed">Signalé par un mécanicien</Text>
           </Group>
         </Group>

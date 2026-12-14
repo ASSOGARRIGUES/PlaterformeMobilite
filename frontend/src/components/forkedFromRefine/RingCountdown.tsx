@@ -13,7 +13,7 @@ export const RingCountdown: React.FC<RingCountdownProps> = ({
       size={55}
       thickness={4}
       roundCaps
-      sections={[{ value: undoableTimeout * 20, color: "primary" }]}
+      sections={[{ value: undoableTimeout * 20, color: "brand" }]}
       label={
         <Text w={700} ta="center">
           {undoableTimeout}

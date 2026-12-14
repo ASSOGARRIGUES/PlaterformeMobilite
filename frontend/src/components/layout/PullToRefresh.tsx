@@ -90,7 +90,7 @@ export function PullToRefresh({ enabled, style, children }: { enabled: boolean; 
             zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none',
           }}
         >
-          {refreshing ? <Loader size={22} color="cyan.9" /> : <IconRefresh size={22} color="var(--mantine-color-cyan-9)" style={{ transform: `rotate(${pull * 3}deg)` }} />}
+          {refreshing ? <Loader size={22} color="brand" /> : <IconRefresh size={22} color="var(--mantine-color-brand-filled)" style={{ transform: `rotate(${pull * 3}deg)` }} />}
         </Paper>
       )}
       {children}

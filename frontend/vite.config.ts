@@ -1,8 +1,9 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { VitePWA } from 'vite-plugin-pwa';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { BRAND_COLOR } from './src/brandColor';
 
 
 const envAvailableKeys = [
@@ -19,6 +20,26 @@ type processEnvType = {
 
 // Version de tesseract.js : dossier des fichiers OCR (public/ocr/<version>/, scripts/copy-ocr-assets.mjs)
 const OCR_ASSETS_VERSION = JSON.parse(readFileSync(new URL('./node_modules/tesseract.js/package.json', import.meta.url), 'utf8')).version
+
+// Écrit la couleur de l'application à la place de %BRAND_COLOR% dans index.html et public/offline.html
+const brandColorPlugin = (): Plugin => {
+  const fill = (html: string) => html.replaceAll('%BRAND_COLOR%', BRAND_COLOR)
+  return {
+    name: 'brand-color',
+    transformIndexHtml: { order: 'pre', handler: fill },
+    // offline.html est dans public/ : Vite le sert et le copie tel quel
+    configureServer(server) {
+      server.middlewares.use('/offline.html', (_req, res) => {
+        res.setHeader('Content-Type', 'text/html')
+        res.end(fill(readFileSync(`${server.config.publicDir}/offline.html`, 'utf8')))
+      })
+    },
+    writeBundle({ dir }) {
+      const file = `${dir}/offline.html`
+      writeFileSync(file, fill(readFileSync(file, 'utf8')))
+    },
+  }
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -57,6 +78,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
+      brandColorPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
         devOptions: {
@@ -68,7 +90,7 @@ export default defineConfig(({ mode }) => {
           name: 'Plateforme Mobilité',
           short_name: 'Mobilité',
           description: 'Gestion de flotte véhicules — module garage',
-          theme_color: '#0b7285',
+          theme_color: BRAND_COLOR,
           background_color: '#ffffff',
           display: 'standalone',
           orientation: 'portrait',

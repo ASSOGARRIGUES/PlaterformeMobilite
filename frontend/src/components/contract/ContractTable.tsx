@@ -205,7 +205,7 @@ function ContractTable<T extends BaseRecord>({
 
                             {searchInfoTooltip && (
                                 <Tooltip label={searchInfoTooltip} position="bottom">
-                                    <IconInfoCircle className={"mantine-visible-from-md"} color={theme.colors.blue[6]} />
+                                    <IconInfoCircle className={"mantine-visible-from-md"} color="var(--mantine-color-brand-filled)" />
                                 </Tooltip>
                             )}
                         </Group>

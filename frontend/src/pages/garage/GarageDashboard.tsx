@@ -24,7 +24,6 @@ export default function GarageDashboard() {
             </Button>
             <CanAccess permKey="garage.manage_inspection">
                 <Button
-                    color="cyan"
                     leftSection={<IconClipboardCheck size={18} />}
                     onClick={() => go({ to: "/garage/inspection/create" })}
                     style={{ alignSelf: "flex-start" }}

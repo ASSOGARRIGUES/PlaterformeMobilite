@@ -684,7 +684,7 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
         ) : (
           // Mobile : pas de texte sous le bouton (trop de place, revue epic 4) ; le bouton grisé reste touchable et dit
           // pourquoi l'enregistrement est impossible
-          <Button color="cyan" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving}
+          <Button fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving}
             disabled={!canSave && !(isMobile && blockHint)} data-disabled={!canSave || undefined} aria-disabled={!canSave}
             leftSection={<IconDeviceFloppy size={18} />}
             onClick={canSave ? save : () => showNotification({ color: 'orange', title: 'Enregistrement impossible', message: blockHint })}>
@@ -736,7 +736,7 @@ function FormSection({ n, title, hint, children }: { n: number; title: string; h
   return (
     <Stack gap="sm" component="section" aria-label={title}>
       <Group gap={8}>
-        <ThemeIcon size={22} radius="xl" color="cyan.8"><Text fz={12} fw={800}>{n}</Text></ThemeIcon>
+        <ThemeIcon size={22} radius="xl" color="brand"><Text fz={12} fw={800}>{n}</Text></ThemeIcon>
         <Text fz={12.5} fw={800} tt="uppercase" c="dimmed" style={{ letterSpacing: '0.06em' }}>{title}</Text>
         {hint && <Text fz={12.5} c="dimmed" ml="auto">{hint}</Text>}
       </Group>
@@ -758,10 +758,10 @@ function ScanChoice({ onPick }: { onPick: (file: File | null, expected: 'image' 
   return (
     <SimpleGrid cols={2} spacing="sm">
       <FileButton accept="image/*" capture="environment" onChange={(file) => void onPick(file, 'image')}>
-        {(props) => choice(<IconCamera size={30} color="var(--mantine-color-cyan-8)" aria-hidden />, 'Prendre en photo', 'Appareil photo', props)}
+        {(props) => choice(<IconCamera size={30} color="var(--mantine-color-brand-filled)" aria-hidden />, 'Prendre en photo', 'Appareil photo', props)}
       </FileButton>
       <FileButton accept="application/pdf" onChange={(file) => void onPick(file, 'pdf')}>
-        {(props) => choice(<IconFileUpload size={30} color="var(--mantine-color-cyan-8)" aria-hidden />, 'Importer un PDF', '2 Mo maximum', props)}
+        {(props) => choice(<IconFileUpload size={30} color="var(--mantine-color-brand-filled)" aria-hidden />, 'Importer un PDF', '2 Mo maximum', props)}
       </FileButton>
     </SimpleGrid>
   )
@@ -831,7 +831,7 @@ function DesktopScanDrop({ onDrop, onReject }: { onDrop: (file: File | undefined
       style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', borderWidth: 2 }}
     >
       <Stack gap={6} align="center" ta="center" style={{ pointerEvents: 'none' }}>
-        <IconFileUpload size={44} color="var(--mantine-color-cyan-8)" aria-hidden />
+        <IconFileUpload size={44} color="var(--mantine-color-brand-filled)" aria-hidden />
         <Text fz={16} fw={700}>Glissez le PV ici</Text>
         <Text fz={13.5} c="dimmed">ou cliquez pour choisir le fichier</Text>
         <Text fz={12.5} c="dimmed" mt={6}>PDF (2 Mo maximum) ou photo (JPEG, PNG, WebP)</Text>
@@ -864,7 +864,7 @@ function DesktopScanPreview({ scan, onReplace, overlay }: { scan: Scan; onReplac
           {preview}
         </UnstyledButton>
         {overlay && (
-          <Paper withBorder radius="md" p="sm" shadow="md" pos="absolute" left={10} right={10} bottom={10} style={{ borderColor: 'var(--mantine-color-cyan-3)' }}>
+          <Paper withBorder radius="md" p="sm" shadow="md" pos="absolute" left={10} right={10} bottom={10} style={{ borderColor: 'var(--mantine-color-brand-3)' }}>
             {overlay}
           </Paper>
         )}

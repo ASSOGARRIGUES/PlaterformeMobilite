@@ -106,7 +106,7 @@ const TechnicalControlSignalements = () => {
     <Group gap={6} fz={12.5} fw={700}>
       <Group gap={4} c="teal.8"><IconCircleCheck size={15} aria-hidden />CT enregistré</Group>
       <IconChevronRight size={14} color="var(--mantine-color-dimmed)" aria-hidden />
-      <Text fz={12.5} fw={700} c="cyan.8">2 · Suivi d'entretien</Text>
+      <Text fz={12.5} fw={700} c="brand">2 · Suivi d'entretien</Text>
     </Group>
   )
   const intro = (
@@ -125,7 +125,7 @@ const TechnicalControlSignalements = () => {
       <Group justify="flex-end" wrap="nowrap" gap="sm" style={isMobile ? { flexDirection: 'column-reverse', alignItems: 'stretch' } : undefined}>
         {!isMobile && <Text fz={12.5} c="dimmed" mr="auto">Les défaillances mineures ne créent pas de signalement.</Text>}
         <Button variant="default" mih={isMobile ? 48 : undefined} onClick={finish} disabled={saving}>Passer</Button>
-        <Button color="cyan" mih={isMobile ? 48 : undefined} loading={saving} leftSection={<IconListCheck size={18} />} onClick={save}>{saveLabel}</Button>
+        <Button mih={isMobile ? 48 : undefined} loading={saving} leftSection={<IconListCheck size={18} />} onClick={save}>{saveLabel}</Button>
       </Group>
     </Stack>
   )

@@ -190,7 +190,7 @@ export function MaintenanceSignalementRow(props: {
   return (
     <RowCard>
       <Group gap="sm" wrap="nowrap">
-        <Avatar size={40} radius="md" color="blue">{initials(author)}</Avatar>
+        <Avatar size={40} radius="md" color="brand">{initials(author)}</Avatar>
         <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
           <Text fw={600}>{signalement.name}</Text>
           {signalement.description && <Text size="sm">{signalement.description}</Text>}

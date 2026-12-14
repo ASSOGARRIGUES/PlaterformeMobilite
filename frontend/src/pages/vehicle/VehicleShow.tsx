@@ -208,7 +208,7 @@ const VehicleShowContent = () => {
                             <CanAccess permKey="garage.view_vehicle">
                                 <Tabs.Tab
                                     leftSection={isMobile ? undefined : <IconTool size={18}/>}
-                                    style={{...(isMobile ? MOBILE_TAB_STYLE : {}), backgroundColor: maintenanceTabFlash ? "var(--mantine-color-blue-1)" : undefined, transition: "background-color 600ms ease"}}
+                                    style={{...(isMobile ? MOBILE_TAB_STYLE : {}), backgroundColor: maintenanceTabFlash ? "var(--mantine-color-brand-1)" : undefined, transition: "background-color 600ms ease"}}
                                     rightSection={!isMobile && badge ? <Badge size="sm" circle color={badge.color}>{badge.count}</Badge> : undefined}
                                     value="maintenance"
                                 >

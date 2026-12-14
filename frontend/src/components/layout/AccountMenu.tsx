@@ -24,7 +24,7 @@ export function AccountMenuContent({ onClose, onOpenNotifications }: { onClose: 
         <>
           <UnstyledButton
             onClick={() => { onClose(); onOpenNotifications() }}
-            px="sm" mih={48} bg="var(--mantine-color-blue-light)"
+            px="sm" mih={48} bg="var(--mantine-color-brand-light)"
             style={{ display: 'flex', alignItems: 'center', gap: 10, borderRadius: 8 }}
           >
             <IconBell size={20} />
@@ -61,7 +61,7 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
         <Popover.Target>
           <ActionIcon variant="transparent" size={48} onClick={() => setOpened((o) => !o)} aria-label={compact && label ? `Compte, ${label}` : 'Compte'} aria-haspopup="dialog" aria-expanded={opened}>
             <Indicator label={unread} disabled={!compact || unread === 0} size={18} offset={4} color={critical ? 'red.9' : 'blue.9'} processing={critical}>
-              <Avatar size={34} radius="xl" variant="white" color="cyan.9" src={user?.avatar} alt="">{initials}</Avatar>
+              <Avatar size={34} radius="xl" variant="white" color="brand" src={user?.avatar} alt="">{initials}</Avatar>
             </Indicator>
           </ActionIcon>
         </Popover.Target>

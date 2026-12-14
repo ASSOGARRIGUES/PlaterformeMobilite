@@ -95,7 +95,7 @@ export function InspectionsPanel({ origin, originId, context }: InspectionsPanel
       return (
         <StateBlock icon={<IconClipboardOff size={30} aria-hidden />} title={origin === 'contract' ? 'Aucun contrôle pendant ce contrat' : 'Aucun contrôle enregistré'}>
           {canCreate && (
-            <Button color="cyan" mih={isMobile ? 48 : undefined} leftSection={<IconClipboardPlus size={18} />} onClick={() => go({ to: `/garage/inspection/create?vehicle=${originId}` })}>
+            <Button mih={isMobile ? 48 : undefined} leftSection={<IconClipboardPlus size={18} />} onClick={() => go({ to: `/garage/inspection/create?vehicle=${originId}` })}>
               Nouveau contrôle
             </Button>
           )}

@@ -70,7 +70,7 @@ const TechnicalControlShow = () => {
     <>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text></>
   ) : null
   const editButton = control.can_edit ? (
-    <Button variant="outline" color="cyan" mih={isMobile ? 48 : undefined} leftSection={<IconPencil size={18} />} onClick={edit}>Modifier</Button>
+    <Button variant="outline" mih={isMobile ? 48 : undefined} leftSection={<IconPencil size={18} />} onClick={edit}>Modifier</Button>
   ) : null
 
   const bar = (
@@ -170,7 +170,7 @@ function ResultSection({ control, onOpen }: { control: TechnicalControl; onOpen:
           </Box>
         </SimpleGrid>
         {original && (
-          <LinkRow icon={<IconCornerDownRight size={18} color="var(--mantine-color-cyan-8)" aria-hidden />} onClick={() => onOpen(original.id)}>
+          <LinkRow icon={<IconCornerDownRight size={18} color="var(--mantine-color-brand-filled)" aria-hidden />} onClick={() => onOpen(original.id)}>
             Contre-visite du <b>CT du {ctDate(original.date)}</b> ({technicalControlResultCodeMap[original.result]}).
             {control.result === TechnicalControlResultEnum.favorable ? ' La validité part de cette date.' : ''}
           </LinkRow>
@@ -257,7 +257,7 @@ function ReportSection({ control, vehicleImat }: { control: TechnicalControl; ve
           <Box style={{ minWidth: 0 }}>
             <Text fz={14} fw={700}>{isPdf ? 'PV (PDF)' : 'Photo du PV'}</Text>
             <Text fz={12.5} c="dimmed">{formatBytes(control.scan.size)}</Text>
-            <Text fz={12.5} c="cyan.8" fw={600}>Afficher</Text>
+            <Text fz={12.5} c="brand" fw={600}>Afficher</Text>
           </Box>
         </Group>
       </UnstyledButton>

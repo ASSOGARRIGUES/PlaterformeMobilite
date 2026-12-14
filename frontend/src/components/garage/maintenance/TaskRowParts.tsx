@@ -165,7 +165,7 @@ export function SignalementBlock({ signalement, author, today, onOpenSheet, onOp
   return (
     <Paper bg="gray.0" radius="sm" p="xs">
       <Group gap="sm" wrap="nowrap" align="flex-start">
-        <Avatar size={28} radius="xl" color="blue">{initials(author)}</Avatar>
+        <Avatar size={28} radius="xl" color="brand">{initials(author)}</Avatar>
         <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
           <Text size="sm" fw={600}>{signalement.description || 'À faire au prochain passage'}</Text>
           <SignalementMeta signalement={signalement} author={author} today={today} onOpenSheet={onOpenSheet} />

@@ -13,7 +13,7 @@ export function PagerDots({ count, index }: PagerDotsProps) {
           aria-hidden
           h={8}
           w={i === index ? 22 : 8}
-          bg={i === index ? 'cyan.8' : 'gray.4'}
+          bg={i === index ? 'brand' : 'gray.4'}
           style={{ borderRadius: 4, transition: 'width 150ms ease' }}
         />
       ))}

@@ -31,7 +31,6 @@ const ContractPDFButton = ({contract, variant="icon"}: {contract: Contract | Com
         content = (
              <ActionIcon
                 variant="subtle"
-                color = "blue"
                 onClick={(e)=>{e.stopPropagation(); openPDF()}}
                 style={{overflow: "visible"}}
             >

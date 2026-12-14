@@ -38,7 +38,7 @@ const STEP_HINTS: Record<number, string> = {
 function StepHeading({ step }: { step: number }) {
   return (
     <Stack gap={4} mb="md">
-      <Text fz={12} fw={700} tt="uppercase" c="cyan.7">
+      <Text fz={12} fw={700} tt="uppercase" c="brand">
         Étape {step + 1} sur {INSPECTION_STEP_COUNT}
       </Text>
       <Title order={3}>{INSPECTION_STEP_LABELS[step]}</Title>
@@ -88,7 +88,7 @@ const InspectionStepper = () => {
         <Box c="teal.7"><IconCircleCheck size={72} aria-hidden /></Box>
         <Title order={2}>Fiche enregistrée</Title>
         <Text c="dimmed" maw={300}>La fiche a été envoyée et ajoutée à l&apos;historique du véhicule.</Text>
-        <Button color="cyan" mih={48} leftSection={<IconHome size={18} />} onClick={s.goHome}>
+        <Button mih={48} leftSection={<IconHome size={18} />} onClick={s.goHome}>
           Retour à l&apos;accueil
         </Button>
       </Stack>
@@ -130,7 +130,6 @@ const InspectionStepper = () => {
       )}
       {showRecap ? (
         <Button
-          color="cyan"
           mih={48}
           style={{ flex: 2 }}
           leftSection={<IconCheck size={18} />}
@@ -142,7 +141,6 @@ const InspectionStepper = () => {
         </Button>
       ) : (
         <Button
-          color="cyan"
           mih={48}
           style={{ flex: 2 }}
           rightSection={retryable ? <IconRefresh size={16} /> : <IconArrowRight size={16} />}

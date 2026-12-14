@@ -9,7 +9,7 @@ import { PageBarSlot } from './PageBar'
 const Header = ({ isMobile, isPWAMobile }: { isMobile: boolean; isPWAMobile: boolean }) => (
   <AppShell.Header
     withBorder={false}
-    bg="cyan.9"
+    bg="brand"
     // Contour de focus blanc : le bleu par défaut ne se voit pas sur ce fond
     style={{ paddingTop: 'env(safe-area-inset-top)', '--mantine-primary-color-filled': 'white' }}
   >
