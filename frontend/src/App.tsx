@@ -5,7 +5,6 @@ import {
 
 import routerBindings, {
     CatchAllNavigate, DocumentTitleHandler,
-    NavigateToResource,
 } from "@refinedev/react-router-v6";
 
 import * as Sentry from "@sentry/react";
@@ -47,6 +46,7 @@ import BugList from "./pages/bugtracker/BugList";
 import ViewBroadcastModal from "./components/inappcom/ViewBroadcastModal";
 import useAccessControl from "./providers/accessControlProvider";
 import {UserActionsProvider} from "./context/UserActionsProvider";
+import {ActionFromLink} from "./components/actions/ActionFromLink";
 import VehicleTransfer from "./pages/vehicle/VehicleTransfer";
 import {ErrorComponent} from "./components/ErrorComponent";
 import VehicleReview from "./pages/VehicleReview";
@@ -62,6 +62,7 @@ import TechnicalControlSignalements from "./pages/garage/technicalControl/Techni
 import InterventionList from "./pages/garage/intervention/InterventionList";
 import InterventionEditStepperRoute from "./pages/garage/intervention/InterventionEditStepper";
 import RequirePermission from "./components/RequirePermission";
+import {RedirectAfterLogin} from "./components/RedirectAfterLogin";
 
 const SentryRoutes = Sentry.withSentryRouting(Routes);
 
@@ -192,6 +193,14 @@ function App() {
                                     permKey: 'garage.view_technicalcontrol',
                                     hide: true,
                                 },
+                            },
+                            {
+                                name: "notification",
+                                meta: {
+                                    label: "Notifications",
+                                    permKey: true,
+                                    hide: true,
+                                },
                             }
                         ]}
                         options={{
@@ -230,7 +239,7 @@ function App() {
                                                             text={APP_TITLE}
                                                         />
                                                     )}>
-                                                        <Outlet />
+                                                        <ActionFromLink><Outlet /></ActionFromLink>
                                                     </Layout>
                                                 </ThemedLayoutContextProvider>
                                             </UserActionsProvider>
@@ -284,7 +293,7 @@ function App() {
                                             key="authenticated-outer"
                                             fallback={<Outlet />}
                                         >
-                                            <NavigateToResource />
+                                            <RedirectAfterLogin />
                                         </Authenticated>
                                     }
                                 >

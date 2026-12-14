@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ActionIcon, Text, Stack, Popover, UnstyledButton, Box, Divider, useMantineTheme } from '@mantine/core'
+import { useEffect, useState } from 'react'
+import { ActionIcon, Badge, Indicator, Text, Stack, Popover, UnstyledButton, Box, Divider, useMantineTheme } from '@mantine/core'
 import {
   IconLayoutDashboard,
   IconCar,
@@ -7,6 +7,7 @@ import {
   IconTool,
   IconClipboardList,
   IconUserCircle,
+  IconBell,
 } from '@tabler/icons-react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useGetIdentity } from '@refinedev/core'
@@ -15,6 +16,8 @@ import ActionSelector from '../actions/ActionSelector'
 import OpenBugReportButton from '../bugreporter/OpenBugReportButton'
 import CanAccess from '../CanAccess'
 import WearInputSetting from './WearInputSetting'
+import { NotificationsDrawer } from '../notifications/NotificationsDrawer'
+import { useUnreadNotifications } from '../../hooks/useNotifications'
 
 const NAV_HEIGHT = 64
 
@@ -24,6 +27,11 @@ export function GarageBottomNav() {
   const location = useLocation()
   const [fabOpen, setFabOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const { unread, critical, label } = useUnreadNotifications()
+
+  // Retour Android : la page change sous la liste, qui resterait ouverte (la barre du bas n'est pas démontée)
+  useEffect(() => setNotificationsOpen(false), [location.pathname])
   const { data } = useGetIdentity()
   const user = data as WhoAmI
 
@@ -160,8 +168,11 @@ export function GarageBottomNav() {
             <UnstyledButton
               onClick={() => setAccountOpen((o) => !o)}
               style={navItemStyle(false)}
+              aria-label={label ? `Compte, ${label}` : undefined}
             >
-              <IconUserCircle size={22} />
+              <Indicator label={unread} disabled={unread === 0} size={18} color={critical ? 'red.9' : 'blue.9'} processing={critical}>
+                <IconUserCircle size={22} style={{ display: 'block' }} />
+              </Indicator>
               <Text size="xs">Compte</Text>
             </UnstyledButton>
           </Popover.Target>
@@ -173,6 +184,20 @@ export function GarageBottomNav() {
                   {user.first_name} {user.last_name}
                 </Text>
               )}
+              <UnstyledButton
+                onClick={() => {
+                  setAccountOpen(false)
+                  setNotificationsOpen(true)
+                }}
+                px="sm"
+                mih={48}
+                bg="var(--mantine-color-blue-light)"
+                style={{ display: 'flex', alignItems: 'center', gap: 10, borderRadius: 8 }}
+              >
+                <IconBell size={20} />
+                <Text size="sm" fw={500} flex={1}>Notifications</Text>
+                {unread > 0 && <Badge color={critical ? 'red.9' : 'blue.9'} circle>{unread}</Badge>}
+              </UnstyledButton>
               <Divider />
               <ActionSelector />
               <CanAccess permKey="garage.manage_inspection">
@@ -183,6 +208,8 @@ export function GarageBottomNav() {
           </Popover.Dropdown>
         </Popover>
       </Box>
+
+      <NotificationsDrawer opened={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
     </Box>
   )
 }

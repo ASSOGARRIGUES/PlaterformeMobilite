@@ -26,7 +26,7 @@ export function MaintenanceWarningModal({ conditions, rented, vehicleImat, onCon
       <BlockingConditionList conditions={conditions} />
       <Text size="sm" c="gray.7">
         {rented
-          ? <>Le véhicule {imat} est loué : il passera en maintenance à son retour.</>
+          ? <>Le véhicule {imat} est loué : il passera en maintenance à son retour. Le référent et les garagistes seront prévenus.</>
           : <>En validant, le véhicule {imat} passera en maintenance. Aucun contrat ne pourra être créé tant qu&apos;il n&apos;est pas remis en disponible.</>}
       </Text>
       <Footer>

@@ -34,7 +34,7 @@ Puis le **Récapitulatif** : je relis, puis j'appuie sur **Valider la fiche**.
 Si, une fois la fiche prise en compte, le véhicule est bloqué (usure critique, contrôle technique, entretien en retard, trop de kilomètres…), **rien n'est encore enregistré** : une fenêtre orange s'ouvre avant.
 
 - **« Passage en maintenance »** : le véhicule passera en maintenance dès la validation, et aucun contrat ne pourra être créé tant qu'il n'est pas remis en disponible.
-- **« Maintenance au retour du véhicule »** : le véhicule est loué ; il passera en maintenance à son retour.
+- **« Maintenance au retour du véhicule »** : le véhicule est loué ; il passera en maintenance à son retour. Le référent et les garagistes sont prévenus ([Les notifications](notifications.md)).
 
 La fenêtre liste chaque raison et ce qu'il faut faire. J'ai deux choix :
 

@@ -111,6 +111,11 @@ class MaintenanceConfig(models.Model):
         help_text="Délai (jours) après la validation pendant lequel tout garagiste peut modifier une fiche de contrôle ; "
                   "au-delà, seule une personne autorisée à modifier une fiche validée le peut"
     )
+    ct_reminder_interval_days = models.PositiveSmallIntegerField(
+        default=1,
+        help_text="Délai (jours) entre deux rappels pour un véhicule loué immobilisé par son CT et pas encore rentré : "
+                  "1 = chaque jour, 0 = aucun rappel"
+    )
 
     class Meta:
         verbose_name = "Configuration de maintenance"

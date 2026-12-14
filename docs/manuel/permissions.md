@@ -41,6 +41,8 @@ Les permissions s'attribuent par **groupe**. Quatre groupes existent. Ils sont r
 
 Un **superutilisateur** a toutes les permissions, y compris celles-ci.
 
+**Les groupes décident aussi des notifications.** Les membres de « Garagiste » et de « Responsable référents » sont prévenus, dans l'application et par e-mail, pour les véhicules de leurs Actions. Le **référent d'un contrat** est prévenu pour le véhicule de ce contrat, quel que soit son groupe. Un superutilisateur qui n'est ni dans ces groupes ni référent d'un contrat ne reçoit rien. Voir [Les notifications](notifications.md).
+
 Les garagistes n'ont **aucune** permission `api.*` : ils n'ouvrent ni les pages contrat ni les pages bénéficiaire, et l'onglet **Contrats** de la fiche véhicule ainsi que les tableaux de contrats du tableau de bord leur sont masqués. Le module Garage leur donne ce dont ils ont besoin (par exemple le nom du bénéficiaire dans l'historique kilométrique).
 
 ## 3. Ce que chaque permission change

@@ -97,6 +97,7 @@ INSTALLED_APPS = [
     'django_crontab',
     'bugtracker',
     'inappcom',
+    'notifications',
     'garage',
 ]
 
@@ -241,6 +242,7 @@ EMAIL_HOST_USER = getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_PORT = 587
 EMAIL_USE_TLS = True
+EMAIL_TIMEOUT = 5  # secondes : un serveur SMTP en panne ne doit pas retenir une requête (gunicorn la coupe à 30 s)
 DEFAULT_FROM_EMAIL = getenv("DEFAULT_FROM_EMAIL", "")
 SERVER_EMAIL = getenv("SERVER_EMAIL", "")
 
@@ -274,13 +276,19 @@ SIMPLE_JWT = {
 #Backup
 DBBACKUP_STORAGE = 'django.core.files.storage.FileSystemStorage'
 DBBACKUP_STORAGE_OPTIONS = {'location': os.path.join(BASE_DIR, 'db_backups')}
+DBBACKUP_CLEANUP_KEEP = 30  # nombre de sauvegardes gardées (une par nuit)
 
 
 ADMINS = [("Simon", "simon.galand43@gmail.com")]
 
+# Heures UTC (fuseau du conteneur). Le service cron est démarré par entrypoint.sh.
 CRONJOBS = [
-    ('0 22 * * *', 'core.crons.dbBackup')
+    ('0 22 * * *', 'core.crons.dbBackup'),
+    ('0 4 * * *', 'django.core.management.call_command', ['garage_daily_check']),
 ]
+# cron ne transmet pas les variables du conteneur (SECRET_KEY, accès à la base…) : entrypoint.sh les enregistre ici.
+CRONTAB_COMMAND_PREFIX = '. /run/cron-env;'
+CRONTAB_COMMAND_SUFFIX = '>> /proc/1/fd/1 2>&1'  # visible dans `docker logs`
 
 
 SPECTACULAR_SETTINGS = {
@@ -302,6 +310,7 @@ SPECTACULAR_SETTINGS = {
         'TechnicalControlResultEnum': 'garage.models.TechnicalControl.RESULT_CHOICES',
         'TechnicalControlExpirySourceEnum': 'garage.models.TechnicalControl.EXPIRY_SOURCE_CHOICES',
         'DefectSeverityEnum': 'garage.models.TechnicalControlDefect.SEVERITY_CHOICES',
+        'NotificationKindEnum': 'notifications.models.Notification.KIND_CHOICES',
         'CtStatusEnum': 'garage.alerts.CT_STATUS_CHOICES',
         'CtImmobilizedReasonEnum': 'garage.alerts.CT_IMMOBILIZED_REASON_CHOICES',
     }

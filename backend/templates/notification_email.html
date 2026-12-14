@@ -1,0 +1,15 @@
+{% autoescape off %}Bonjour {{ user.first_name }},
+
+{% if critical %}*** URGENT ***
+{% endif %}{{ message }}
+{% if vehicle_label %}
+Véhicule : {{ vehicle_label }}{% endif %}{% if contract_number %}
+Contrat : n° {{ contract_number }}{% endif %}
+{% if vehicle_url %}
+Voir le véhicule : {{ vehicle_url }}{% endif %}{% if contract_url %}
+Voir le contrat : {{ contract_url }}{% endif %}
+{% if note %}
+{{ note }}
+{% endif %}
+Plateforme Mobilité
+Ce message est envoyé automatiquement, merci de ne pas y répondre.{% endautoescape %}

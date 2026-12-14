@@ -39,6 +39,7 @@ from .alerts import (
     get_config, load_maintenance_data, compute_maintenance_summary, is_signalement_open, get_blocking_conditions,
     apply_automatic_maintenance,
 )
+from .notifications import notify_blocking_condition, schedule_refresh
 from .audit import (
     log_field_change, log_task_added, log_task_deleted, log_task_dismissed, get_audit_logs_for_sheet,
     format_parts, format_photo_ids, log_damage_added, log_damage_deleted, format_measurements,
@@ -65,16 +66,18 @@ def _validate_schema(sheet_serializer, name, request_serializer=ValidateSheetSer
     )
 
 
-def _confirm_maintenance(sheet, confirmed_conditions):
+def _confirm_maintenance(sheet, sheet_kind, confirmed_conditions, user):
     """Story 4.6, dans la transaction de la validation, après l'écriture du relevé : si une condition bloquante est active
     (toute condition compte, outrepassée ou non) et que le véhicule n'est pas déjà en maintenance, la validation est
     annulée et la réponse demande une confirmation, sauf si `confirmed_conditions` (clés des conditions montrées au
     garagiste) est exactement l'ensemble des conditions actives. Une liste absente ou différente (l'état a changé
     depuis l'avertissement) donne une nouvelle demande, avec la liste à jour. Une fois confirmée, le véhicule passe en
-    maintenance s'il n'est pas loué. Renvoie la réponse de confirmation, ou None pour poursuivre."""
+    maintenance s'il n'est pas loué ; s'il l'est, le référent et les garagistes sont prévenus, sauf `user` (story 4.5). Renvoie la
+    réponse de confirmation, ou None pour poursuivre."""
     # Rechargé : le relevé vient de changer le kilométrage en base (update() du signal)
     vehicle = Vehicle.objects.select_related('parking', 'action').get(pk=sheet.vehicle_id)
     sheet.vehicle = vehicle
+    schedule_refresh(vehicle.pk)  # la fiche a pu régler un problème ; sans effet si la validation est annulée
     if vehicle.status == 'maintenance':
         return None
     conditions = get_blocking_conditions(vehicle)
@@ -88,6 +91,8 @@ def _confirm_maintenance(sheet, confirmed_conditions):
             'vehicle_rented': vehicle.status == 'rented',
         })
     apply_automatic_maintenance(vehicle)
+    if vehicle.status == 'rented':
+        notify_blocking_condition(vehicle, sheet, sheet_kind, conditions, user)
     return None
 
 
@@ -183,6 +188,7 @@ class MileageHistoryViewSet(GarageMultiActionMixin, viewsets.ReadOnlyModelViewSe
             ).order_by('-date', '-id').first()
             if latest:
                 Vehicle.objects.filter(pk=vehicle_pk).update(kilometer=latest.value)
+            schedule_refresh(vehicle_pk)
 
         return Response(MileageEntrySerializer(correction).data, status=201)
 
@@ -234,6 +240,7 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         if was_validated:
             for field, old in snapshot.items():
                 log_field_change(updated, field, old, getattr(updated, field), self.request.user)
+            schedule_refresh(updated.vehicle_id)
 
     @action(detail=True, methods=['post'], url_path='tasks')
     @transaction.atomic
@@ -244,6 +251,7 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         task = serializer.save()
         if sheet.status == 'validated':
             log_task_added(task, request.user)
+            schedule_refresh(sheet.vehicle_id)
         return Response(InterventionTaskSerializer(task, context=self.get_serializer_context()).data, status=201)
 
     @action(detail=True, methods=['patch', 'delete'], url_path=r'tasks/(?P<task_pk>[^/.]+)')
@@ -252,6 +260,8 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         sheet = self.get_object()
         task = get_object_or_404(InterventionTask, pk=task_pk, sheet=sheet)
         was_validated = sheet.status == 'validated'
+        if was_validated:
+            schedule_refresh(sheet.vehicle_id)  # après le commit
         if request.method == 'DELETE':
             content_type = ContentType.objects.get_for_model(InterventionTask)
             for photo in GaragePhoto.objects.filter(content_type=content_type, object_id=task.pk):
@@ -338,7 +348,9 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             sheet.save(update_fields=['status'])
 
             warnings = create_sheet_mileage_entry(sheet, 'intervention', request.user)
-            confirmation = _confirm_maintenance(sheet, params.validated_data.get('confirmed_conditions'))
+            confirmation = _confirm_maintenance(
+                sheet, 'intervention', params.validated_data.get('confirmed_conditions'), request.user,
+            )
             if confirmation:
                 return confirmation
 
@@ -455,6 +467,7 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
                     updated, 'wear_measurements', format_measurements(measurements_before),
                     format_measurements(measurements()), self.request.user,
                 )
+            schedule_refresh(updated.vehicle_id)
 
     @extend_schema(
         parameters=[OpenApiParameter('vehicle', int, OpenApiParameter.QUERY, required=True)],
@@ -600,7 +613,9 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             sheet.validated_at = timezone.now()
             sheet.save(update_fields=['status', 'validated_at'])
             warnings = create_sheet_mileage_entry(sheet, 'inspection', request.user)
-            confirmation = _confirm_maintenance(sheet, params.validated_data.get('confirmed_conditions'))
+            confirmation = _confirm_maintenance(
+                sheet, 'inspection', params.validated_data.get('confirmed_conditions'), request.user,
+            )
             if confirmation:
                 return confirmation
 
@@ -664,6 +679,7 @@ class TechnicalControlViewSet(GarageMultiActionMixin, mixins.CreateModelMixin, m
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        schedule_refresh(serializer.instance.vehicle_id)
         return self._read_response(serializer, status.HTTP_201_CREATED)
 
     @extend_schema(responses=TechnicalControlSerializer)
@@ -678,6 +694,7 @@ class TechnicalControlViewSet(GarageMultiActionMixin, mixins.CreateModelMixin, m
         serializer = self.get_serializer(instance, data=request.data, partial=kwargs.pop('partial', False))
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        schedule_refresh(instance.vehicle_id)
         instance._prefetched_objects_cache = {}  # défaillances remplacées : comme UpdateModelMixin de DRF
         return self._read_response(serializer, status.HTTP_200_OK)
 
@@ -721,6 +738,7 @@ class VehicleStatusView(APIView):
             set_available_checked(request, vehicle, save)
         else:
             save()
+        schedule_refresh(vehicle.pk)
         return Response({'status': vehicle.status})
 
 

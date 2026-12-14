@@ -139,6 +139,25 @@ docker-compose up -d
 
 Migrations and initial data are applied automatically by `entrypoint.sh`.
 
+### Scheduled jobs (cron)
+
+The backend container runs its own cron daemon, started by `entrypoint.sh`: nothing to install on the host. The jobs are declared in `CRONJOBS` (`settings.py`), in UTC:
+
+| Time (UTC) | Job |
+|---|---|
+| 22:00 | Database backup, written to `db_backups/`. The 30 most recent are kept (`DBBACKUP_CLEANUP_KEEP`), older ones are deleted: copy elsewhere any backup to keep longer. |
+| 04:00 | `garage_daily_check`: time-based notifications (in the app and by e-mail), retry of the e-mails that failed in the last 48 hours, and non-rented vehicles with a blocking condition put in maintenance. Running it twice creates nothing more, and a missed day is caught up. |
+
+Their output goes to `docker logs mobilite-backend`. To check the setup, or run the garage check by hand (`--dry-run` writes and sends nothing):
+
+```bash
+docker exec mobilite-backend crontab -l
+docker exec mobilite-backend service cron status
+docker exec mobilite-backend python manage.py garage_daily_check --dry-run
+```
+
+**Before the first deployment with this job**, run the `--dry-run` on a copy of the production data (preprod): the first run puts every blocked vehicle in maintenance. E-mail links use `BASE_URL`.
+
 ### Frontend static asset caching
 
 `frontend/webserver/default.conf` sets explicit `Cache-Control` headers for the frontend build output served by nginx:

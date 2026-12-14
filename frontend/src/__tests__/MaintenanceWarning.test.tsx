@@ -73,13 +73,14 @@ describe('MaintenanceWarningModal (maquettes D3 à D5)', () => {
     expect(screen.getByText(wear.label)).toBeTruthy()
     expect(screen.getByText(wear.action)).toBeTruthy()
     expect(screen.getByText(/En validant, le véhicule/).textContent).toContain('AB-123-CD passera en maintenance. Aucun contrat')
-    expect(screen.queryByText(/référent/)).toBeNull() // D5 : pas avant la 4.5
+    expect(screen.queryByText(/référent/)).toBeNull() // véhicule non loué : personne n'est prévenu
   })
 
   it('véhicule loué : maintenance au retour', () => {
     wrap(<MaintenanceWarningModal conditions={[wear]} rented vehicleImat="AB-123-CD" onConfirm={vi.fn()} onCancel={vi.fn()} />)
     expect(screen.getByRole('heading', { name: 'Maintenance au retour du véhicule' })).toBeTruthy()
     expect(screen.getByText(/est loué : il passera en maintenance à son retour/)).toBeTruthy()
+    expect(screen.getByText(/Le référent et les garagistes seront prévenus/)).toBeTruthy()
   })
 
   it('les deux boutons', () => {
