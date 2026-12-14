@@ -1574,6 +1574,61 @@ paths:
               schema:
                 $ref: '#/components/schemas/Contract'
           description: ''
+  /api/contract/{id}/cancel-end/:
+    get:
+      operationId: api_contract_cancel_end_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this contract.
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelEndContract'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelEndRefusal'
+          description: ''
+    post:
+      operationId: api_contract_cancel_end_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this contract.
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelEndContract'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelEndRefusal'
+          description: ''
   /api/contract/{id}/end/:
     get:
       operationId: api_contract_end_retrieve
@@ -2893,6 +2948,101 @@ components:
         * `bug` - Bug
         * `feature` - Feature
         * `suggestion` - Suggestions
+    CancelEndContract:
+      type: object
+      description: 'Aperçu de l''annulation d''une clôture : valeurs actuelles, valeurs
+        rétablies et refus éventuel.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        vehicle:
+          allOf:
+          - $ref: '#/components/schemas/Vehicle'
+          readOnly: true
+        beneficiary:
+          allOf:
+          - $ref: '#/components/schemas/Beneficiary'
+          readOnly: true
+        start_date:
+          type: string
+          format: date
+          readOnly: true
+        end_date:
+          type: string
+          format: date
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ContractStatusEnum'
+          readOnly: true
+        price:
+          type: integer
+          readOnly: true
+        deposit:
+          type: integer
+          readOnly: true
+        discount:
+          type: integer
+          readOnly: true
+        restored_status:
+          type: string
+          nullable: true
+          readOnly: true
+        restored_price:
+          type: integer
+          nullable: true
+          readOnly: true
+        restored_deposit:
+          type: integer
+          nullable: true
+          readOnly: true
+        restored_discount:
+          type: integer
+          nullable: true
+          readOnly: true
+        restored_vehicle_kilometer:
+          type: integer
+          readOnly: true
+        payments_sum:
+          type: integer
+          readOnly: true
+        refusal:
+          allOf:
+          - $ref: '#/components/schemas/CancelEndRefusal'
+          nullable: true
+          readOnly: true
+      required:
+      - beneficiary
+      - deposit
+      - discount
+      - end_date
+      - id
+      - payments_sum
+      - price
+      - refusal
+      - restored_deposit
+      - restored_discount
+      - restored_price
+      - restored_status
+      - restored_vehicle_kilometer
+      - start_date
+      - status
+      - vehicle
+    CancelEndRefusal:
+      type: object
+      properties:
+        code:
+          type: string
+        error:
+          type: string
+        contract_id:
+          type: integer
+          nullable: true
+      required:
+      - code
+      - contract_id
+      - error
     Contract:
       type: object
       properties:
@@ -2909,6 +3059,10 @@ components:
           format: date-time
           readOnly: true
         created_by:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
+        ended_by:
           allOf:
           - $ref: '#/components/schemas/User'
           readOnly: true
@@ -2997,9 +3151,14 @@ components:
           type: string
           format: date-time
           nullable: true
+        end_cancelled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         archived:
           type: boolean
-        ended_by:
+        end_cancelled_by:
           type: integer
           readOnly: true
           nullable: true
@@ -3013,6 +3172,8 @@ components:
       - created_at
       - created_by
       - deposit
+      - end_cancelled_at
+      - end_cancelled_by
       - end_date
       - end_kilometer
       - ended_by
@@ -3070,6 +3231,29 @@ components:
     EndContract:
       type: object
       properties:
+        id:
+          type: integer
+          readOnly: true
+        vehicle:
+          allOf:
+          - $ref: '#/components/schemas/Vehicle'
+          readOnly: true
+        beneficiary:
+          allOf:
+          - $ref: '#/components/schemas/Beneficiary'
+          readOnly: true
+        start_date:
+          type: string
+          format: date
+          readOnly: true
+        end_date:
+          type: string
+          format: date
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
         price:
           type: integer
         deposit:
@@ -3088,12 +3272,18 @@ components:
           type: integer
           readOnly: true
       required:
+      - beneficiary
+      - created_at
       - deposit
       - discount
+      - end_date
       - end_kilometer
+      - id
       - max_kilometer
       - price
+      - start_date
       - start_kilometer
+      - vehicle
       - vehicle_kilometer
     FuelTypeEnum:
       enum:
@@ -3153,6 +3343,10 @@ components:
           format: date-time
           readOnly: true
         created_by:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
+        ended_by:
           allOf:
           - $ref: '#/components/schemas/User'
           readOnly: true
@@ -3241,9 +3435,14 @@ components:
           type: string
           format: date-time
           nullable: true
+        end_cancelled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         archived:
           type: boolean
-        ended_by:
+        end_cancelled_by:
           type: integer
           readOnly: true
           nullable: true
@@ -3257,6 +3456,8 @@ components:
       - created_at
       - created_by
       - deposit
+      - end_cancelled_at
+      - end_cancelled_by
       - end_date
       - end_kilometer
       - ended_by
@@ -3648,6 +3849,10 @@ components:
           allOf:
           - $ref: '#/components/schemas/User'
           readOnly: true
+        ended_by:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
         referent:
           $ref: '#/components/schemas/User'
         action:
@@ -3733,9 +3938,14 @@ components:
           type: string
           format: date-time
           nullable: true
+        end_cancelled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         archived:
           type: boolean
-        ended_by:
+        end_cancelled_by:
           type: integer
           readOnly: true
           nullable: true
@@ -3745,6 +3955,29 @@ components:
     PatchedEndContract:
       type: object
       properties:
+        id:
+          type: integer
+          readOnly: true
+        vehicle:
+          allOf:
+          - $ref: '#/components/schemas/Vehicle'
+          readOnly: true
+        beneficiary:
+          allOf:
+          - $ref: '#/components/schemas/Beneficiary'
+          readOnly: true
+        start_date:
+          type: string
+          format: date
+          readOnly: true
+        end_date:
+          type: string
+          format: date
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
         price:
           type: integer
         deposit:
@@ -3778,6 +4011,10 @@ components:
           format: date-time
           readOnly: true
         created_by:
+          allOf:
+          - $ref: '#/components/schemas/User'
+          readOnly: true
+        ended_by:
           allOf:
           - $ref: '#/components/schemas/User'
           readOnly: true
@@ -3866,9 +4103,14 @@ components:
           type: string
           format: date-time
           nullable: true
+        end_cancelled_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         archived:
           type: boolean
-        ended_by:
+        end_cancelled_by:
           type: integer
           readOnly: true
           nullable: true

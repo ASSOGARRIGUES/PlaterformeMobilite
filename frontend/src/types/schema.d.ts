@@ -314,6 +314,22 @@ export interface paths {
         patch: operations["api_contract_archive_partial_update"];
         trace?: never;
     };
+    "/api/contract/{id}/cancel-end/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["api_contract_cancel_end_retrieve"];
+        put?: never;
+        post: operations["api_contract_cancel_end_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contract/{id}/end/": {
         parameters: {
             query?: never;
@@ -758,6 +774,32 @@ export interface components {
          * @enum {string}
          */
         BugTypeEnum: BugTypeEnum;
+        /** @description Aperçu de l'annulation d'une clôture : valeurs actuelles, valeurs rétablies et refus éventuel. */
+        CancelEndContract: {
+            readonly id: number;
+            readonly vehicle: components["schemas"]["Vehicle"];
+            readonly beneficiary: components["schemas"]["Beneficiary"];
+            /** Format: date */
+            readonly start_date: string;
+            /** Format: date */
+            readonly end_date: string;
+            readonly status: components["schemas"]["ContractStatusEnum"];
+            readonly price: number;
+            readonly deposit: number;
+            readonly discount: number;
+            readonly restored_status: string | null;
+            readonly restored_price: number | null;
+            readonly restored_deposit: number | null;
+            readonly restored_discount: number | null;
+            readonly restored_vehicle_kilometer: number;
+            readonly payments_sum: number;
+            readonly refusal: components["schemas"]["CancelEndRefusal"] | null;
+        };
+        CancelEndRefusal: {
+            code: string;
+            error: string;
+            contract_id: number | null;
+        };
         Contract: {
             readonly id: number;
             start_kilometer?: number;
@@ -765,6 +807,7 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
             readonly created_by: components["schemas"]["User"];
+            readonly ended_by: components["schemas"]["User"];
             referent: components["schemas"]["User"];
             readonly action: components["schemas"]["Action"];
             vehicle: components["schemas"]["Vehicle"];
@@ -797,8 +840,10 @@ export interface components {
             deposit_check_number?: string | null;
             /** Format: date-time */
             ended_at?: string | null;
+            /** Format: date-time */
+            readonly end_cancelled_at: string | null;
             archived?: boolean;
-            readonly ended_by: number | null;
+            readonly end_cancelled_by: number | null;
             renewed_from?: number | null;
         };
         ContractPaymentSummary: {
@@ -818,6 +863,15 @@ export interface components {
          */
         ContractStatusEnum: ContractStatusEnum;
         EndContract: {
+            readonly id: number;
+            readonly vehicle: components["schemas"]["Vehicle"];
+            readonly beneficiary: components["schemas"]["Beneficiary"];
+            /** Format: date */
+            readonly start_date: string;
+            /** Format: date */
+            readonly end_date: string;
+            /** Format: date-time */
+            readonly created_at: string;
             price: number;
             deposit: number;
             discount: number;
@@ -851,6 +905,7 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
             readonly created_by: components["schemas"]["User"];
+            readonly ended_by: components["schemas"]["User"];
             referent: number;
             readonly action: components["schemas"]["Action"];
             vehicle: number;
@@ -883,8 +938,10 @@ export interface components {
             deposit_check_number?: string | null;
             /** Format: date-time */
             ended_at?: string | null;
+            /** Format: date-time */
+            readonly end_cancelled_at: string | null;
             archived?: boolean;
-            readonly ended_by: number | null;
+            readonly end_cancelled_by: number | null;
             renewed_from?: number | null;
         };
         MutationVehicle: {
@@ -1081,6 +1138,7 @@ export interface components {
             /** Format: date-time */
             readonly created_at?: string;
             readonly created_by?: components["schemas"]["User"];
+            readonly ended_by?: components["schemas"]["User"];
             referent?: components["schemas"]["User"];
             readonly action?: components["schemas"]["Action"];
             vehicle?: components["schemas"]["Vehicle"];
@@ -1113,11 +1171,22 @@ export interface components {
             deposit_check_number?: string | null;
             /** Format: date-time */
             ended_at?: string | null;
+            /** Format: date-time */
+            readonly end_cancelled_at?: string | null;
             archived?: boolean;
-            readonly ended_by?: number | null;
+            readonly end_cancelled_by?: number | null;
             renewed_from?: number | null;
         };
         PatchedEndContract: {
+            readonly id?: number;
+            readonly vehicle?: components["schemas"]["Vehicle"];
+            readonly beneficiary?: components["schemas"]["Beneficiary"];
+            /** Format: date */
+            readonly start_date?: string;
+            /** Format: date */
+            readonly end_date?: string;
+            /** Format: date-time */
+            readonly created_at?: string;
             price?: number;
             deposit?: number;
             discount?: number;
@@ -1133,6 +1202,7 @@ export interface components {
             /** Format: date-time */
             readonly created_at?: string;
             readonly created_by?: components["schemas"]["User"];
+            readonly ended_by?: components["schemas"]["User"];
             referent?: number;
             readonly action?: components["schemas"]["Action"];
             vehicle?: number;
@@ -1165,8 +1235,10 @@ export interface components {
             deposit_check_number?: string | null;
             /** Format: date-time */
             ended_at?: string | null;
+            /** Format: date-time */
+            readonly end_cancelled_at?: string | null;
             archived?: boolean;
-            readonly ended_by?: number | null;
+            readonly end_cancelled_by?: number | null;
             renewed_from?: number | null;
         };
         PatchedMutationVehicle: {
@@ -2520,6 +2592,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Contract"];
+                };
+            };
+        };
+    };
+    api_contract_cancel_end_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this contract. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelEndContract"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelEndRefusal"];
+                };
+            };
+        };
+    };
+    api_contract_cancel_end_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this contract. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelEndContract"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelEndRefusal"];
                 };
             };
         };

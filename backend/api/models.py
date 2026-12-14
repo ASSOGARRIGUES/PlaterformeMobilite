@@ -1,7 +1,10 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.db import models
 from django.db.models.signals import m2m_changed
 from django.dispatch import receiver
+from django.utils import timezone
 
 from utils import render_to_pdf
 
@@ -184,6 +187,9 @@ class Contract(models.Model):
     end_kilometer = models.IntegerField(default=None, null=True)
     ended_at = models.DateTimeField(default=None, null=True) # Date when the contract is ended
     ended_by = models.ForeignKey(get_user_model(), on_delete=models.SET_NULL, related_name='contracts_ended_by', null=True, blank=True)
+    before_end = models.JSONField(default=None, null=True, blank=True) # Values overwritten by the closing, used to cancel it
+    end_cancelled_at = models.DateTimeField(default=None, null=True, blank=True)
+    end_cancelled_by = models.ForeignKey(get_user_model(), on_delete=models.SET_NULL, related_name='contracts_end_cancelled_by', null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(get_user_model(), on_delete=models.CASCADE, related_name='contracts_created_by', null=True, blank=True)
 
@@ -230,6 +236,47 @@ class Contract(models.Model):
         template_suffix = 'garrigues' if self.action.name == 'Garrigues' else 'en_route'
         pdf = render_to_pdf('invoices/bill_'+template_suffix+'.html', context)
         return pdf
+
+    def get_cancel_end_refusal(self):
+        """Raison pour laquelle la clôture ne peut pas être annulée, None si elle peut l'être."""
+        def refusal(code, error, contract=None):
+            return {'code': code, 'error': error, 'contract_id': contract.pk if contract else None}
+
+        if self.status not in ('over', 'payed'):
+            return refusal('not_ended', "Ce contrat n'est pas clôturé.")
+        if not self.before_end or not self.ended_at or timezone.now() - self.ended_at > timedelta(minutes=15):
+            return refusal('too_late', "Une clôture ne peut être annulée que pendant 15 minutes. "
+                                       "Contactez l'équipe technique pour la corriger.")
+        renewal = self.renewals.first()
+        if renewal:
+            return refusal('renewed', f"Ce contrat a été renouvelé. Supprimez d'abord le contrat n° {renewal.pk}, "
+                                      "puis annulez la clôture.", renewal)
+        if self.archived or self.vehicle.archived:
+            return refusal('archived', "Le contrat ou le véhicule est archivé.")
+        if self.vehicle.action_id != self.action_id:
+            return refusal('transferred', "Le véhicule a été transféré à une autre action.")
+        other = self.vehicle.contracts.exclude(pk=self.pk).filter(
+            models.Q(status__in=['pending', 'waiting']) | models.Q(created_at__gt=self.ended_at)).first()
+        if other:
+            return refusal('rented', f"Ce véhicule a été reloué avec le contrat n° {other.pk}.", other)
+        return None
+
+    def vehicle_kilometer_after_cancel_end(self) -> int:
+        # A mileage changed since the closing is kept
+        if self.before_end and self.vehicle.kilometer == self.end_kilometer:
+            return self.before_end['vehicle_kilometer']
+        return self.vehicle.kilometer
+
+    def cancel_end(self, user):
+        self.vehicle.kilometer = self.vehicle_kilometer_after_cancel_end()
+        self.vehicle.status = 'rented'
+        self.vehicle.save()
+        for field in ('status', 'price', 'deposit', 'discount'):
+            setattr(self, field, self.before_end[field])
+        self.end_kilometer = self.ended_at = self.ended_by = self.before_end = None
+        self.end_cancelled_by = user
+        self.end_cancelled_at = timezone.now()
+        self.save()
 
     def getPaymentsSum(self):
         return self.payments.aggregate(models.Sum('amount'))['amount__sum'] or 0
