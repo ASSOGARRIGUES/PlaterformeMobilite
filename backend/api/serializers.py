@@ -195,6 +195,7 @@ class ContractSerializer(serializers.ModelSerializer):
     end_kilometer = serializers.IntegerField(read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
     created_by = UserSerializer(read_only=True)
+    ended_by = UserSerializer(read_only=True)
     referent = UserSerializer()
     action = ActionSerializer(read_only=True)
     vehicle = VehicleSerializer()
@@ -246,8 +247,8 @@ class ContractSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Contract
-        fields = '__all__'
-        read_only_fields = ['ended_by']
+        exclude = ['before_end']
+        read_only_fields = ['end_cancelled_by', 'end_cancelled_at']
 
     def create(self, validated_data):
         validated_data['created_by'] = self.context['request'].user
@@ -320,10 +321,7 @@ class RenewContractSerializer(MutationContractSerializer):
         source = self.context['source_contract']
         end_serializer = self.context['end_serializer']
 
-        source.status = 'over'
-        source.ended_at = timezone.now()
-        source.ended_by = self.context['request'].user
-        end_serializer.save()
+        end_serializer.save(status='over', ended_at=timezone.now(), ended_by=self.context['request'].user)
 
         validated_data['status'] = 'pending'
         validated_data['renewed_from'] = source
@@ -334,6 +332,8 @@ class RenewContractSerializer(MutationContractSerializer):
 
 
 class EndContractSerializer(serializers.ModelSerializer):
+    vehicle = VehicleSerializer(read_only=True)
+    beneficiary = BeneficiarySerializer(read_only=True)
     end_kilometer = serializers.IntegerField()
     price = serializers.IntegerField()
     deposit = serializers.IntegerField()
@@ -344,7 +344,20 @@ class EndContractSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Contract
-        fields = ['price', 'deposit', 'discount',  'end_kilometer', 'start_kilometer', 'max_kilometer', 'vehicle_kilometer']
+        fields = ['id', 'vehicle', 'beneficiary', 'start_date', 'end_date', 'created_at',
+                  'price', 'deposit', 'discount',  'end_kilometer', 'start_kilometer', 'max_kilometer', 'vehicle_kilometer']
+        read_only_fields = ['start_date', 'end_date', 'created_at']
+
+    def update(self, instance, validated_data):
+        # Keep what the closing overwrites, so that it can be cancelled
+        instance.before_end = {
+            'status': instance.status,
+            'price': instance.price,
+            'deposit': instance.deposit,
+            'discount': instance.discount,
+            'vehicle_kilometer': instance.vehicle.kilometer,
+        }
+        return super().update(instance, validated_data)
 
     def get_vehicle_kilometer(self, obj) -> int:
         return obj.vehicle.kilometer
@@ -356,6 +369,57 @@ class EndContractSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Le kilométrage de fin est inférieur au kilométrage actuel du véhicule")
 
         return value
+
+
+class CancelEndRefusalSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    error = serializers.CharField()
+    contract_id = serializers.IntegerField(allow_null=True)
+
+
+class CancelEndContractSerializer(serializers.ModelSerializer):
+    """Aperçu de l'annulation d'une clôture : valeurs actuelles, valeurs rétablies et refus éventuel."""
+    vehicle = VehicleSerializer(read_only=True)
+    beneficiary = BeneficiarySerializer(read_only=True)
+    restored_status = serializers.SerializerMethodField()
+    restored_price = serializers.SerializerMethodField()
+    restored_deposit = serializers.SerializerMethodField()
+    restored_discount = serializers.SerializerMethodField()
+    restored_vehicle_kilometer = serializers.SerializerMethodField()
+    payments_sum = serializers.SerializerMethodField()
+    refusal = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Contract
+        fields = ['id', 'vehicle', 'beneficiary', 'start_date', 'end_date', 'status', 'price', 'deposit', 'discount',
+                  'restored_status', 'restored_price', 'restored_deposit', 'restored_discount', 'restored_vehicle_kilometer',
+                  'payments_sum', 'refusal']
+        read_only_fields = fields
+
+    def _restored(self, obj, key):
+        return (obj.before_end or {}).get(key)
+
+    def get_restored_status(self, obj) -> str | None:
+        return self._restored(obj, 'status')
+
+    def get_restored_price(self, obj) -> int | None:
+        return self._restored(obj, 'price')
+
+    def get_restored_deposit(self, obj) -> int | None:
+        return self._restored(obj, 'deposit')
+
+    def get_restored_discount(self, obj) -> int | None:
+        return self._restored(obj, 'discount')
+
+    def get_restored_vehicle_kilometer(self, obj) -> int:
+        return obj.vehicle_kilometer_after_cancel_end()
+
+    def get_payments_sum(self, obj) -> int:
+        return obj.getPaymentsSum()
+
+    @extend_schema_field(CancelEndRefusalSerializer(allow_null=True))
+    def get_refusal(self, obj):
+        return obj.get_cancel_end_refusal()
 
 
 # WhoAmISerializer is used to get the current user information in the frontend --> it should return {'id', 'username', 'email', 'first_name', 'last_name'}

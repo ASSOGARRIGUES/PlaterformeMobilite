@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -16,7 +17,7 @@ from rest_framework.response import Response
 from .filters import VehicleFilter
 from .models import Vehicle, Beneficiary, Contract, Parking, Payment
 from .serializers import VehicleSerializer, BeneficiarySerializer, ContractSerializer, UserSerializer, \
-    EndContractSerializer, ParkingSerializer, MutationContractSerializer, MutationVehicleSerializer, PaymentSerializer, \
+    EndContractSerializer, CancelEndContractSerializer, CancelEndRefusalSerializer, ParkingSerializer, MutationContractSerializer, MutationVehicleSerializer, PaymentSerializer, \
     ContractPaymentSummarySerializer, WhoAmISerializer, UserActionSerializer, UserActionUpdateSerializer, \
     ShortVehicleSerializer, VehicleActionTransferSerializer, ContractGroupByRefStatsSerializer, ReferentGroupSerializer, \
     RenewContractSerializer
@@ -227,6 +228,11 @@ class BeneficiaryViewSet(ArchivableModelViewSet):
         return True, {}
 
 
+class CancelEndPermission(permissions.DjangoModelPermissions):
+    # Cancelling a closing requires the same right as deleting a contract
+    perms_map = {method: ['%(app_label)s.delete_%(model_name)s'] for method in ('GET', 'POST')} | {'OPTIONS': []}
+
+
 class ContractViewSet(ArchivableModelViewSet):
     archive_related_exclusions = ['renewals']
 
@@ -356,7 +362,11 @@ class ContractViewSet(ArchivableModelViewSet):
             return Response(serializer.data)
         elif request.method == 'PATCH':
             if contract.status not in ('pending', 'waiting'):
-                return Response({'error': 'Ce contrat est déjà clôturé.'}, status=400)
+                error = 'Ce contrat est déjà clôturé.'
+                if contract.ended_by and contract.ended_at:
+                    ended_at = timezone.localtime(contract.ended_at)
+                    error = f"Ce contrat a déjà été clôturé par {contract.ended_by.get_full_name()} le {ended_at:%d/%m/%Y à %H:%M}."
+                return Response({'error': error}, status=400)
             serializer = EndContractSerializer(contract, data=request.data)
             if serializer.is_valid():
                 serializer.save()
@@ -370,6 +380,23 @@ class ContractViewSet(ArchivableModelViewSet):
                 contract.updateIfPaid()
                 return Response(serializer.data, status=200)
             return Response(serializer.errors, status=400)
+
+    @extend_schema(request=None, responses={200: CancelEndContractSerializer, 400: CancelEndRefusalSerializer})
+    @action(detail=True, methods=['get', 'post'], url_path='cancel-end', permission_classes=[CancelEndPermission],
+            serializer_class=CancelEndContractSerializer)
+    def cancel_end(self, request, pk=None):
+        contract = self.get_object()
+        if request.method == 'POST':
+            with transaction.atomic():
+                # Locked without join: PostgreSQL refuses FOR UPDATE on a nullable relation
+                vehicle = Vehicle.objects.select_for_update().get(pk=contract.vehicle_id)
+                contract = Contract.objects.select_for_update().get(pk=contract.pk)
+                contract.vehicle = vehicle
+                refusal = contract.get_cancel_end_refusal()
+                if refusal:
+                    return Response(refusal, status=400)
+                contract.cancel_end(request.user)
+        return Response(CancelEndContractSerializer(contract, context={'request': request}).data)
 
 
 class PaymentViewSet(viewsets.ModelViewSet):

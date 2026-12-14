@@ -1,32 +1,115 @@
-import {Button, LoadingOverlay, Modal, NumberInput, Space} from "@mantine/core";
-import React from "react";
+import {Alert, Anchor, Box, Button, Checkbox, LoadingOverlay, NumberInput, SimpleGrid, Text} from "@mantine/core";
+import {IconAlertTriangle, IconCircleX, IconGauge} from "@tabler/icons-react";
+import {humanizeNumber} from "../../constants";
 import type {UseEndContractFormType} from "../../hooks/useEndContractForm";
-import {SaveButton} from "@refinedev/mantine";
+import useDeleteContract from "../../hooks/contract/useDeleteContract";
+import {minutesSince} from "../../utils/endContract";
+import CanAccess from "../CanAccess";
+import CancelEndContractModal from "./CancelEndContractModal";
+import ContractDialog from "./ContractDialog";
+import ContractIdentity from "./ContractIdentity";
+import EndContractSummary from "./EndContractSummary";
 
+const FORM_ID = "end-contract-form";
 
 const EndContractModal = ({
-                              getInputProps,
-                              errors,
-                              modal: { visible, close, title, submit},
-                              isFormValid
+                              form,
+                              contract,
+                              trip,
+                              isRecent,
+                              isUnusual,
+                              confirmed,
+                              setConfirmed,
+                              refusal,
+                              isLoading,
+                              isError,
+                              isSubmitting,
+                              canSubmit,
+                              modal,
+                              cancelEnd,
                           }: UseEndContractFormType) => {
 
+    const {askToDeleteContract} = useDeleteContract();
+    const amountProps = {suffix: " €", allowNegative: false, allowDecimal: false, hideControls: true, inputMode: "numeric"} as const;
+
     return (
-        <Modal opened={visible} onClose={close} title={title}>
-            <LoadingOverlay visible={false} overlayProps={{blur:2}} />
+        <>
+            <ContractDialog
+                opened={modal.visible}
+                onClose={modal.close}
+                title="Clôturer le contrat"
+                footer={<>
+                    <Button variant="default" onClick={modal.close}>Ne pas clôturer</Button>
+                    <Button color="red" type="submit" form={FORM_ID} disabled={!canSubmit} loading={isSubmitting}>Clôturer le contrat</Button>
+                </>}
+            >
+                <LoadingOverlay visible={isLoading}/>
+                {isError && <Alert color="red" icon={<IconCircleX/>}>Impossible de charger ce contrat. Fermez la fenêtre et réessayez.</Alert>}
 
-            <form onSubmit={submit}>
-                <NumberInput label="Prix du contrat" {...getInputProps("price")} error={errors.price} />
-                <NumberInput label="Caution" {...getInputProps("deposit")} error={errors.deposit} />
-                <NumberInput label="Remise" {...getInputProps("discount")} error={errors.discount} />
+                {contract && <>
+                    <ContractIdentity contract={contract}/>
 
-                <Space h="xl" />
+                    {refusal && <Alert color="red" icon={<IconCircleX/>}>{refusal.message}</Alert>}
 
-                <NumberInput label="Kilométrage de la voiture" {...getInputProps("end_kilometer")} error={errors.end_kilometer} />
+                    {isRecent && (
+                        <Alert color="orange" icon={<IconAlertTriangle/>} title={`Ce contrat vient d'être créé, il y a ${Math.max(0, Math.floor(minutesSince(contract.created_at)))} min`}>
+                            Vérifiez que ce n'est pas un autre contrat que vous vouliez clôturer.
+                            <CanAccess permKey="api.delete_contract">
+                                <Text size="sm" mt={4}>
+                                    S'il a été créé par erreur :{" "}
+                                    <Anchor component="button" type="button" size="sm" c="red.9" underline="always" onClick={() => askToDeleteContract(contract.id, modal.onDeleted)}>
+                                        supprimer ce contrat
+                                    </Anchor>
+                                </Text>
+                            </CanAccess>
+                        </Alert>
+                    )}
 
-                <Button type="submit" color="red" style={{marginTop: 20, width: "100%"}} disabled={isFormValid ? !isFormValid(): true}>Clôturer</Button>
-            </form>
-        </Modal>
+                    <form id={FORM_ID} onSubmit={modal.submit}>
+                        <NumberInput
+                            label="Kilométrage au retour"
+                            suffix=" km"
+                            thousandSeparator=" "
+                            allowNegative={false}
+                            allowDecimal={false}
+                            hideControls
+                            inputMode="numeric"
+                            {...form.getInputProps("end_kilometer")}
+                        />
+                        <Text size="sm" c="gray.7" mt={4}>
+                            Au départ : {humanizeNumber(contract.start_kilometer)} km
+                            {trip && <> · {humanizeNumber(trip.kmPerDay)} km par jour en moyenne</>}
+                        </Text>
+
+                        {isUnusual && trip && (
+                            <Alert mt="md" color="orange" icon={<IconGauge/>} title={`${humanizeNumber(trip.kmPerDay)} km par jour, c'est inhabituel`}>
+                                {humanizeNumber(trip.distance)} km en {trip.days} jour{trip.days > 1 ? "s" : ""}. Relisez le compteur et vérifiez que c'est le bon véhicule.
+                            </Alert>
+                        )}
+
+                        <EndContractSummary contract={contract} trip={trip}/>
+
+                        <SimpleGrid cols={3} spacing="sm" mt="md">
+                            <NumberInput label="Prix" {...amountProps} {...form.getInputProps("price")}/>
+                            <NumberInput label="Remise" {...amountProps} {...form.getInputProps("discount")}/>
+                            <NumberInput label="Caution" {...amountProps} {...form.getInputProps("deposit")}/>
+                        </SimpleGrid>
+
+                        {(isRecent || isUnusual) && (
+                            <Box mt="md">
+                                <Checkbox
+                                    checked={confirmed}
+                                    onChange={(e) => setConfirmed(e.currentTarget.checked)}
+                                    label={isUnusual ? "J'ai vérifié : c'est le bon contrat et le bon kilométrage" : "J'ai vérifié : c'est le bon contrat"}
+                                />
+                            </Box>
+                        )}
+                    </form>
+                </>}
+            </ContractDialog>
+
+            <CancelEndContractModal contractId={cancelEnd.contractId} onClose={cancelEnd.close}/>
+        </>
     );
 }
 
