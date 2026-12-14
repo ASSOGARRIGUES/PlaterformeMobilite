@@ -110,7 +110,7 @@ const CancelEndContractModal = ({contractId, onClose}: {contractId: BaseKey | un
                 </Table>
                 <Alert color="gray" icon={<IconInfoCircle/>}>
                     {contract.payments_sum > 0 && `Les paiements déjà enregistrés (${humanizeNumber(contract.payments_sum)} €) sont conservés. `}
-                    Si la facture a déjà été remise, elle sera à refaire à la prochaine clôture.
+                    Si le bilan de participation a déjà été remis au bénéficiaire, il faudra lui en donner un nouveau après la prochaine clôture.
                 </Alert>
             </>}
         </ContractDialog>
