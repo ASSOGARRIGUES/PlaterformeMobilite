@@ -5,13 +5,15 @@
 
 ## Sur ordinateur
 
-![Fiche d'un véhicule sur ordinateur. Dans la barre bleue, à gauche : le bouton du menu, la flèche retour, le lien « Véhicules », puis « 103 - Citroën C3 », son statut et le bouton Actualiser. À droite : la cloche et mes initiales.](img/barre-ordinateur.png)
+![Fiche d'un véhicule sur ordinateur. Dans la barre bleue, à gauche : la flèche retour, le lien « Véhicules », puis « 103 - Citroën C3 », son statut et le bouton Actualiser. À droite : la cloche et mes initiales.](img/barre-ordinateur.png)
 
 | À gauche : la page | À droite : moi |
 |---|---|
 | **←** me ramène à la page précédente. | Mon **Action**, si j'en ai plusieurs. |
 | Les liens soulignés, au-dessus du titre, remontent d'un niveau. | La **cloche** : mes [notifications](notifications.md). |
 | **⟳ Actualiser**, après le titre, relit les données affichées. | Mes **initiales** : mon compte, et **Signaler un bug** si j'y ai droit. |
+
+Pour gagner de la place, **Réduire le menu**, en bas du menu de gauche, ne garde que les icônes. Le même bouton le rouvre.
 
 ## Sur téléphone
 

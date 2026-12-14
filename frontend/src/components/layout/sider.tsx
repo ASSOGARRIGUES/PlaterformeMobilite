@@ -1,4 +1,4 @@
-import {IconList, IconPower, IconDashboard, IconBug} from "@tabler/icons-react";
+import {IconList, IconPower, IconDashboard, IconBug, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand} from "@tabler/icons-react";
 import React, { CSSProperties } from "react";
 import {
     ITreeMenu,
@@ -37,7 +37,7 @@ const NavBar: React.FC<RefineThemedLayoutV2SiderProps> = ({
                                                               activeItemDisabled = false,
                                                           }) => {
     const theme = useMantineTheme();
-    const { siderCollapsed, mobileSiderOpen, setMobileSiderOpen } =
+    const { siderCollapsed, setSiderCollapsed, mobileSiderOpen, setMobileSiderOpen } =
         useThemedLayoutContext();
 
     const Link = useLink();
@@ -210,6 +210,23 @@ const NavBar: React.FC<RefineThemedLayoutV2SiderProps> = ({
         </Tooltip>
     );
 
+    const collapseLabel = siderCollapsed ? "Agrandir le menu" : "Réduire le menu";
+    const CollapseIcon = siderCollapsed ? IconLayoutSidebarLeftExpand : IconLayoutSidebarLeftCollapse;
+    const collapse = (
+        <Tooltip label={collapseLabel} {...commonTooltipProps}>
+            <NavLink
+                component="button"
+                visibleFrom="md"
+                aria-label={collapseLabel}
+                label={siderCollapsed ? null : collapseLabel}
+                leftSection={<CollapseIcon size={20} />}
+                pl={28}
+                onClick={() => setSiderCollapsed(!siderCollapsed)}
+                styles={commonNavLinkStyles}
+            />
+        </Tooltip>
+    );
+
     const renderSider = () => {
         return (
             <>
@@ -311,6 +328,7 @@ const NavBar: React.FC<RefineThemedLayoutV2SiderProps> = ({
                 <AppShell.Section
                 style={{paddingBottom: 40}}
                 >
+                    {collapse}
                     {bugList}
                     {logout}
                     <span style={{position:"absolute", bottom:5, left:20}}>{VERSION}</span>
