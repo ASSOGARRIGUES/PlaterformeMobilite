@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from api.models import Vehicle
 from notifications.models import Notification
-from notifications.services import is_series_cancelled, notify, resolve_notifications
+from notifications.services import confirm_notifications, is_series_cancelled, notify, resolve_notifications
 from .alerts import _d, get_blocking_conditions, get_config, get_ct_rule, load_alert_data, technical_control_summary
 
 GARAGISTE_GROUP = 'Garagiste'
@@ -73,9 +73,10 @@ def get_active_contract(vehicle):
 
 # ── Événements liés à une action ─────────────────────────────────────────────
 
-def _notify(kind, vehicle, contract, message, dedup_key, **options) -> list:
+def _notify(kind, vehicle, contract, message, dedup_key, without=(), **options) -> list:
+    recipients = [user for user in get_recipients(kind, vehicle, contract) if user not in without]
     return notify(
-        kind, get_recipients(kind, vehicle, contract), message, dedup_key, vehicle=vehicle, contract=contract,
+        kind, recipients, message, dedup_key, vehicle=vehicle, contract=contract,
         email_subject=EMAIL_SUBJECTS[kind].format(imat=vehicle.imat), **options,
     )
 
@@ -84,16 +85,23 @@ def _labels(conditions):
     return ' '.join(condition['label'] for condition in conditions)
 
 
+def _blocking_message(sheet_label, vehicle, conditions):
+    return f"{sheet_label}. {_labels(conditions)} {vehicle.imat} est loué : il passera en maintenance à son retour."
+
+
+def _is_ct_immobilized(conditions) -> bool:
+    return any(condition['code'] == 'ct_immobilized' for condition in conditions)
+
+
 def notify_blocking_condition(vehicle, sheet, sheet_kind, conditions, author):
     """Fiche validée sur un véhicule loué qui a une condition bloquante. Regroupe toutes les conditions actives (D2)."""
     contract = get_active_contract(vehicle)
     name = {'inspection': 'Contrôle', 'intervention': 'Intervention'}[sheet_kind]
     return _notify(
         'blocking_condition', vehicle, contract,
-        f"{name} du {_d(sheet.start_date)}. {_labels(conditions)} "
-        f"{vehicle.imat} est loué : il passera en maintenance à son retour.",
+        _blocking_message(f"{name} du {_d(sheet.start_date)}", vehicle, conditions),
         f"blocking:{contract.pk if contract else 'none'}:{sheet_kind}-{sheet.pk}", author=author,
-        critical=any(condition['code'] == 'ct_immobilized' for condition in conditions),
+        critical=_is_ct_immobilized(conditions),
     )
 
 
@@ -130,14 +138,18 @@ def _notify_immobilized(vehicle, contract, message, series, today, config):
         rhythm = 'chaque jour' if interval == 1 else f'tous les {interval} jours'
         return f"Vous recevrez un rappel {rhythm} tant que le véhicule n'est pas rentré."
 
-    last = Notification.objects.filter(series=series).order_by('-created_at').first()
-    if last is None:
-        return _notify('ct_immobilized', vehicle, contract, message, series, series=series, email_note=note, critical=True)
-    if interval == 0 or (today - timezone.localdate(last.created_at)).days < interval or is_series_cancelled(series):
+    if is_series_cancelled(series):
         return []
-    return _notify('ct_reminder', vehicle, contract, f"Rappel. {message}",
-                   f"{series.replace('ct_immobilized', 'ct_reminder')}:{today.isoformat()}",
-                   series=series, email_note=note, critical=True)
+    sent = Notification.objects.filter(series=series)
+    last = sent.filter(kind='ct_reminder').order_by('-created_at').first() or sent.order_by('created_at').first()
+    # Chaque jour : un destinataire arrivé depuis (nouveau référent, nouveau garagiste) reçoit aussi l'alerte
+    created = _notify('ct_immobilized', vehicle, contract, message, series, series=series, email_note=note, critical=True)
+    if last is None or interval == 0 or (today - timezone.localdate(last.created_at)).days < interval:
+        return created
+    return created + _notify('ct_reminder', vehicle, contract, f"Rappel. {message}",
+                             f"{series.replace('ct_immobilized', 'ct_reminder')}:{today.isoformat()}",
+                             without=[notification.recipient for notification in created],
+                             series=series, email_note=note, critical=True)
 
 
 def technical_control_events(vehicle, contract, data, today, config) -> list:
@@ -197,7 +209,8 @@ def notify_technical_control(vehicle, data, today) -> list:
 
 def refresh_vehicle_notifications(vehicle_pk) -> int:
     """Règle les notifications du véhicule dont le problème n'existe plus, et renvoie leur nombre. Une notification de CT
-    redevenue vraie (saisie d'un CT corrigée) est rouverte : sa clé l'empêcherait d'être créée de nouveau."""
+    redevenue vraie (saisie d'un CT corrigée) est rouverte : sa clé l'empêcherait d'être créée de nouveau. Celles qui
+    restent ouvertes suivent l'état actuel : date corrigée, CT redevenu valable."""
     notifications = Notification.objects.filter(vehicle=vehicle_pk)
     if not notifications.exists():
         return 0
@@ -208,15 +221,24 @@ def refresh_vehicle_notifications(vehicle_pk) -> int:
     keys = [key for _, key, _ in events]
     # Un rappel porte la clé de son alerte dans `series`
     still_true = notifications.filter(kind__in=CT_KINDS).filter(Q(dedup_key__in=keys) | Q(series__in=keys))
-    still_true.filter(resolved_at__isnull=False).update(resolved_at=None)
+    for _, key, message in events:
+        confirm_notifications(notifications.filter(dedup_key=key), message)
+        notifications.filter(kind='ct_reminder', series=key).update(message=f"Rappel. {message}", resolved_at=None)
     settled = Q(kind__in=CT_KINDS) & ~Q(pk__in=list(still_true.values_list('pk', flat=True)))
 
     if vehicle.status != 'maintenance' or vehicle.archived:
         settled |= Q(kind='return_maintenance')
     # Un renouvellement n'est pas un retour : c'est le statut du véhicule qui compte, pas le contrat de la notification
-    if opened.filter(kind='blocking_condition').exists() and (
-            vehicle.status != 'rented' or not get_blocking_conditions(vehicle, today)):
-        settled |= Q(kind='blocking_condition')
+    blocking = opened.filter(kind='blocking_condition')
+    if blocking.exists():
+        conditions = get_blocking_conditions(vehicle, today) if vehicle.status == 'rented' else []
+        if not conditions:
+            settled |= Q(kind='blocking_condition')
+        elif not _is_ct_immobilized(conditions):  # le CT est réglé, pas le reste : plus d'interdiction de circuler
+            for notification in blocking.filter(critical=True):
+                notification.critical = False
+                notification.message = _blocking_message(notification.message.split('. ')[0], vehicle, conditions)
+                notification.save(update_fields=['critical', 'message'])
     return resolve_notifications(opened.filter(settled))
 
 

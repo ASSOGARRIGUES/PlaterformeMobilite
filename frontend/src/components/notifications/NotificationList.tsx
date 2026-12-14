@@ -30,7 +30,9 @@ type ItemProps = { notification: AppNotification; onOpen: (path: string, actionI
 
 function NotificationItem({ notification, onOpen, onRead }: ItemProps) {
   const { isAuthorized } = useAccessControl()
-  const { current_action } = useUserActions()
+  const { current_action, actions } = useUserActions()
+  // Véhicule transféré ou droit retiré depuis : pas de lien vers une Action qui n'est pas la mienne
+  const canOpen = (actionId: number) => actionId === current_action?.id || actions.some((action) => action.id === actionId)
   const { vehicle, contract, message, critical } = notification
   const { Icon, color } = KIND_ICONS[notification.kind]
   const link = {
@@ -57,12 +59,12 @@ function NotificationItem({ notification, onOpen, onRead }: ItemProps) {
             <Badge size="sm" radius="sm" variant={critical ? 'white' : 'light'} color={critical ? 'red.9' : 'cyan'} tt="none">{vehicle.action.name}</Badge>}
         </Group>
         <Group gap="md" style={{ rowGap: 0 }}>
-          {vehicle && (
+          {vehicle && canOpen(vehicle.action.id) && (
             <Anchor {...link} onClick={() => onOpen(`/vehicle/${vehicle.id}`, vehicle.action.id)}>
               <Group gap={4} wrap="nowrap"><IconCar size={16} />Véhicule <span className="sentry-mask">{vehicle.imat}</span></Group>
             </Anchor>
           )}
-          {contract && isAuthorized('api.view_contract') && (
+          {contract && canOpen(contract.action) && isAuthorized('api.view_contract') && (
             <Anchor {...link} onClick={() => onOpen(`/contract/${contract.id}`, contract.action)}>
               <Group gap={4} wrap="nowrap"><IconFileDescription size={16} />Contrat n° {contract.id}</Group>
             </Anchor>
@@ -88,8 +90,8 @@ export function NotificationList({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
 
   const open = (notification: AppNotification) => (path: string, actionId: number) => {
-    markRead(notification.id)
     const go = () => {
+      markRead(notification.id) // seulement une fois le lien ouvert : une notification lue ne revient pas
       onClose()
       navigate(path)
     }

@@ -1,16 +1,20 @@
 """Création des notifications et envoi de leurs e-mails. Cette app ne dépend d'aucune app métier du type garage : c'est
 l'appelant qui décide des destinataires et des textes."""
 from datetime import timedelta
-from smtplib import SMTPRecipientsRefused
+from smtplib import SMTPDataError, SMTPRecipientsRefused
+from time import monotonic
 
 import sentry_sdk
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import Notification, NotificationConfig
 
 EMAIL_RETRY_HOURS = 48
+# Durée totale d'un envoi lancé par une action de l'utilisateur : EMAIL_TIMEOUT ne borne que chaque échange avec le serveur
+SEND_BUDGET_SECONDS = 10
 
 
 def notify(kind, recipients, message, dedup_key, *, email_subject, vehicle=None, contract=None, author=None, series='',
@@ -35,11 +39,15 @@ def notify(kind, recipients, message, dedup_key, *, email_subject, vehicle=None,
         if is_new:
             created.append(notification)
     if created and email_status == 'pending':
-        # robust : un échec d'envoi ne doit jamais faire échouer l'action déjà enregistrée. Une fonction, pas un partial :
-        # en cas d'erreur, Django lit __qualname__
         pks = [notification.pk for notification in created]
-        transaction.on_commit(lambda: send_emails(pks), robust=True)
+        _send_after_commit(pks)
     return created
+
+
+def _send_after_commit(pks):
+    # robust : un échec d'envoi ne doit jamais faire échouer l'action déjà enregistrée. Une fonction, pas un partial :
+    # en cas d'erreur, Django lit __qualname__
+    transaction.on_commit(lambda: send_emails(pks, budget=SEND_BUDGET_SECONDS), robust=True)
 
 
 def _send_email(notification):
@@ -63,12 +71,14 @@ def _send_email(notification):
     return recipient.send_mail(f'Mobilité - {urgent}{notification.email_subject}', 'notification_email.html', context)
 
 
-def send_emails(notification_ids) -> int:
+def send_emails(notification_ids, budget=None) -> int:
     """Envoie les e-mails encore à envoyer parmi `notification_ids` et renvoie leur nombre. S'arrête au premier échec du
-    serveur SMTP (chaque essai peut durer EMAIL_TIMEOUT) : `retry_emails` reprendra le reste. Une adresse refusée
-    n'arrête pas les autres."""
-    sent = 0
+    serveur SMTP (chaque essai peut durer EMAIL_TIMEOUT), ou après `budget` secondes : la commande quotidienne reprendra
+    le reste (`get_emails_to_retry`). Un message refusé (adresse, contenu) n'arrête pas les autres."""
+    sent, start = 0, monotonic()
     for pk in notification_ids:
+        if budget is not None and monotonic() - start > budget:
+            break
         with transaction.atomic():
             # Relu et verrouillé juste avant l'envoi : annulation ou coupure dans l'admin, envoi concurrent
             notification = Notification.objects.select_for_update(of=('self',), skip_locked=True) \
@@ -90,7 +100,7 @@ def send_emails(notification_ids) -> int:
             sentry_sdk.capture_exception(result)
         else:
             sentry_sdk.capture_message(f'Notification {pk} : {result}', level='error')
-        if not isinstance(result, SMTPRecipientsRefused):
+        if isinstance(result, Exception) and not isinstance(result, (SMTPRecipientsRefused, SMTPDataError)):
             break
     return sent
 
@@ -109,6 +119,19 @@ def resolve_notifications(notifications) -> int:
     pks = list(notifications.filter(resolved_at__isnull=True).values_list('pk', flat=True))
     Notification.objects.filter(pk__in=pks, email_status='pending').update(email_status='resolved')
     return Notification.objects.filter(pk__in=pks).update(resolved_at=timezone.now())
+
+
+def confirm_notifications(notifications, message):
+    """Le problème existe : texte remis à jour, et celles qui étaient réglées reviennent comme nouvelles, non lues. Leur
+    e-mail part s'il n'était jamais parti, ou si le texte a changé depuis (autre échéance)."""
+    settled = notifications.filter(resolved_at__isnull=False)
+    pks = list(settled.filter(Q(email_status='resolved') | Q(email_status='sent') & ~Q(message=message))
+               .values_list('pk', flat=True))
+    Notification.objects.filter(pk__in=pks).update(email_status='pending')
+    settled.update(resolved_at=None, read_at=None, created_at=timezone.now())
+    notifications.exclude(message=message).update(message=message)
+    if pks:
+        _send_after_commit(pks)
 
 
 def cancel_notifications(notifications):

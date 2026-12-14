@@ -32,7 +32,11 @@ class NotificationAdmin(admin.ModelAdmin):
         return False
 
     def has_delete_permission(self, request, obj=None):
-        return False
+        # Jamais depuis ces pages. Ailleurs, Django pose la question avant de supprimer en cascade (compte, véhicule)
+        match = request.resolver_match
+        if match and (match.url_name or '').startswith('notifications_notification_'):
+            return False
+        return super().has_delete_permission(request, obj)
 
     def has_cancel_permission(self, request):
         return request.user.is_active and request.user.is_superuser

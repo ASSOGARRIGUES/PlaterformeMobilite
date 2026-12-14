@@ -23,7 +23,7 @@ describe('RedirectAfterLogin', () => {
     open(`/login?to=${encodeURIComponent('/vehicle/4?action=2')}`)
     expect(screen.getByText('/vehicle/4?action=2')).toBeTruthy()
   })
-  it.each(['/login', '/login?to=https://exemple.fr', '/login?to=//exemple.fr', '/login?to=/%5Cexemple.fr'])("sinon l'accueil (%s)", (url) => {
+  it.each(['/login', '/login?to=https://exemple.fr', '/login?to=//exemple.fr', '/login?to=/%5Cexemple.fr', '/login?to=/%09/exemple.fr'])("sinon l'accueil (%s)", (url) => {
     open(url)
     expect(screen.getByText('accueil')).toBeTruthy()
   })

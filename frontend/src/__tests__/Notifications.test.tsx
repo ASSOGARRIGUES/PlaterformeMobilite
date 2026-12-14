@@ -41,8 +41,9 @@ vi.mock('../hooks/useAccessControl', () => ({
   default: () => ({ isAuthorized: (perm: string) => permissions.includes(perm), isLoading: false }),
 }))
 const changeCurrentAction = vi.fn()
+let actions: { id: number; name: string }[] = []
 vi.mock('../context/UserActionsProvider', () => ({
-  useUserActions: () => ({ current_action: { id: 1, name: 'Garrigues' }, actions: [], changeCurrentAction }),
+  useUserActions: () => ({ current_action: { id: 1, name: 'Garrigues' }, actions, changeCurrentAction }),
 }))
 const navigate = vi.fn()
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigate, useLocation: () => ({ pathname: '/' }) }))
@@ -69,6 +70,7 @@ beforeEach(() => {
   total = undefined
   state = {}
   permissions = ['api.view_contract']
+  actions = [{ id: 1, name: 'Garrigues' }, { id: 2, name: 'En Chemin' }]
   listCalls.length = 0
 })
 afterEach(cleanup)
@@ -152,8 +154,18 @@ describe('Cloche (maquettes A1 à A3)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Véhicule JK-012-LM/ }))
     expect(changeCurrentAction).toHaveBeenCalledWith(2, expect.any(Function))
     expect(navigate).not.toHaveBeenCalled()
+    expect(posted()).toEqual([]) // changement refusé : la notification reste à voir
     changeCurrentAction.mock.calls[0][1]()
+    expect(posted()).toEqual(['http://api/notification/9/read/'])
     expect(navigate).toHaveBeenCalledWith('/vehicle/20')
+  })
+
+  it("pas de lien vers une Action dont je ne suis pas membre (véhicule transféré)", async () => {
+    actions = [{ id: 1, name: 'Garrigues' }]
+    await openBell()
+    expect(screen.getByText(elsewhere.message)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /JK-012-LM/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /AB-123-CD$/ })).toBeTruthy()
   })
 
   it('marquer une ou toutes comme lues', async () => {

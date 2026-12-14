@@ -1,7 +1,7 @@
 """Story 4.5 : notifications du garage (événements, destinataires, e-mails, commande quotidienne, API, admin)."""
 import datetime
 from io import StringIO
-from smtplib import SMTPException, SMTPRecipientsRefused
+from smtplib import SMTPDataError, SMTPException, SMTPRecipientsRefused
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -15,7 +15,7 @@ from api.models import Contract
 from .alerts import add_months, get_config
 from notifications.models import Notification, NotificationConfig
 from notifications.services import cancel_notifications
-from .models import InspectionSheet, InspectionWearMeasurement, MaintenanceOverride, TaskCatalog
+from .models import InspectionSheet, InspectionWearMeasurement, MaintenanceOverride, MileageEntry, TaskCatalog
 from .test_blocking import DAY, GuardsBase
 from .test_technical_control import pdf_b64
 
@@ -145,6 +145,30 @@ class DailyCheckTestCase(NotificationBase):
         for day, expected in ((0, 0), (1, 0), (2, 0), (3, 2), (4, 2), (7, 4)):  # J+6 manqué : rattrapé à J+7
             self.run_check(days=day)
             self.assertEqual(len(self.recipients('ct_reminder')), expected, f'J+{day}')
+
+    def test_recipient_added_after_the_alert_is_warned_without_moving_the_reminders(self):
+        self.set_config(ct_reminder_interval_days=3)
+        contract = self.rent()
+        self.expired_ct()
+        self.run_check()
+        contract.referent = self.manager
+        contract.save()
+        self.run_check(days=2)
+        self.assertIn(self.manager.email, self.recipients('ct_immobilized'))
+        self.assertEqual(self.recipients('ct_reminder'), [])
+        self.run_check(days=3)
+        self.assertIn(self.manager.email, self.recipients('ct_reminder'))
+
+    def test_recipient_added_on_a_reminder_day_gets_only_the_alert(self):
+        contract = self.rent()
+        self.expired_ct()
+        self.run_check()
+        new = User.objects.create_user(username='new@test.com', email='new@test.com', password='pass', phone='0')
+        contract.referent = new
+        contract.save()
+        self.run_check(days=1)
+        self.assertEqual(list(new.notifications.values_list('kind', flat=True)), ['ct_immobilized'])
+        self.assertEqual(self.recipients('ct_reminder'), ['rr@test.com'])
 
     def test_no_reminder_with_zero_interval_or_once_returned(self):
         self.set_config(ct_reminder_interval_days=0)
@@ -393,6 +417,29 @@ class EmailTestCase(NotificationBase):
             self.run_check()
         self.assertEqual(Notification.objects.filter(email_status='sent').count(), 4)
 
+    def test_refused_content_does_not_stop_the_others(self):
+        self.expired_ct()
+        with mock.patch(SEND, side_effect=[SMTPDataError(554, b'spam'), 1, 1, 1, 1]), mock.patch('sentry_sdk.capture_exception'):
+            self.run_check()
+        self.assertEqual(Notification.objects.filter(email_status='sent').count(), 4)
+
+    def test_slow_server_leaves_the_rest_to_the_daily_check(self):
+        self.expired_ct()
+        with mock.patch('notifications.services.monotonic', side_effect=[0, 0, 10, 20]):
+            self.run_check()
+        self.assertEqual(len(mail.outbox), 2)
+        self.run_check()
+        self.assertEqual(len(mail.outbox), 5)
+
+    def test_email_of_a_settled_problem_is_not_retried(self):
+        self.expired_ct()
+        with mock.patch(SEND, side_effect=SMTPException('panne')), mock.patch('sentry_sdk.capture_exception'):
+            self.run_check()
+        self.ct(self.today)  # saisi sans passer par l'application
+        self.run_check()
+        self.assertEqual(mail.outbox, [])
+        self.assertEqual(Notification.objects.filter(email_status='resolved').count(), 5)
+
     def test_only_pending_emails_of_the_last_48_hours_are_retried(self):
         self.set_config(ct_reminder_interval_days=0)
         self.expired_ct()
@@ -478,6 +525,62 @@ class SettledTestCase(ActionHelpers, NotificationBase):
         new.delete()  # saisi par erreur
         self.run_check()
         self.assertEqual(self.open_kinds(), ['ct_immobilized'])
+
+    def test_reopened_alert_is_unread_and_its_stopped_email_is_sent(self):
+        self.rent()
+        self.expired_ct()
+        with mock.patch(SEND, side_effect=[1, SMTPException('panne')]), mock.patch('sentry_sdk.capture_exception'):
+            self.run_check()  # 1 envoyé, 4 en attente
+        Notification.objects.update(read_at=timezone.now())
+        new = self.ct(self.today)
+        self.run_check()
+        new.delete()
+        self.run_check()
+        self.assertEqual(Notification.objects.filter(read_at__isnull=True, resolved_at__isnull=True).count(), 5)
+        self.assertEqual(len(mail.outbox), 4)  # pas de second e-mail identique
+
+    def test_corrected_date_updates_the_message_and_a_later_deadline_is_announced(self):
+        self.rent()
+        control = self.ct_valid_until(self.today + 5 * DAY)
+        self.run_check()
+        type(control).objects.filter(pk=control.pk).update(expiry_date=self.today + 3 * DAY)
+        self.run_check()
+        self.assertIn((self.today + 3 * DAY).strftime('%d/%m/%Y'), Notification.objects.get().message)
+        self.assertEqual(len(mail.outbox), 1)
+        type(control).objects.filter(pk=control.pk).update(expiry_date=self.today + 60 * DAY)
+        self.run_check()
+        self.assertEqual(self.open_kinds(), [])
+        self.run_check(days=50)
+        self.assertEqual(self.open_kinds(), ['ct_expiring'])
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn((self.today + 60 * DAY).strftime('%d/%m/%Y'), mail.outbox[1].body)
+
+    def test_blocking_condition_is_no_longer_critical_once_the_ct_is_valid(self):
+        self.expired_ct()
+        self.rent()
+        self.validate_critical_inspection()
+        self.ct(self.today)
+        self.run_check()
+        notification = Notification.objects.get(recipient=self.referent, kind='blocking_condition')
+        self.assertEqual((notification.critical, notification.resolved_at), (False, None))
+        self.assertTrue(notification.message.startswith(f"Contrôle du {self.today:%d/%m/%Y}. Plaquettes"))
+        self.assertNotIn('CT expiré', notification.message)
+
+    def test_correcting_a_validated_inspection_settles_at_once(self):
+        self.rent()
+        sheet = self.validate_critical_inspection()
+        self.call(self.responsable, 'patch', f'/api/garage/inspection/{sheet.pk}/', {
+            'wear_measurements': [{'catalog_task': m.catalog_task_id, 'level': 9} for m in sheet.wear_measurements.all()],
+        })
+        self.assertEqual(self.open_kinds(), [])
+
+    def test_mileage_correction_settles_at_once(self):
+        self.rent()
+        entry = MileageEntry.objects.create(vehicle=self.vehicle, value=99000, date=self.today, source='manual', author=self.responsable)
+        with mock.patch('garage.views.schedule_refresh') as refresh:
+            self.call(self.responsable, 'post', f'/api/garage/mileage/{self.vehicle.pk}/correct/',
+                      {'entry': entry.pk, 'value': 10500, 'reason': 'Erreur de saisie'}, 201)
+        refresh.assert_called_once()
 
     def test_ct_entered_in_the_app_settles_at_once(self):
         self.rent()

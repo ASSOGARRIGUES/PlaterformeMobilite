@@ -37,7 +37,7 @@ La liste ne montre que **ce qui reste à voir**. Une notification en sort dans d
 | Problème bloquant | le véhicule est rentré, ou plus rien ne le bloque |
 | Passage en maintenance au retour | le véhicule n'est plus en maintenance |
 
-⚠️ Une notification lue ne revient pas, même si le problème existe encore. Seul un CT non valable est **rappelé**. Pour le reste, l'état du véhicule se voit sur sa fiche et dans le garage.
+⚠️ Une notification lue ne revient pas tant que le problème dure. Elle revient seulement si le problème a été réglé, puis réapparaît (par exemple un CT saisi par erreur, puis corrigé). Seul un CT non valable est **rappelé**. Pour le reste, l'état du véhicule se voit sur sa fiche et dans le garage.
 
 ## 3. Sur ordinateur : la cloche
 
@@ -48,7 +48,7 @@ La cloche, en haut de l'écran, affiche le nombre de notifications à voir. Elle
 - 🟥 **Fond rouge, « Interdit de circuler »** : un véhicule **loué** n'a plus de CT valable. Il faut le faire revenir **tout de suite**. Ces alertes restent toujours en haut.
 - Les autres suivent, la plus récente en premier.
 - La liste réunit **toutes mes Actions**. Une notification d'une autre Action porte son nom (ici « En Chemin »).
-- **Véhicule** et **Contrat** ouvrent la page et marquent la notification comme lue. Si elle vient d'une autre Action, l'application **change d'Action** pour l'ouvrir.
+- **Véhicule** et **Contrat** ouvrent la page et marquent la notification comme lue. Si elle vient d'une autre Action, l'application **change d'Action** pour l'ouvrir. Il n'y a pas de lien si je n'ai pas accès à cette Action (véhicule transféré).
 - Le bouton **✓** marque la notification comme lue, sans quitter la page. **Tout marquer comme lu** fait de même pour toute la liste.
 
 Le nombre se met à jour après chacune de mes actions, toutes les 5 minutes et quand je reviens sur la fenêtre.
@@ -64,7 +64,7 @@ Un garagiste n'a pas de lien **Contrat** : il n'a pas accès aux contrats.
 
 ## 5. Par e-mail
 
-Chaque notification part aussi par e-mail, avec le même message et les liens vers le véhicule et le contrat. L'objet d'une alerte critique commence par **URGENT**. Si le véhicule est dans une autre de mes Actions, le lien **change d'Action** avant d'ouvrir la page. Si le serveur d'e-mails est en panne, la notification reste visible dans l'application et l'e-mail est renvoyé à la vérification suivante, pendant 48 heures, sauf si le problème est réglé entre-temps.
+Chaque notification part aussi par e-mail, avec le même message, un lien vers le véhicule et, pour ceux qui ont accès aux contrats, un lien vers le contrat. L'objet commence par « Mobilité - », et par « Mobilité - **URGENT** - » pour une alerte critique. Si le véhicule est dans une autre de mes Actions, le lien **change d'Action** avant d'ouvrir la page. Si le serveur d'e-mails est en panne ou trop lent, la notification reste visible dans l'application et l'e-mail est renvoyé à la vérification suivante, pendant 48 heures, sauf si le problème est réglé entre-temps.
 
 ## 6. Régler ou arrêter les e-mails (administrateurs)
 

@@ -188,6 +188,7 @@ class MileageHistoryViewSet(GarageMultiActionMixin, viewsets.ReadOnlyModelViewSe
             ).order_by('-date', '-id').first()
             if latest:
                 Vehicle.objects.filter(pk=vehicle_pk).update(kilometer=latest.value)
+            schedule_refresh(vehicle_pk)
 
         return Response(MileageEntrySerializer(correction).data, status=201)
 
@@ -239,6 +240,7 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         if was_validated:
             for field, old in snapshot.items():
                 log_field_change(updated, field, old, getattr(updated, field), self.request.user)
+            schedule_refresh(updated.vehicle_id)
 
     @action(detail=True, methods=['post'], url_path='tasks')
     @transaction.atomic
@@ -249,6 +251,7 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         task = serializer.save()
         if sheet.status == 'validated':
             log_task_added(task, request.user)
+            schedule_refresh(sheet.vehicle_id)
         return Response(InterventionTaskSerializer(task, context=self.get_serializer_context()).data, status=201)
 
     @action(detail=True, methods=['patch', 'delete'], url_path=r'tasks/(?P<task_pk>[^/.]+)')
@@ -257,6 +260,8 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         sheet = self.get_object()
         task = get_object_or_404(InterventionTask, pk=task_pk, sheet=sheet)
         was_validated = sheet.status == 'validated'
+        if was_validated:
+            schedule_refresh(sheet.vehicle_id)  # après le commit
         if request.method == 'DELETE':
             content_type = ContentType.objects.get_for_model(InterventionTask)
             for photo in GaragePhoto.objects.filter(content_type=content_type, object_id=task.pk):
@@ -462,6 +467,7 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
                     updated, 'wear_measurements', format_measurements(measurements_before),
                     format_measurements(measurements()), self.request.user,
                 )
+            schedule_refresh(updated.vehicle_id)
 
     @extend_schema(
         parameters=[OpenApiParameter('vehicle', int, OpenApiParameter.QUERY, required=True)],

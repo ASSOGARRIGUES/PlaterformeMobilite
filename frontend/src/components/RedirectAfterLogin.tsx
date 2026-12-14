@@ -6,5 +6,6 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 export function RedirectAfterLogin() {
   const [params] = useSearchParams()
   const to = params.get('to')
-  return to && /^\/(?![/\\])/.test(to) ? <Navigate to={to} replace /> : <NavigateToResource />
+  // Ni « // », ni « /\ », ni tabulation ou saut de ligne (retirés par le navigateur : « /<tab>/site » devient « //site »)
+  return to && /^\/(?![/\\])[^\t\n\r]*$/.test(to) ? <Navigate to={to} replace /> : <NavigateToResource />
 }

@@ -33,11 +33,7 @@ class Command(BaseCommand):
     def handle(self, *args, dry_run=False, **options):
         if dry_run:
             self.stdout.write("Simulation : rien n'est écrit ni envoyé.")
-        # Avant les nouvelles notifications : celles-ci partent à leur création
-        retry = get_emails_to_retry()
-        if retry:
-            self.stdout.write(f"E-mails à renvoyer : {len(retry)}" if dry_run
-                              else f"E-mails renvoyés : {send_emails(retry)} sur {len(retry)}")
+        retry = get_emails_to_retry()  # lus avant les nouvelles notifications : celles-ci partent à leur création
 
         today, errors = timezone.localdate(), 0
         # Un véhicule archivé n'est relu que pour régler ses notifications encore ouvertes
@@ -54,6 +50,10 @@ class Command(BaseCommand):
                 errors += 1
                 sentry_sdk.capture_exception(error)
                 self.stderr.write(f"Véhicule {pk} : {error!r}")
+        # Après les véhicules : l'e-mail d'un problème réglé entre-temps ne part plus
+        if retry:
+            self.stdout.write(f"E-mails à renvoyer : {len(retry)}" if dry_run
+                              else f"E-mails renvoyés : {send_emails(retry)} sur {len(retry)}")
         if errors:
             raise CommandError(f"{errors} véhicule(s) en erreur.")
 

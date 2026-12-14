@@ -37,5 +37,6 @@ class NotificationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     @extend_schema(request=None, responses={204: None})
     @action(detail=False, methods=['post'], url_path='read-all')
     def read_all(self, request):
-        self.get_queryset().filter(read_at__isnull=True).update(read_at=timezone.now())
+        # Réglée sans avoir été lue : elle le reste dans l'historique
+        self.get_queryset().filter(read_at__isnull=True, resolved_at__isnull=True).update(read_at=timezone.now())
         return Response(status=204)

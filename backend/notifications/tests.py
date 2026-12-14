@@ -73,14 +73,16 @@ class NotificationAPITestCase(NotificationBase):
     def test_read_and_read_all(self):
         first, second = self.make(self.garagiste), self.make(self.garagiste, key='k2')
         other = self.make(self.referent)
+        settled = self.make(self.garagiste, key='k3', resolved_at=timezone.now())
         self.client.force_authenticate(user=self.garagiste)
         self.assertEqual(self.client.post(f'{self.URL}{first.pk}/read/').status_code, 204)
         response = self.client.get(self.URL, {'limit': 1})
         self.assertEqual((response.data['count'], response.data['results'][0]['id']), (1, second.pk))
         self.assertEqual(self.client.post(f'{self.URL}read-all/').status_code, 204)
         self.assertEqual(self.client.get(self.URL).data['count'], 0)
-        other.refresh_from_db()
-        self.assertIsNone(other.read_at)
+        for untouched in (other, settled):
+            untouched.refresh_from_db()
+            self.assertIsNone(untouched.read_at)
 
     def test_someone_elses_notification_is_not_found(self):
         other = self.make(self.referent)
@@ -92,7 +94,9 @@ class NotificationAPITestCase(NotificationBase):
     def test_vehicle_with_notifications_can_be_archived(self):
         self.make(self.referent)
         self.client.force_authenticate(user=self.referent)
-        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle.pk}/archive/').status_code, 200)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle.pk}/archive/').status_code, 200)
+        self.assertFalse(Notification.objects.filter(resolved_at__isnull=True).exists())
 
 
 class NotificationAdminTestCase(NotificationBase):
@@ -119,3 +123,12 @@ class NotificationAdminTestCase(NotificationBase):
         self.assertEqual(notification.email_status, 'cancelled')
         self.assertEqual(self.client.get(self.URL).status_code, 200)
         self.assertEqual(self.client.get(f'{self.URL}add/').status_code, 403)
+        self.assertEqual(self.client.post(f'{self.URL}{notification.pk}/delete/', {'post': 'yes'}).status_code, 403)
+
+    def test_a_notified_user_can_still_be_deleted(self):
+        user = User.objects.create_user(username='x@test.com', email='x@test.com', password='pass', phone='0')
+        Notification.objects.create(recipient=user, kind='ct_immobilized', message='CT', dedup_key='k')
+        admin = User.objects.create_superuser(username='a@test.com', email='a@test.com', password='pass', phone='0')
+        self.client.force_login(admin)
+        self.assertEqual(self.client.post(f'/admin/core/user/{user.pk}/delete/', {'post': 'yes'}).status_code, 302)
+        self.assertFalse(User.objects.filter(pk=user.pk).exists())

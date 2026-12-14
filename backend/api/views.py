@@ -216,6 +216,12 @@ class VehicleViewSet(ArchivableModelViewSet):
 
         return True, {}
 
+    def archive_patch(self, request, pk=None):
+        response = super().archive_patch(request, pk)
+        from garage.notifications import schedule_refresh
+        schedule_refresh(pk)
+        return response
+
     @action(detail=False, methods=['get'])
     def get_all_ids(self, request):
         queryset = Vehicle.objects.all()
