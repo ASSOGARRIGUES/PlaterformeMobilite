@@ -428,6 +428,28 @@ class VehicleViewSetTest(BaseAPITest):
         self.assertEqual(r.data['rented'], 1)
         self.assertEqual(r.data['maintenance'], 1)
 
+    def test_status_of_rented_vehicle_cannot_be_changed(self):
+        for new_status in ('available', 'maintenance'):
+            with self.subTest(new_status):
+                v = self.new_vehicle(vehicle_status='rented')
+                r = self.client.patch(f'/api/vehicle/{v.pk}/', {'status': new_status})
+                self.assertEqual(r.status_code, 400)
+                v.refresh_from_db()
+                self.assertEqual(v.status, 'rented')
+
+    def test_rented_vehicle_can_be_edited_without_changing_its_status(self):
+        v = self.new_vehicle(vehicle_status='rented')
+        r = self.client.patch(f'/api/vehicle/{v.pk}/', {'color': 'rouge', 'status': 'rented'})
+        self.assertEqual(r.status_code, 200)
+
+    def test_status_can_switch_between_available_and_maintenance(self):
+        v = self.new_vehicle()
+        for new_status in ('maintenance', 'available'):
+            r = self.client.patch(f'/api/vehicle/{v.pk}/', {'status': new_status})
+            self.assertEqual(r.status_code, 200)
+            v.refresh_from_db()
+            self.assertEqual(v.status, new_status)
+
 
 # ── Beneficiary ───────────────────────────────────────────────────────────────
 
@@ -585,6 +607,74 @@ class ContractViewSetTest(BaseAPITest):
         self.client.delete(f'/api/contract/{c.pk}/')
         v.refresh_from_db()
         self.assertEqual(v.status, 'available')
+
+    def _closing(self, **values):
+        return {'end_kilometer': 10500, 'price': 500, 'deposit': 100, 'discount': 0, **values}
+
+    def test_delete_closed_contract_keeps_vehicle_rented_by_another_contract(self):
+        v = self.new_vehicle()
+        b = self.new_beneficiary()
+        first = self.client.post('/api/contract/', self._payload(v, b))
+        self.client.patch(f"/api/contract/{first.data['id']}/end/", self._closing())
+        second = self.client.post('/api/contract/', self._payload(v, b))
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED)
+        r = self.client.delete(f"/api/contract/{first.data['id']}/")
+        self.assertEqual(r.status_code, status.HTTP_204_NO_CONTENT)
+        v.refresh_from_db()
+        self.assertEqual(v.status, 'rented')
+
+    def test_delete_closed_contract_keeps_vehicle_in_maintenance(self):
+        v = self.new_vehicle(vehicle_status='maintenance')
+        c = self.new_contract(vehicle=v, contract_status='over')
+        self.client.delete(f'/api/contract/{c.pk}/')
+        v.refresh_from_db()
+        self.assertEqual(v.status, 'maintenance')
+
+    def test_delete_active_contract_keeps_vehicle_rented_by_another_active_contract(self):
+        v = self.new_vehicle(vehicle_status='rented')
+        self.new_contract(vehicle=v)
+        duplicate = self.new_contract(vehicle=v)
+        self.client.delete(f'/api/contract/{duplicate.pk}/')
+        v.refresh_from_db()
+        self.assertEqual(v.status, 'rented')
+
+    def test_end_records_who_closed_the_contract(self):
+        c = self.new_contract()
+        r = self.client.patch(f'/api/contract/{c.pk}/end/', self._closing())
+        self.assertEqual(r.status_code, 200)
+        c.refresh_from_db()
+        self.assertEqual(c.ended_by, self.user)
+
+    def test_renew_records_who_closed_the_source_contract(self):
+        v = self.new_vehicle(vehicle_status='rented')
+        c = self.new_contract(vehicle=v)
+        payload = self._payload(v, c.beneficiary)
+        payload.update(start_date=str(c.end_date), end_date=str(c.end_date + timedelta(days=30)), closing=self._closing())
+        r = self.client.post(f'/api/contract/{c.pk}/renew/', payload, format='json')
+        self.assertEqual(r.status_code, status.HTTP_201_CREATED)
+        c.refresh_from_db()
+        self.assertEqual(c.ended_by, self.user)
+        self.assertIsNone(Contract.objects.get(pk=r.data['id']).ended_by)
+
+    def test_ended_by_is_read_only(self):
+        c = self.new_contract()
+        r = self.client.patch(f'/api/contract/{c.pk}/', {'ended_by': self.user.pk})
+        self.assertEqual(r.status_code, 200)
+        c.refresh_from_db()
+        self.assertIsNone(c.ended_by)
+
+    def test_end_refused_if_contract_already_closed(self):
+        for contract_status in ('over', 'payed'):
+            with self.subTest(contract_status):
+                v = self.new_vehicle(vehicle_status='rented')
+                c = self.new_contract(vehicle=v, contract_status=contract_status)
+                r = self.client.patch(f'/api/contract/{c.pk}/end/', self._closing())
+                self.assertEqual(r.status_code, 400)
+                c.refresh_from_db()
+                v.refresh_from_db()
+                self.assertEqual(c.status, contract_status)
+                self.assertIsNone(c.end_kilometer)
+                self.assertEqual(v.status, 'rented')
 
     def test_archive_fails_if_not_paid(self):
         c = self.new_contract(contract_status='pending')

@@ -272,8 +272,12 @@ class ContractViewSet(ArchivableModelViewSet):
             raise PermissionDenied("Vous ne pouvez pas supprimer un contrat créé il y a plus de 15 minutes")
 
         # If within the time limit, proceed with deletion
-        instance.vehicle.status = 'available'
-        instance.vehicle.save()
+        # The vehicle is only released if this contract was the one renting it
+        active = ('pending', 'waiting')
+        rented_by_another = instance.vehicle.contracts.filter(status__in=active).exclude(pk=instance.pk).exists()
+        if instance.status in active and not rented_by_another:
+            instance.vehicle.status = 'available'
+            instance.vehicle.save()
         return super().destroy(request, *args, **kwargs)
 
     def validate_archived(self, instance):
@@ -351,12 +355,15 @@ class ContractViewSet(ArchivableModelViewSet):
             serializer = EndContractSerializer(contract)
             return Response(serializer.data)
         elif request.method == 'PATCH':
+            if contract.status not in ('pending', 'waiting'):
+                return Response({'error': 'Ce contrat est déjà clôturé.'}, status=400)
             serializer = EndContractSerializer(contract, data=request.data)
             if serializer.is_valid():
                 serializer.save()
                 contract.status = 'over'
                 contract.vehicle.kilometer = contract.end_kilometer
                 contract.ended_at = timezone.now()
+                contract.ended_by = request.user
                 contract.vehicle.status = 'available'
                 contract.save()
                 contract.vehicle.save()

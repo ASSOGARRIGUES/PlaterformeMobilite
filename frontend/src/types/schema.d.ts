@@ -378,6 +378,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contract/{id}/renewal_history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["api_contract_renewal_history_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/contract/{id}/unarchive/": {
         parameters: {
             query?: never;
@@ -782,6 +798,7 @@ export interface components {
             /** Format: date-time */
             ended_at?: string | null;
             archived?: boolean;
+            readonly ended_by: number | null;
             renewed_from?: number | null;
         };
         ContractPaymentSummary: {
@@ -867,6 +884,7 @@ export interface components {
             /** Format: date-time */
             ended_at?: string | null;
             archived?: boolean;
+            readonly ended_by: number | null;
             renewed_from?: number | null;
         };
         MutationVehicle: {
@@ -1096,6 +1114,7 @@ export interface components {
             /** Format: date-time */
             ended_at?: string | null;
             archived?: boolean;
+            readonly ended_by?: number | null;
             renewed_from?: number | null;
         };
         PatchedEndContract: {
@@ -1147,6 +1166,7 @@ export interface components {
             /** Format: date-time */
             ended_at?: string | null;
             archived?: boolean;
+            readonly ended_by?: number | null;
             renewed_from?: number | null;
         };
         PatchedMutationVehicle: {
@@ -2616,7 +2636,29 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Contract"];
+                };
+            };
+        };
+    };
+    api_contract_renewal_history_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this contract. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
