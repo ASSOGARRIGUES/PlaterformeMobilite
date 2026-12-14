@@ -47,6 +47,11 @@ class VehicleSerializer(DynamicDepthSerializer):
 class MutationVehicleSerializer(VehicleSerializer):
     parking = serializers.PrimaryKeyRelatedField(queryset=Parking.objects.all(), required=False)
 
+    def validate_status(self, value):
+        if self.instance is not None and self.instance.status == 'rented' and value != 'rented':
+            raise serializers.ValidationError("Ce véhicule est loué : son statut changera au retour du contrat.")
+        return value
+
 class VehicleActionTransferSerializer(serializers.ModelSerializer):
     action = serializers.PrimaryKeyRelatedField(queryset=Action.objects.all())
     parking = serializers.PrimaryKeyRelatedField(queryset=Parking.objects.all(), required=False)
@@ -242,6 +247,7 @@ class ContractSerializer(serializers.ModelSerializer):
     class Meta:
         model = Contract
         fields = '__all__'
+        read_only_fields = ['ended_by']
 
     def create(self, validated_data):
         validated_data['created_by'] = self.context['request'].user
@@ -316,6 +322,7 @@ class RenewContractSerializer(MutationContractSerializer):
 
         source.status = 'over'
         source.ended_at = timezone.now()
+        source.ended_by = self.context['request'].user
         end_serializer.save()
 
         validated_data['status'] = 'pending'

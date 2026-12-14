@@ -1133,7 +1133,6 @@ paths:
       security:
       - jwtAuth: []
       - cookieAuth: []
-      - {}
       responses:
         '200':
           content:
@@ -1171,7 +1170,6 @@ paths:
       security:
       - jwtAuth: []
       - cookieAuth: []
-      - {}
       responses:
         '200':
           content:
@@ -1702,7 +1700,29 @@ paths:
       - jwtAuth: []
       - cookieAuth: []
       responses:
-        '201':
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contract'
+          description: ''
+  /api/contract/{id}/renewal_history/:
+    get:
+      operationId: api_contract_renewal_history_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this contract.
+        required: true
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
           content:
             application/json:
               schema:
@@ -2435,7 +2455,6 @@ paths:
       security:
       - jwtAuth: []
       - cookieAuth: []
-      - {}
       responses:
         '200':
           content:
@@ -2980,6 +2999,10 @@ components:
           nullable: true
         archived:
           type: boolean
+        ended_by:
+          type: integer
+          readOnly: true
+          nullable: true
         renewed_from:
           type: integer
           nullable: true
@@ -2992,6 +3015,7 @@ components:
       - deposit
       - end_date
       - end_kilometer
+      - ended_by
       - id
       - price
       - referent
@@ -3219,6 +3243,10 @@ components:
           nullable: true
         archived:
           type: boolean
+        ended_by:
+          type: integer
+          readOnly: true
+          nullable: true
         renewed_from:
           type: integer
           nullable: true
@@ -3231,6 +3259,7 @@ components:
       - deposit
       - end_date
       - end_kilometer
+      - ended_by
       - id
       - price
       - referent
@@ -3706,6 +3735,10 @@ components:
           nullable: true
         archived:
           type: boolean
+        ended_by:
+          type: integer
+          readOnly: true
+          nullable: true
         renewed_from:
           type: integer
           nullable: true
@@ -3835,6 +3868,10 @@ components:
           nullable: true
         archived:
           type: boolean
+        ended_by:
+          type: integer
+          readOnly: true
+          nullable: true
         renewed_from:
           type: integer
           nullable: true
