@@ -276,6 +276,7 @@ SIMPLE_JWT = {
 #Backup
 DBBACKUP_STORAGE = 'django.core.files.storage.FileSystemStorage'
 DBBACKUP_STORAGE_OPTIONS = {'location': os.path.join(BASE_DIR, 'db_backups')}
+DBBACKUP_CLEANUP_KEEP = 30  # nombre de sauvegardes gardées (une par nuit)
 
 
 ADMINS = [("Simon", "simon.galand43@gmail.com")]

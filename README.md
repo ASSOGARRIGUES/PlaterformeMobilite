@@ -145,7 +145,7 @@ The backend container runs its own cron daemon, started by `entrypoint.sh`: noth
 
 | Time (UTC) | Job |
 |---|---|
-| 22:00 | Database backup, written to `db_backups/` |
+| 22:00 | Database backup, written to `db_backups/`. The 30 most recent are kept (`DBBACKUP_CLEANUP_KEEP`), older ones are deleted: copy elsewhere any backup to keep longer. |
 | 04:00 | `garage_daily_check`: time-based notifications (in the app and by e-mail), retry of the e-mails that failed in the last 48 hours, and non-rented vehicles with a blocking condition put in maintenance. Running it twice creates nothing more, and a missed day is caught up. |
 
 Their output goes to `docker logs mobilite-backend`. To check the setup, or run the garage check by hand (`--dry-run` writes and sends nothing):
