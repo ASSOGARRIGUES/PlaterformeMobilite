@@ -17,11 +17,18 @@ export const isRecentContract = (createdAt: string, now = new Date()) => minutes
 export const cancelEndMinutesLeft = (endedAt: string | null | undefined, now = new Date()) =>
     endedAt ? Math.max(0, Math.ceil(UNDO_DELAY_MINUTES - minutesSince(endedAt, now))) : 0;
 
+/** Jours de calendrier entre une date (AAAA-MM-JJ) et aujourd'hui, négatif si elle est à venir. */
+const daysSince = (date: string, now: Date) => {
+    const [year, month, day] = date.split("-").map(Number);
+    return Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(year, month - 1, day)) / DAY);
+};
+
+/** Jours écoulés depuis la fin prévue du contrat, 0 si elle n'est pas dépassée. */
+export const getDaysLate = (endDate: string, now = new Date()) => Math.max(0, daysSince(endDate, now));
+
 /** Distance et moyenne par jour écoulé depuis le début du contrat (un jour au minimum). */
 export const getTrip = (startDate: string, startKilometer: number, endKilometer: number, now = new Date()) => {
-    const [year, month, day] = startDate.split("-").map(Number);
-    const elapsed = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(year, month - 1, day)) / DAY);
-    const days = Math.max(1, elapsed);
+    const days = Math.max(1, daysSince(startDate, now));
     const distance = endKilometer - startKilometer;
     const kmPerDay = Math.round(distance / days);
     return {distance, days, kmPerDay, isUnusual: kmPerDay > MAX_KM_PER_DAY};

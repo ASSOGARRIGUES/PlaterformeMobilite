@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it, vi} from "vitest";
 import * as Sentry from "@sentry/react";
-import {cancelEndMinutesLeft, getTrip, isRecentContract} from "../utils/endContract";
+import {cancelEndMinutesLeft, getDaysLate, getTrip, isRecentContract} from "../utils/endContract";
 import {reportEndWarning} from "../utils/reportEndWarning";
 
 vi.mock("@sentry/react", () => ({captureMessage: vi.fn()}));
@@ -26,6 +26,14 @@ describe("getTrip", () => {
     it("is not shifted by daylight saving time or by the hour of the day", () => {
         expect(getTrip("2026-10-24", 0, 0, new Date(2026, 9, 26, 0, 5)).days).toBe(2);
         expect(getTrip("2026-10-24", 0, 0, new Date(2026, 9, 26, 23, 55)).days).toBe(2);
+    });
+});
+
+describe("getDaysLate", () => {
+    it("counts the days after the planned end, never below zero", () => {
+        expect(getDaysLate("2026-12-10", now)).toBe(4);
+        expect(getDaysLate("2026-12-14", now)).toBe(0);
+        expect(getDaysLate("2026-12-20", now)).toBe(0);
     });
 });
 

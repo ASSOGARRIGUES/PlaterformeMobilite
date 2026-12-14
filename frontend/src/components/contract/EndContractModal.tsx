@@ -8,6 +8,7 @@ import CanAccess from "../CanAccess";
 import CancelEndContractModal from "./CancelEndContractModal";
 import ContractDialog from "./ContractDialog";
 import ContractIdentity from "./ContractIdentity";
+import EndContractSummary from "./EndContractSummary";
 
 const FORM_ID = "end-contract-form";
 
@@ -77,7 +78,7 @@ const EndContractModal = ({
                         />
                         <Text size="sm" c="gray.7" mt={4}>
                             Au départ : {humanizeNumber(contract.start_kilometer)} km
-                            {trip && <> · <b>{humanizeNumber(trip.distance)} km parcourus</b>, soit {humanizeNumber(trip.kmPerDay)} km par jour</>}
+                            {trip && <> · {humanizeNumber(trip.kmPerDay)} km par jour en moyenne</>}
                         </Text>
 
                         {isUnusual && trip && (
@@ -85,6 +86,8 @@ const EndContractModal = ({
                                 {humanizeNumber(trip.distance)} km en {trip.days} jour{trip.days > 1 ? "s" : ""}. Relisez le compteur et vérifiez que c'est le bon véhicule.
                             </Alert>
                         )}
+
+                        <EndContractSummary contract={contract} trip={trip}/>
 
                         <SimpleGrid cols={3} spacing="sm" mt="md">
                             <NumberInput label="Prix" {...amountProps} {...form.getInputProps("price")}/>
