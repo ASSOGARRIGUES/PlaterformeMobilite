@@ -116,7 +116,7 @@ const useVehicleModalForm = ({action, redirect=false}: {action: FormAction | und
     useEffect(() => {
         const selfId = modalForm.refineCore.id;
 
-        const similarFleetIds = data?.data?.filter(vehicle => vehicle.fleet_id!==selfId).map(vehicle => ({fleet_id:vehicle.fleet_id, action_name: vehicle.action.name})) || [];
+        const similarFleetIds = data?.data?.filter(vehicle => vehicle.id!==selfId).map(vehicle => ({fleet_id:vehicle.fleet_id, action_name: vehicle.action.name})) || [];
         setSimilarFleetIds(similarFleetIds);
 
     }, [modalForm.refineCore.id, data?.data]);

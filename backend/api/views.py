@@ -18,7 +18,7 @@ from .filters import VehicleFilter
 from .permissions import CanAddContract, CanViewContract, ModelPermissionsWithView
 from .models import Vehicle, Beneficiary, Contract, Parking, Payment
 from .serializers import VehicleSerializer, BeneficiarySerializer, ContractSerializer, UserSerializer, \
-    EndContractSerializer, ParkingSerializer, MutationContractSerializer, MutationVehicleSerializer, PaymentSerializer, \
+    EndContractSerializer, CancelEndContractSerializer, CancelEndRefusalSerializer, ParkingSerializer, MutationContractSerializer, MutationVehicleSerializer, PaymentSerializer, \
     ContractPaymentSummarySerializer, WhoAmISerializer, WhoAmIPreferencesSerializer, UserActionSerializer, UserActionUpdateSerializer, \
     ShortVehicleSerializer, VehicleActionTransferSerializer, ContractGroupByRefStatsSerializer, ReferentGroupSerializer, \
     RenewContractSerializer, ContractReturnCheckSerializer, ContractBlockingCheckQuerySerializer, \
@@ -300,6 +300,11 @@ class BeneficiaryViewSet(ArchivableModelViewSet):
         return True, {}
 
 
+class CancelEndPermission(permissions.DjangoModelPermissions):
+    # Cancelling a closing requires the same right as deleting a contract
+    perms_map = {method: ['%(app_label)s.delete_%(model_name)s'] for method in ('GET', 'POST')} | {'OPTIONS': []}
+
+
 class ContractViewSet(ArchivableModelViewSet):
     archive_related_exclusions = ['renewals']
 
@@ -378,11 +383,15 @@ class ContractViewSet(ArchivableModelViewSet):
             raise PermissionDenied("Vous ne pouvez pas supprimer un contrat créé il y a plus de 15 minutes")
 
         # If within the time limit, proceed with deletion
-        # Story 4.3 (décision de Simon du 2026-12-12) : le véhicule retrouve son statut d'avant le contrat. Un véhicule en
-        # maintenance n'a pu être loué que par un outrepassement, qui garde ce statut ; sinon il était disponible.
-        override = instance.maintenance_overrides.filter(vehicle_status='maintenance').first()
-        instance.vehicle.status = 'maintenance' if override else 'available'
-        instance.vehicle.save()
+        # The vehicle is only released if this contract was the one renting it
+        active = ('pending', 'waiting')
+        rented_by_another = instance.vehicle.contracts.filter(status__in=active).exclude(pk=instance.pk).exists()
+        if instance.status in active and not rented_by_another:
+            # Story 4.3 (décision de Simon du 2026-12-12) : le véhicule retrouve son statut d'avant le contrat. Un véhicule
+            # en maintenance n'a pu être loué que par un outrepassement, qui garde ce statut ; sinon il était disponible.
+            override = instance.maintenance_overrides.filter(vehicle_status='maintenance').first()
+            instance.vehicle.status = 'maintenance' if override else 'available'
+            instance.vehicle.save()
         response = super().destroy(request, *args, **kwargs)
         from garage.notifications import schedule_refresh
         schedule_refresh(instance.vehicle_id)
@@ -508,12 +517,21 @@ class ContractViewSet(ArchivableModelViewSet):
         elif request.method == 'PATCH':
             from garage.models import MileageEntry
 
+            if contract.status not in ('pending', 'waiting'):
+                error = 'Ce contrat est déjà clôturé.'
+                if contract.ended_by and contract.ended_at:
+                    ended_at = timezone.localtime(contract.ended_at)
+                    error = f"Ce contrat a déjà été clôturé par {contract.ended_by.get_full_name()} le {ended_at:%d/%m/%Y à %H:%M}."
+                return Response({'error': error}, status=400)
             serializer = EndContractSerializer(contract, data=request.data)
             if serializer.is_valid():
                 with transaction.atomic():
                     serializer.save()
                     contract.status = 'over'
                     contract.ended_at = timezone.now()
+                    contract.ended_by = request.user
+                    # Posé ici aussi : le signal de MileageEntry ne suit pas si un relevé est daté dans le futur
+                    contract.vehicle.kilometer = contract.end_kilometer
                     contract.vehicle.status = 'available'
                     contract.save()
                     contract.vehicle.save()
@@ -535,6 +553,23 @@ class ContractViewSet(ArchivableModelViewSet):
                     schedule_refresh(contract.vehicle_id)
                 return Response(serializer.data, status=200)
             return Response(serializer.errors, status=400)
+
+    @extend_schema(request=None, responses={200: CancelEndContractSerializer, 400: CancelEndRefusalSerializer})
+    @action(detail=True, methods=['get', 'post'], url_path='cancel-end', permission_classes=[CancelEndPermission],
+            serializer_class=CancelEndContractSerializer)
+    def cancel_end(self, request, pk=None):
+        contract = self.get_object()
+        if request.method == 'POST':
+            with transaction.atomic():
+                # Locked without join: PostgreSQL refuses FOR UPDATE on a nullable relation
+                vehicle = Vehicle.objects.select_for_update().get(pk=contract.vehicle_id)
+                contract = Contract.objects.select_for_update().get(pk=contract.pk)
+                contract.vehicle = vehicle
+                refusal = contract.get_cancel_end_refusal()
+                if refusal:
+                    return Response(refusal, status=400)
+                contract.cancel_end(request.user)
+        return Response(CancelEndContractSerializer(contract, context={'request': request}).data)
 
 
 class PaymentViewSet(viewsets.ModelViewSet):
