@@ -106,13 +106,14 @@ def notify_blocking_condition(vehicle, sheet, sheet_kind, conditions, author):
 
 
 def notify_return_maintenance(contract, author):
-    """Véhicule passé en maintenance au retour. Le contrat est déjà clos : il est passé, pas recherché."""
+    """Véhicule passé en maintenance au retour. Le contrat est déjà clos : il est passé, pas recherché. La clé porte l'heure
+    de clôture : une clôture annulée puis refaite (story 8.3) prévient de nouveau."""
     vehicle = contract.vehicle
     return _notify(
         'return_maintenance', vehicle, contract,
         f"{vehicle.imat} est passé en maintenance au retour du contrat n° {contract.pk}. "
         f"{_labels(get_blocking_conditions(vehicle))}",
-        f'return_maintenance:{contract.pk}', author=author,
+        f'return_maintenance:{contract.pk}:{contract.ended_at.isoformat()}', author=author,
     )
 
 

@@ -68,10 +68,21 @@ avec la liste des raisons. Si le contrat avait été créé (ou renouvelé) malg
 
 Il n'y a **rien à choisir** : à la clôture, le véhicule passe en maintenance. Pour le remettre en disponible ensuite, je passe par le bouton de statut (section 3), une fois la cause réglée.
 
-L'annonce suit le kilométrage : si je corrige le kilométrage saisi, elle peut apparaître ou disparaître.
+L'annonce apparaît **dès que j'ai saisi le kilométrage** et le suit : si je le corrige, elle peut apparaître ou disparaître.
 
-![Fenêtre « Clôturer un contrat » : sous le kilométrage de la voiture, un encadré orange « À la clôture, ce véhicule passera en maintenance » avec la raison « Vidange : tâche critique en retard », puis le bouton « Clôturer ».](img/blocage-cloture.png)
+![Fenêtre « Clôturer le contrat » : le véhicule et le bénéficiaire en haut, puis le kilométrage au retour et, dessous, un encadré gris « À la clôture, ce véhicule passera en maintenance » avec la raison « Disques de frein : usure 1/10 », puis le bilan prévu et réel, les montants et les boutons « Ne pas clôturer » et « Clôturer le contrat ».](img/blocage-cloture.png)
 *L'annonce apparaît sous le kilométrage de retour.*
+
+### Je me suis trompé de contrat ou de kilométrage
+
+Pendant **15 minutes**, je peux **Annuler la clôture** : depuis la notification qui suit la clôture, le menu de la liste des contrats ou la fiche du contrat. Il faut le droit de supprimer un contrat (voir [les permissions](permissions.md)).
+
+![Fenêtre « Annuler la clôture » : un tableau compare maintenant et après annulation. Le contrat passe de « Clôturé » à « En cours », le véhicule de « Maintenance » à « A disposition », le compteur de 10 300 à 10 000 km.](img/cloture-annuler.png)
+*La fenêtre montre ce qui va changer avant que je confirme.*
+
+- Le contrat reprend et le véhicule est de nouveau loué, même s'il était passé en maintenance.
+- Le relevé de la clôture disparaît de l'historique kilométrique, et le véhicule retrouve son kilométrage d'avant. Un relevé plus récent est gardé.
+- Si le relevé de la clôture a été **corrigé** dans l'historique, l'annulation est refusée : elle effacerait la correction.
 
 Un **renouvellement** n'est pas un retour : le véhicule reste loué et aucune annonce n'apparaît.
 

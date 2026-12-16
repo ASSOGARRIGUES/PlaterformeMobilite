@@ -372,6 +372,7 @@ class ContractViewSet(ArchivableModelViewSet):
             record_contract_override(self.request, checked_vehicle, checked, previous_status, instance)
 
     # Override the destroy method to add a time limit
+    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
         # Get the object
         instance = self.get_object()
@@ -392,10 +393,26 @@ class ContractViewSet(ArchivableModelViewSet):
             override = instance.maintenance_overrides.filter(vehicle_status='maintenance').first()
             instance.vehicle.status = 'maintenance' if override else 'available'
             instance.vehicle.save()
+        self._delete_start_mileage(instance)
         response = super().destroy(request, *args, **kwargs)
         from garage.notifications import schedule_refresh
         schedule_refresh(instance.vehicle_id)
         return response
+
+    @staticmethod
+    def _delete_start_mileage(contract):
+        """Retire le relevé de départ d'un contrat supprimé (story 8.3), sauf s'il a été corrigé. Celui d'un renouvellement
+        est parfois daté dans le futur : il resterait le plus récent et fausserait les kilométrages suivants."""
+        from garage.models import MileageEntry
+        vehicle = contract.vehicle
+        entry = MileageEntry.objects.filter(source='contract_start', source_id=contract.pk, is_corrected=False).first()
+        if entry is None:
+            return
+        entry.delete()
+        latest = vehicle.mileage_entries.filter(is_corrected=False).first()
+        if latest and vehicle.kilometer == entry.value:
+            vehicle.kilometer = latest.value
+            vehicle.save()
 
     def validate_archived(self, instance):
         super_validate = super().validate_archived(instance)
@@ -569,6 +586,8 @@ class ContractViewSet(ArchivableModelViewSet):
                 if refusal:
                     return Response(refusal, status=400)
                 contract.cancel_end(request.user)
+                from garage.notifications import schedule_refresh
+                schedule_refresh(vehicle.pk)
         return Response(CancelEndContractSerializer(contract, context={'request': request}).data)
 
 

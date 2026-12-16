@@ -259,18 +259,29 @@ class Contract(models.Model):
             models.Q(status__in=['pending', 'waiting']) | models.Q(created_at__gt=self.ended_at)).first()
         if other:
             return refusal('rented', f"Ce véhicule a été reloué avec le contrat n° {other.pk}.", other)
+        if self._end_mileage_entries().filter(is_corrected=True).exists():
+            return refusal('mileage_corrected', "Le relevé de cette clôture a été modifié dans l'historique kilométrique. "
+                                                "L'annuler effacerait cette correction.")
         return None
+
+    def _end_mileage_entries(self):
+        from garage.models import MileageEntry
+        return MileageEntry.objects.filter(source='contract_end', source_id=self.pk)
 
     def vehicle_kilometer_after_cancel_end(self) -> int:
         # A mileage changed since the closing is kept
-        if self.before_end and self.vehicle.kilometer == self.end_kilometer:
-            return self.before_end['vehicle_kilometer']
-        return self.vehicle.kilometer
+        if not self.before_end or self.vehicle.kilometer != self.end_kilometer:
+            return self.vehicle.kilometer
+        others = self.vehicle.mileage_entries.filter(is_corrected=False).exclude(pk__in=self._end_mileage_entries())
+        if others.filter(created_at__gt=self.ended_at).exists():
+            return others.first().value
+        return self.before_end['vehicle_kilometer']
 
     def cancel_end(self, user):
         self.vehicle.kilometer = self.vehicle_kilometer_after_cancel_end()
         self.vehicle.status = 'rented'
         self.vehicle.save()
+        self._end_mileage_entries().delete()
         for field in ('status', 'price', 'deposit', 'discount'):
             setattr(self, field, self.before_end[field])
         self.end_kilometer = self.ended_at = self.ended_by = self.before_end = None

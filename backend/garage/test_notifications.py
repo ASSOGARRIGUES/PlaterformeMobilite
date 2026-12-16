@@ -342,7 +342,9 @@ class ActionNotificationTestCase(ActionHelpers, NotificationBase):
         self.end(contract)
         self.assertEqual(self.recipients('return_maintenance'), self.GARAGISTES)  # sans le référent, qui a clôturé
         notification = Notification.objects.first()
-        self.assertEqual((notification.contract, notification.dedup_key), (contract, f'return_maintenance:{contract.pk}'))
+        contract.refresh_from_db()
+        self.assertEqual((notification.contract, notification.dedup_key),
+                         (contract, f'return_maintenance:{contract.pk}:{contract.ended_at.isoformat()}'))
 
     def test_return_without_condition(self):
         self.end(self.rent())

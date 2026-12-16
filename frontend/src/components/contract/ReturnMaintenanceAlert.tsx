@@ -24,8 +24,8 @@ const ReturnMaintenanceAlert = ({contractId, endKilometer}: {contractId: BaseKey
     if(conditions.length === 0) return null;
 
     return (
-        <Alert color="orange" mt="md" icon={<IconTool/>} title="À la clôture, ce véhicule passera en maintenance">
-            <List size="sm" spacing={4}>
+        <Alert color="gray" mt="md" styles={{title: {color: "var(--mantine-color-text)"}}} icon={<IconTool/>} title="À la clôture, ce véhicule passera en maintenance">
+            <List size="sm" spacing={4} styles={{itemWrapper: {display: "inline"}}}>
                 {conditions.map((condition) => <List.Item key={condition.key}>{condition.label}</List.Item>)}
             </List>
             {overrides.map((override, index) => (
