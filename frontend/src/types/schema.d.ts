@@ -1463,13 +1463,6 @@ export interface components {
             readonly id: number;
             name: string;
         };
-        /**
-         * @description * `blocking` - Bloquant
-         *     * `imminent` - Imminent
-         *     * `ongoing` - En cours
-         * @enum {string}
-         */
-        AlertLevelEnum: AlertLevelEnum;
         /** @description Déclencheur d'alerte calculé par garage/alerts.py (story 4.3), texte métier prêt à afficher. */
         AlertTrigger: {
             code: string;
@@ -1689,6 +1682,13 @@ export interface components {
          * @enum {string}
          */
         CtStatusEnum: CtStatusEnum;
+        /**
+         * @description * `blocking` - Bloquant
+         *     * `imminent` - Imminent
+         *     * `ongoing` - En cours
+         * @enum {string}
+         */
+        DashboardAlertLevelEnum: DashboardAlertLevelEnum;
         /** @description Véhicule du tableau de bord garage (story 5.1) : niveau et déclencheurs de get_fleet_alerts, sans recalcul. */
         DashboardVehicle: {
             id: number;
@@ -1696,7 +1696,7 @@ export interface components {
             type: components["schemas"]["VehicleTypeEnum"];
             status: components["schemas"]["VehicleStatusEnum"];
             action_name: string;
-            level: components["schemas"]["AlertLevelEnum"];
+            level: components["schemas"]["DashboardAlertLevelEnum"];
             triggers: components["schemas"]["AlertTrigger"][];
             open_intervention_id: number | null;
         };
@@ -6769,11 +6769,6 @@ export enum PathsApiVehicleGetParametersQueryType {
     scouter = "scouter",
     voiture = "voiture"
 }
-export enum AlertLevelEnum {
-    blocking = "blocking",
-    imminent = "imminent",
-    ongoing = "ongoing"
-}
 export enum BlankEnum {
      ""
 }
@@ -6826,6 +6821,11 @@ export enum CtStatusEnum {
     counter_visit_pending = "counter_visit_pending",
     immobilized = "immobilized",
     not_required = "not_required"
+}
+export enum DashboardAlertLevelEnum {
+    blocking = "blocking",
+    imminent = "imminent",
+    ongoing = "ongoing"
 }
 export enum DefectSeverityEnum {
     minor = "minor",

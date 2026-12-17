@@ -1,10 +1,15 @@
 """Story 5.1 : API du tableau de bord garage et libellés des tâches en retard."""
+import datetime
+
 from django.contrib.auth.models import Permission
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from .alerts import add_months, get_blocking_conditions, get_vehicle_alert_level
-from .models import InspectionSheet, TaskCatalog
+from .alerts import (
+    add_months, compute_open_signalements, compute_task_statuses, get_blocking_conditions, get_config,
+    get_vehicle_alert_level, load_alert_data,
+)
+from .models import InspectionSheet, InterventionTask, TaskCatalog
 from .test_blocking import BlockingBase, DAY
 
 URL = '/api/garage/dashboard/'
@@ -101,6 +106,19 @@ class DashboardContentTestCase(DashboardBase):
         [item] = self.get()
         self.assertEqual((item['level'], item['status'], item['open_intervention_id']), ('imminent', 'rented', None))
 
+    def test_task_to_plan_and_open_signalement_absent(self):
+        """D1 : une tâche « à prévoir » et un signalement ouvert ne font pas entrer le véhicule au tableau de bord."""
+        self.oil.soon_km = 1000
+        self.oil.save(update_fields=['soon_km'])
+        sheet = self.intervention(self.today - 30 * DAY, 5500, [self.oil])  # échéance 10 500 km, véhicule à 10 000
+        InterventionTask.objects.create(sheet=sheet, type='planned', catalog_task=self.belt)  # signalement ouvert
+        data = load_alert_data([self.vehicle])
+        rows = {row['name']: row for row in compute_task_statuses(data, self.vehicle, self.today, get_config())}
+        self.assertEqual((rows['Vidange']['status'], rows['Vidange']['source']), ('to_plan', 'echeance'))
+        signalements = compute_open_signalements(data, self.vehicle)
+        self.assertTrue(signalements['by_task'] or signalements['standalone'])
+        self.assertEqual(self.get(), [])
+
     def test_sorted_by_level_then_imat(self):
         imminent = self.make_vehicle('AB-100-ZZ', 60, self.action_a, 10000)
         self.overdue_oil(imminent)
@@ -114,25 +132,35 @@ class DashboardContentTestCase(DashboardBase):
         )
 
     def test_constant_number_of_queries(self):
-        def count():
-            user = type(self.garagiste).objects.get(pk=self.garagiste.pk)  # droits non mis en cache sur l'objet
+        """Pour les deux portées (toutes ses Actions, Action courante seule), avec des véhicules de tous les niveaux."""
+        self.nobody.user_permissions.add(Permission.objects.get(codename='view_dashboard'))
+
+        def count(user):
+            user = type(user).objects.get(pk=user.pk)  # droits non mis en cache sur l'objet
             with CaptureQueriesContext(connection) as ctx:
-                self.get(user)
-            return len(ctx.captured_queries)
+                items = self.get(user)
+            return len(ctx.captured_queries), items
 
         self.overdue_oil(self.vehicle, km=10000)
-        one = count()
-        for i in range(20):
+        one = {user.pk: count(user)[0] for user in (self.garagiste, self.nobody)}
+        for i in range(21):
             vehicle = self.make_vehicle(f'ZZ-{i:03d}-ZZ', 100 + i, self.action_a if i % 2 else self.action_b, 20000)
-            self.intervention(None, None, status='open', vehicle=vehicle)
-        self.assertEqual(count(), one)
-        self.assertEqual(len(self.get()), 21)
+            if i % 3 == 0:
+                self.intervention(None, None, status='open', vehicle=vehicle)  # en cours
+            else:  # vidange pile à l'échéance (imminent) ou courroie critique en retard (bloquant)
+                self.intervention(self.today - 30 * DAY, 15000, [self.oil if i % 3 == 1 else self.belt], vehicle=vehicle)
+        for user in (self.garagiste, self.nobody):
+            queries, items = count(user)
+            self.assertEqual(queries, one[user.pk])
+            if user == self.garagiste:
+                self.assertEqual(len(items), 22)
+                self.assertEqual({item['level'] for item in items}, {'blocking', 'imminent', 'ongoing'})
 
 
 class OverdueLabelTestCase(DashboardBase):
 
-    def trigger(self):
-        [trigger] = get_vehicle_alert_level(self.vehicle)['triggers']
+    def trigger(self, today=None):
+        [trigger] = get_vehicle_alert_level(self.vehicle, today)['triggers']
         return trigger
 
     def test_km_overrun(self):
@@ -150,9 +178,18 @@ class OverdueLabelTestCase(DashboardBase):
         sheet = self.intervention(add_months(self.today, -12) - 5 * DAY, 9000, [task])
         due = add_months(sheet.start_date, 12)
         self.assertEqual(self.trigger()['label'], f"Climatisation : échue depuis le {due.strftime('%d/%m/%Y')}.")
-        sheet.start_date = add_months(self.today, -12)
+        sheet.start_date = datetime.date(2025, 10, 3)  # date fixe : un 29 février n'a pas d'antécédent à 12 mois
         sheet.save(update_fields=['start_date'])
-        self.assertEqual(self.trigger()['label'], "Climatisation : échue aujourd'hui.")
+        self.assertEqual(self.trigger(datetime.date(2026, 10, 3))['label'], "Climatisation : échue aujourd'hui.")
+
+    def test_exactly_at_km_due_and_today(self):
+        task = TaskCatalog.objects.create(name='Filtre', vehicle_types=['voiture'], km_periodicity=5000,
+                                          month_periodicity=12)
+        self.intervention(datetime.date(2025, 10, 3), 4000, [task])
+        self.vehicle.kilometer = 9000
+        self.vehicle.save(update_fields=['kilometer'])
+        self.assertEqual(self.trigger(datetime.date(2026, 10, 3))['label'],
+                         "Filtre : à son échéance de 9\u202f000 km, échue aujourd'hui.")
 
     def test_both_axes(self):
         task = TaskCatalog.objects.create(name='Filtre', vehicle_types=['voiture'], km_periodicity=500,

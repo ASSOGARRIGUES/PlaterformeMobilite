@@ -306,7 +306,7 @@ SPECTACULAR_SETTINGS = {
         'MaintenanceSourceEnum': 'garage.alerts.PLANNING_SOURCE_CHOICES',
         'MaintenanceAxisEnum': 'garage.alerts.AXIS_CHOICES',
         'MaintenanceSheetKindEnum': 'garage.alerts.SHEET_KIND_CHOICES',
-        'AlertLevelEnum': 'garage.alerts.DASHBOARD_ALERT_LEVEL_CHOICES',
+        'DashboardAlertLevelEnum': 'garage.alerts.DASHBOARD_ALERT_LEVEL_CHOICES',
         'TechnicalControlKindEnum': 'garage.models.TechnicalControl.KIND_CHOICES',
         'TechnicalControlResultEnum': 'garage.models.TechnicalControl.RESULT_CHOICES',
         'TechnicalControlExpirySourceEnum': 'garage.models.TechnicalControl.EXPIRY_SOURCE_CHOICES',

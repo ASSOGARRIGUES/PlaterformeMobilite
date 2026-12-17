@@ -4476,16 +4476,6 @@ components:
       required:
       - id
       - name
-    AlertLevelEnum:
-      enum:
-      - blocking
-      - imminent
-      - ongoing
-      type: string
-      description: |-
-        * `blocking` - Bloquant
-        * `imminent` - Imminent
-        * `ongoing` - En cours
     AlertTrigger:
       type: object
       description: Déclencheur d'alerte calculé par garage/alerts.py (story 4.3),
@@ -5065,6 +5055,16 @@ components:
         * `counter_visit_pending` - Contre-visite en attente
         * `immobilized` - Immobilisé
         * `not_required` - Non requis
+    DashboardAlertLevelEnum:
+      enum:
+      - blocking
+      - imminent
+      - ongoing
+      type: string
+      description: |-
+        * `blocking` - Bloquant
+        * `imminent` - Imminent
+        * `ongoing` - En cours
     DashboardVehicle:
       type: object
       description: 'Véhicule du tableau de bord garage (story 5.1) : niveau et déclencheurs
@@ -5081,7 +5081,7 @@ components:
         action_name:
           type: string
         level:
-          $ref: '#/components/schemas/AlertLevelEnum'
+          $ref: '#/components/schemas/DashboardAlertLevelEnum'
         triggers:
           type: array
           items:
