@@ -665,6 +665,8 @@ ALERT_LEVEL_CHOICES = [
     ('ongoing', 'En cours'),
     ('none', 'Aucune'),
 ]
+# Niveaux affichés par le tableau de bord (story 5.1) : un véhicule « none » n'y figure pas
+DASHBOARD_ALERT_LEVEL_CHOICES = [choice for choice in ALERT_LEVEL_CHOICES if choice[0] != 'none']
 OVERRIDE_CONTEXT_SET_AVAILABLE = 'set_available'
 OVERRIDE_CONTEXT_CONTRACT = 'contract_create'
 KM_REFERENCE_SOURCES = ('contract', 'migration')  # dernier kilométrage connu à l'activation du module
@@ -679,6 +681,20 @@ def _d(value):
 
 def _km(value):
     return f"{value:,}".replace(',', '\u202f') + ' km'
+
+
+def _overdue_label(row, today):
+    """Écart d'une tâche en retard (story 5.1) : « dépassée de 1 200 km », « échue depuis le 03/10/2026 », ou les deux.
+    Au moins un axe est dépassé quand la ligne est en retard par échéance ; sinon (sécurité) « en retard »."""
+    parts = []
+    km_axis = row.get('km')
+    if km_axis and km_axis['remaining'] <= 0:
+        parts.append(f"à son échéance de {_km(km_axis['due'])}" if km_axis['remaining'] == 0
+                     else f"dépassée de {_km(-km_axis['remaining'])}")
+    months_axis = row.get('months')
+    if months_axis and months_axis['due'] <= today:
+        parts.append("échue aujourd'hui" if months_axis['due'] == today else f"échue depuis le {_d(months_axis['due'])}")
+    return ', '.join(parts) or 'en retard'
 
 
 def _condition(key, code, label, action, overridable=True):
@@ -800,7 +816,7 @@ def compute_blocking_conditions(data, vehicle, today, config, rows=None) -> list
         elif row['is_critical'] and row.get('due_overdue'):
             conditions.append(_condition(
                 f"critical_task_overdue:{row['catalog_task_id']}:{row.get('last_done_task_id') or 'none'}",
-                'critical_task_overdue', f"{row['name']} : tâche critique en retard.",
+                'critical_task_overdue', f"{row['name']} (tâche critique) : {_overdue_label(row, today)}.",
                 "Réaliser la tâche et valider l'intervention.",
             ))
 
@@ -843,7 +859,7 @@ def compute_alert_level(data, vehicle, today, config, conditions=None, rows=None
                              'label': f"{row['name']} : usure {measure['level']}/10 mesurée le {_d(measure['date'])}."})
         elif row['status'] == 'overdue' and not row['is_critical']:
             triggers.append({'code': 'task_overdue', 'key': f"task_overdue:{row['catalog_task_id']}",
-                             'label': f"{row['name']} : en retard."})
+                             'label': f"{row['name']} : {_overdue_label(row, today)}."})
 
     open_sheets = [sheet for sheet in data['sheets_by_vehicle'].get(vehicle.id, []) if sheet.status == 'open']
     limit = timedelta(days=config.open_intervention_alert_days)
@@ -927,7 +943,8 @@ def get_vehicle_alert_level(vehicle, today=None) -> dict:
 
 
 def get_fleet_alerts(vehicles, today=None) -> list:
-    """Alertes de la flotte, en un nombre constant de requêtes : [{vehicle_id, level, triggers, blocking_conditions}]."""
+    """Alertes de la flotte, en un nombre constant de requêtes :
+    [{vehicle_id, level, triggers, blocking_conditions, open_intervention_id}] (fiche d'intervention ouverte ou None)."""
     vehicles = list(vehicles)
     today = today or _today()
     config = get_config()
@@ -937,7 +954,9 @@ def get_fleet_alerts(vehicles, today=None) -> list:
         rows = compute_task_statuses(data, vehicle, today, config)
         conditions = compute_blocking_conditions(data, vehicle, today, config, rows)
         level = compute_alert_level(data, vehicle, today, config, conditions, rows)
-        result.append({'vehicle_id': vehicle.id, **level, 'blocking_conditions': conditions})
+        open_sheet = next((sheet for sheet in data['sheets_by_vehicle'].get(vehicle.id, []) if sheet.status == 'open'), None)
+        result.append({'vehicle_id': vehicle.id, **level, 'blocking_conditions': conditions,
+                       'open_intervention_id': open_sheet.id if open_sheet else None})
     return result
 
 

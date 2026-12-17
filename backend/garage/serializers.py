@@ -19,7 +19,7 @@ from .sheet_rules import (
 )
 from .alerts import (
     get_config, TASK_STATUS_CHOICES, PLANNING_SOURCE_CHOICES, AXIS_CHOICES, SHEET_KIND_CHOICES, compute_ct_expiry,
-    counter_visit_deadline_from, effective_ct_expiry, get_ct_rule, add_months,
+    counter_visit_deadline_from, effective_ct_expiry, get_ct_rule, add_months, DASHBOARD_ALERT_LEVEL_CHOICES,
 )
 
 
@@ -1302,3 +1302,22 @@ class MaintenanceConfirmationSerializer(serializers.Serializer):
     # Celui d'api (story 4.4) : deux classes du même nom donneraient deux composants « BlockingCondition » en conflit
     blocking_conditions = ApiBlockingConditionSerializer(many=True)
     vehicle_rented = serializers.BooleanField()
+
+
+class AlertTriggerSerializer(serializers.Serializer):
+    """Déclencheur d'alerte calculé par garage/alerts.py (story 4.3), texte métier prêt à afficher."""
+    code = serializers.CharField()
+    key = serializers.CharField()
+    label = serializers.CharField()
+
+
+class DashboardVehicleSerializer(serializers.Serializer):
+    """Véhicule du tableau de bord garage (story 5.1) : niveau et déclencheurs de get_fleet_alerts, sans recalcul."""
+    id = serializers.IntegerField()
+    imat = serializers.CharField()
+    type = serializers.ChoiceField(choices=Vehicle.VEHICLE_TYPE_CHOICES)
+    status = serializers.ChoiceField(choices=Vehicle.STATUS_CHOICES)
+    action_name = serializers.CharField()
+    level = serializers.ChoiceField(choices=DASHBOARD_ALERT_LEVEL_CHOICES)
+    triggers = AlertTriggerSerializer(many=True)
+    open_intervention_id = serializers.IntegerField(allow_null=True)
