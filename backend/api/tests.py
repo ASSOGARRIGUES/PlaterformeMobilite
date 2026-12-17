@@ -673,14 +673,16 @@ class ContractViewSetTest(BaseAPITest):
         second = self.client.post('/api/contract/', self._payload(v, b))
         self.assertEqual(second.status_code, status.HTTP_201_CREATED)
         r = self.client.delete(f"/api/contract/{first.data['id']}/")
-        self.assertEqual(r.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertTrue(Contract.objects.filter(pk=first.data['id']).exists())
         v.refresh_from_db()
         self.assertEqual(v.status, 'rented')
 
     def test_delete_closed_contract_keeps_vehicle_in_maintenance(self):
         v = self.new_vehicle(vehicle_status='maintenance')
         c = self.new_contract(vehicle=v, contract_status='over')
-        self.client.delete(f'/api/contract/{c.pk}/')
+        r = self.client.delete(f'/api/contract/{c.pk}/')
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
         v.refresh_from_db()
         self.assertEqual(v.status, 'maintenance')
 

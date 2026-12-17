@@ -383,6 +383,10 @@ class ContractViewSet(ArchivableModelViewSet):
             # If it was created more than 15 minutes ago, deny deletion
             raise PermissionDenied("Vous ne pouvez pas supprimer un contrat créé il y a plus de 15 minutes")
 
+        # Revue 8.3 (décision de Simon du 2026-12-17) : l'annulation de la clôture rétablit l'historique kilométrique
+        if instance.status not in ('pending', 'waiting'):
+            return Response({'error': "Ce contrat est clôturé. Annulez d'abord la clôture, puis supprimez-le."}, status=400)
+
         # If within the time limit, proceed with deletion
         # The vehicle is only released if this contract was the one renting it
         active = ('pending', 'waiting')
@@ -534,42 +538,49 @@ class ContractViewSet(ArchivableModelViewSet):
         elif request.method == 'PATCH':
             from garage.models import MileageEntry
 
-            if contract.status not in ('pending', 'waiting'):
-                error = 'Ce contrat est déjà clôturé.'
-                if contract.ended_by and contract.ended_at:
-                    ended_at = timezone.localtime(contract.ended_at)
-                    error = f"Ce contrat a déjà été clôturé par {contract.ended_by.get_full_name()} le {ended_at:%d/%m/%Y à %H:%M}."
-                return Response({'error': error}, status=400)
-            serializer = EndContractSerializer(contract, data=request.data)
-            if serializer.is_valid():
-                with transaction.atomic():
-                    serializer.save()
-                    contract.status = 'over'
-                    contract.ended_at = timezone.now()
-                    contract.ended_by = request.user
-                    # Posé ici aussi : le signal de MileageEntry ne suit pas si un relevé est daté dans le futur
-                    contract.vehicle.kilometer = contract.end_kilometer
-                    contract.vehicle.status = 'available'
-                    contract.save()
-                    contract.vehicle.save()
-                    MileageEntry.objects.create(
-                        vehicle=contract.vehicle,
-                        value=contract.end_kilometer,
-                        date=contract.ended_at.date(),
-                        source='contract_end',
-                        source_id=contract.id,
-                        author=request.user,
-                    )
-                    contract.updateIfPaid()
-                    # Story 4.3 : au retour, un véhicule à problème repasse en maintenance (kilométrage de retour compris)
-                    from garage.alerts import apply_automatic_maintenance
-                    from garage.notifications import notify_return_maintenance, schedule_refresh
-                    contract.vehicle.refresh_from_db()
-                    if apply_automatic_maintenance(contract.vehicle):
-                        notify_return_maintenance(contract, request.user)
-                    schedule_refresh(contract.vehicle_id)
-                return Response(serializer.data, status=200)
-            return Response(serializer.errors, status=400)
+            with transaction.atomic():
+                # Locked like cancel_end (vehicle, then contract): two simultaneous closings cannot both pass the check
+                vehicle = Vehicle.objects.select_for_update().get(pk=contract.vehicle_id)
+                contract = Contract.objects.select_for_update().get(pk=contract.pk)
+                contract.vehicle = vehicle
+                if contract.status not in ('pending', 'waiting'):
+                    error = 'Ce contrat est déjà clôturé.'
+                    if contract.ended_by and contract.ended_at:
+                        ended_at = timezone.localtime(contract.ended_at)
+                        error = f"Ce contrat a déjà été clôturé par {contract.ended_by.get_full_name()} le {ended_at:%d/%m/%Y à %H:%M}."
+                    return Response({'error': error}, status=400)
+                serializer = EndContractSerializer(contract, data=request.data)
+                if not serializer.is_valid():
+                    return Response(serializer.errors, status=400)
+                serializer.save()
+                contract.status = 'over'
+                contract.ended_at = timezone.now()
+                contract.ended_by = request.user
+                # Posé ici aussi : le signal de MileageEntry ne suit pas si un relevé est daté dans le futur
+                contract.vehicle.kilometer = contract.end_kilometer
+                contract.vehicle.status = 'available'
+                contract.save()
+                contract.vehicle.save()
+                MileageEntry.objects.create(
+                    vehicle=contract.vehicle,
+                    value=contract.end_kilometer,
+                    date=contract.ended_at.date(),
+                    source='contract_end',
+                    source_id=contract.id,
+                    author=request.user,
+                )
+                contract.updateIfPaid()
+                # Story 4.3 : au retour, un véhicule à problème repasse en maintenance (kilométrage de retour compris)
+                from garage.alerts import apply_automatic_maintenance
+                from garage.notifications import notify_return_maintenance, schedule_refresh
+                contract.vehicle.refresh_from_db()
+                if apply_automatic_maintenance(contract.vehicle):
+                    notify_return_maintenance(contract, request.user)
+                # Revue 8.3 : l'annulation est refusée si ce statut a changé depuis
+                contract.before_end = {**contract.before_end, 'vehicle_status_at_end': contract.vehicle.status}
+                contract.save(update_fields=['before_end'])
+                schedule_refresh(contract.vehicle_id)
+            return Response(serializer.data, status=200)
 
     @extend_schema(request=None, responses={200: CancelEndContractSerializer, 400: CancelEndRefusalSerializer})
     @action(detail=True, methods=['get', 'post'], url_path='cancel-end', permission_classes=[CancelEndPermission],

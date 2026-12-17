@@ -83,6 +83,8 @@ Pendant **15 minutes**, je peux **Annuler la clôture** : depuis la notification
 - Le contrat reprend et le véhicule est de nouveau loué, même s'il était passé en maintenance.
 - Le relevé de la clôture disparaît de l'historique kilométrique, et le véhicule retrouve son kilométrage d'avant. Un relevé plus récent est gardé.
 - Si le relevé de la clôture a été **corrigé** dans l'historique, l'annulation est refusée : elle effacerait la correction.
+- Si le **statut du véhicule a changé** depuis la clôture (mis en maintenance à la main, par exemple), l'annulation est refusée : elle effacerait ce changement.
+- Un contrat clôturé ne se **supprime** pas : j'annule d'abord la clôture, puis je supprime le contrat.
 
 Un **renouvellement** n'est pas un retour : le véhicule reste loué et aucune annonce n'apparaît.
 

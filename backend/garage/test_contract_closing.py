@@ -66,6 +66,19 @@ class EndContractTestCase(ContractClosingBase):
         self.assertFalse(self.end_entries(contract).exists())
         self.assert_vehicle('rented', 10000)
 
+    def test_concurrent_end_writes_once(self):
+        """Revue 8.3 : la garde « déjà clôturé » relit le contrat sous verrou, pas l'objet chargé avant la transaction."""
+        contract = self.rent()
+        stale = Contract.objects.get(pk=contract.pk)
+        self.end(contract)
+        with mock.patch('api.views.ContractViewSet.get_object', return_value=stale):
+            response = self.request('patch', f'/api/contract/{contract.pk}/end/',
+                                    {'end_kilometer': 11000, 'price': 1, 'deposit': 1, 'discount': 0})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('déjà été clôturé', response.data['error'])
+        self.assertEqual([e.value for e in self.end_entries(contract)], [10300])
+        self.assert_vehicle('available', 10300)
+
     def test_vehicle_follows_even_with_a_future_entry(self):
         contract = self.rent()
         self.entry(10000, self.today + 10 * DAY, source='contract_start')
@@ -119,6 +132,19 @@ class CancelEndHistoryTestCase(ContractClosingBase):
         self.assertEqual((refused.status_code, refused.data['code']), (400, 'mileage_corrected'))
         self.assertTrue(self.end_entries(contract).exists())
         self.assert_vehicle('available', 10200)
+
+    def test_refused_if_the_vehicle_status_changed(self):
+        """Revue 8.3 (décision de Simon du 2026-12-17) : un statut posé depuis la clôture n'est pas écrasé."""
+        contract = self.rent()
+        self.end(contract)
+        self.vehicle.refresh_from_db()
+        self.vehicle.status = 'maintenance'
+        self.vehicle.save()
+        self.assertEqual(self.preview(contract)['refusal']['code'], 'vehicle_status_changed')
+        refused = self.cancel(contract)
+        self.assertEqual((refused.status_code, refused.data['code']), (400, 'vehicle_status_changed'))
+        self.assertTrue(self.end_entries(contract).exists())
+        self.assert_vehicle('maintenance', 10300)
 
     def test_cancel_settles_the_maintenance_then_a_new_end_notifies_again(self):
         self.measure(self.today - 5 * DAY, 1)
@@ -203,6 +229,17 @@ class DeleteContractTestCase(ContractClosingBase):
         self.entry(10200, self.today, source='inspection')
         self.delete(contract)
         self.assert_vehicle('available', 10200)
+
+    def test_delete_refused_once_closed(self):
+        """Revue 8.3 (décision de Simon du 2026-12-17) : on annule d'abord la clôture, qui rétablit l'historique."""
+        contract = self.create(10100)
+        self.end(contract)
+        response = self.request('delete', f'/api/contract/{contract.pk}/')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Annulez d\'abord la clôture', response.data['error'])
+        self.assertTrue(Contract.objects.filter(pk=contract.pk).exists())
+        self.assertTrue(self.end_entries(contract).exists())
+        self.assert_vehicle('available', 10300)
 
     def test_override_does_not_release_a_vehicle_rented_by_another(self):
         self.vehicle.status = 'maintenance'

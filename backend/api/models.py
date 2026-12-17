@@ -259,6 +259,11 @@ class Contract(models.Model):
             models.Q(status__in=['pending', 'waiting']) | models.Q(created_at__gt=self.ended_at)).first()
         if other:
             return refusal('rented', f"Ce véhicule a été reloué avec le contrat n° {other.pk}.", other)
+        # Revue 8.3 (décision de Simon du 2026-12-17) : absent d'une clôture plus ancienne ou d'un renouvellement
+        status_at_end = self.before_end.get('vehicle_status_at_end')
+        if status_at_end and self.vehicle.status != status_at_end:
+            return refusal('vehicle_status_changed', "Le statut du véhicule a changé depuis la clôture. "
+                                                     "L'annuler effacerait ce changement.")
         if self._end_mileage_entries().filter(is_corrected=True).exists():
             return refusal('mileage_corrected', "Le relevé de cette clôture a été modifié dans l'historique kilométrique. "
                                                 "L'annuler effacerait cette correction.")

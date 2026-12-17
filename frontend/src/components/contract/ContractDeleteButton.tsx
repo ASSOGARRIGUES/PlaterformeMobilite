@@ -19,6 +19,10 @@ const ContractDeleteButton = ({ contract }: { contract: Contract | undefined }) 
     if (diffMinutes > 15) {
         return null;
     }
+    // Un contrat clôturé ne se supprime pas : on annule d'abord la clôture
+    if (contract.status !== "pending" && contract.status !== "waiting") {
+        return null;
+    }
 
     return (
         <CanAccess permKey={"api.delete_contract"}>
