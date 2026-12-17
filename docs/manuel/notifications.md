@@ -34,7 +34,7 @@ La liste ne montre que **ce qui reste à voir**. Une notification en sort dans d
 |---|---|
 | CT bientôt expiré, CT non valable et ses rappels | le véhicule est rentré, ou un CT valable est enregistré |
 | Contre-visite | la contre-visite ou un nouveau CT est enregistré |
-| Problème bloquant | le véhicule est rentré, ou plus rien ne le bloque |
+| Problème bloquant | le véhicule est rentré, ou plus rien ne le bloque. Si la clôture est **annulée**, elle revient, sans nouvel e-mail |
 | Passage en maintenance au retour | le véhicule n'est plus en maintenance |
 
 ⚠️ Une notification lue ne revient pas tant que le problème dure. Elle revient seulement si le problème a été réglé, puis réapparaît (par exemple un CT saisi par erreur, puis corrigé). Seul un CT non valable est **rappelé**. Pour le reste, l'état du véhicule se voit sur sa fiche et dans le garage.

@@ -2,6 +2,7 @@
 import datetime
 from unittest import mock
 
+from django.core import mail
 from django.utils import timezone
 
 from api.models import Contract
@@ -133,6 +134,27 @@ class CancelEndHistoryTestCase(ContractClosingBase):
         for recipient in (self.garagiste, self.responsable):
             self.assertEqual(returns.filter(recipient=recipient).count(), 2)
             self.assertEqual(returns.filter(recipient=recipient, resolved_at__isnull=True).count(), 1)
+
+    def test_cancel_reopens_the_blocking_alert_without_email(self):
+        contract = self.rent()
+        self.validate_critical_inspection()
+        alerts = Notification.objects.filter(kind='blocking_condition')
+        alerts.update(read_at=timezone.now())
+        self.end(contract)
+        self.assertFalse(alerts.filter(resolved_at__isnull=True).exists())
+        emails = len(mail.outbox)
+        self.assertEqual(self.cancel(contract).status_code, 200)
+        self.assertEqual(alerts.count(), 3)
+        self.assertEqual(alerts.filter(resolved_at__isnull=True, read_at__isnull=True).count(), 3)
+        self.assertEqual(len(mail.outbox), emails)
+
+    def test_cancel_keeps_the_alert_settled_once_the_problem_is_gone(self):
+        contract = self.rent()
+        sheet = self.validate_critical_inspection()
+        self.end(contract)
+        sheet.wear_measurements.all().delete()
+        self.assertEqual(self.cancel(contract).status_code, 200)
+        self.assertFalse(Notification.objects.filter(kind='blocking_condition', resolved_at__isnull=True).exists())
 
     def test_cancel_after_a_future_renewal_is_deleted(self):
         contract = self.rent()

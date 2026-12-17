@@ -243,6 +243,15 @@ def refresh_vehicle_notifications(vehicle_pk) -> int:
     return resolve_notifications(opened.filter(settled))
 
 
+def reopen_after_cancel_end(vehicle_pk, ended_at) -> int:
+    """Story 8.3 : la clôture annulée, le véhicule est de nouveau loué. Les alertes « problème à régler » que la clôture
+    avait réglées reviennent, non lues et sans nouvel e-mail ; schedule_refresh les règle de nouveau si le problème a
+    disparu entre-temps. Renvoie leur nombre."""
+    return Notification.objects.filter(
+        vehicle=vehicle_pk, kind='blocking_condition', resolved_at__gte=ended_at,
+    ).update(resolved_at=None, read_at=None)
+
+
 def schedule_refresh(vehicle_pk):
     """À appeler après une action qui peut régler un problème. Après le commit et sans jamais faire échouer l'action ; le
     passage quotidien rattrape ce qui aurait été manqué."""

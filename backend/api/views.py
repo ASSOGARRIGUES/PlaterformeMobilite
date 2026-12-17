@@ -585,8 +585,10 @@ class ContractViewSet(ArchivableModelViewSet):
                 refusal = contract.get_cancel_end_refusal()
                 if refusal:
                     return Response(refusal, status=400)
+                ended_at = contract.ended_at
                 contract.cancel_end(request.user)
-                from garage.notifications import schedule_refresh
+                from garage.notifications import reopen_after_cancel_end, schedule_refresh
+                reopen_after_cancel_end(vehicle.pk, ended_at)
                 schedule_refresh(vehicle.pk)
         return Response(CancelEndContractSerializer(contract, context={'request': request}).data)
 
