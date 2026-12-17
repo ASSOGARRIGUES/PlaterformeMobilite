@@ -6,6 +6,9 @@ import {useApiUrl, useResource, useInvalidate} from "@refinedev/core";
 import {openConfirmModal} from "@mantine/modals";
 import {axiosInstance} from "../../providers/rest-data-provider/utils";
 import usePayContract from "../../hooks/contract/usePayContract";
+import {useState} from "react";
+import useCancelEndWindow from "../../hooks/contract/useCancelEndWindow";
+import CancelEndContractModal from "./CancelEndContractModal";
 
 const ContractExtraActionMenu = ({contract, showEndModal}: {contract: Contract | CompleteContract,showEndModal: (id: number)=>any}) => {
 
@@ -14,6 +17,8 @@ const ContractExtraActionMenu = ({contract, showEndModal}: {contract: Contract |
 
     const invalidate = useInvalidate()
     const {handlePayContract} = usePayContract()
+    const cancelEndMinutesLeft = useCancelEndWindow(contract)
+    const [isCancelEndOpened, setCancelEndOpened] = useState(false)
 
 
     const openModal = async () => {
@@ -41,6 +46,12 @@ const ContractExtraActionMenu = ({contract, showEndModal}: {contract: Contract |
         </Menu.Item>
     )
 
+    const cancelEndItem = (
+        <Menu.Item onClick={(e) => {e.stopPropagation(); setCancelEndOpened(true)}}>
+            Annuler la clôture
+        </Menu.Item>
+    )
+
     const getContractPDFItem = (
         <Menu.Item component="a" href={`${apiUrl}/${resource?.name}/${contract.id}/get_contract_pdf/`} target="_blank" onClick={(e)=>{e.stopPropagation(); openModal()}}>
             Télécharger le contrat
@@ -49,6 +60,8 @@ const ContractExtraActionMenu = ({contract, showEndModal}: {contract: Contract |
 
 
     return (
+        // Un clic dans la fenêtre ne doit pas ouvrir la ligne du tableau
+        <span onClick={(e) => e.stopPropagation()}>
         <Menu>
             <Menu.Target>
                 <ActionIcon variant="subtle" onClick={(e)=>e.stopPropagation()}>
@@ -58,8 +71,11 @@ const ContractExtraActionMenu = ({contract, showEndModal}: {contract: Contract |
             <Menu.Dropdown>
                 {contract.status === ContractStatusEnum.over || contract.status === ContractStatusEnum.payed ? getContractPDFItem : endContractItem}
                 {contract.status === ContractStatusEnum.over ? payContractItem : ""}
+                {cancelEndMinutesLeft > 0 && cancelEndItem}
             </Menu.Dropdown>
         </Menu>
+        <CancelEndContractModal contractId={isCancelEndOpened ? contract.id : undefined} onClose={() => setCancelEndOpened(false)}/>
+        </span>
     )
 }
 

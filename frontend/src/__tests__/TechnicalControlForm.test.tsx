@@ -7,16 +7,20 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { TechnicalControl } from '../types/garage'
 
 let record: TechnicalControl
+let readerStatus = 'idle'
+const create = vi.fn()
+const captureMessage = vi.hoisted(() => vi.fn())
+vi.mock('@sentry/react', () => ({ captureMessage }))
 
 vi.mock('@refinedev/core', () => ({
   useGo: () => vi.fn(),
   useInvalidate: () => vi.fn(),
-  useCreate: () => ({ mutate: vi.fn(), isLoading: false }),
+  useCreate: () => ({ mutate: create, isLoading: false }),
   useUpdate: () => ({ mutate: vi.fn(), isLoading: false }),
   useList: () => ({ data: { data: [] } }),
-  useOne: ({ resource }: { resource: string }) => (resource === 'vehicle'
+  useOne: ({ resource, queryOptions }: { resource: string; queryOptions?: { enabled?: boolean } }) => (resource === 'vehicle'
     ? { data: { data: { id: 4, brand: 'Renault', modele: 'Clio', imat: 'AB-123-CD', type: 'voiture', kilometer: 120000 } }, isError: false }
-    : { data: { data: record }, isError: false }),
+    : { data: queryOptions?.enabled === false ? undefined : { data: record }, isError: false }),
 }))
 vi.mock('../hooks/useAccessControl', () => ({ default: () => ({ isAuthorized: () => true }) }))
 vi.mock('../hooks/garage/useGarageConfig', () => ({
@@ -24,7 +28,7 @@ vi.mock('../hooks/garage/useGarageConfig', () => ({
 }))
 const readPv = vi.fn()
 vi.mock('../hooks/garage/usePvReader', () => ({
-  usePvReader: () => ({ status: 'idle', progress: 0, reading: null, read: readPv, cancel: vi.fn(), preload: vi.fn() }),
+  usePvReader: () => ({ status: readerStatus, progress: 0, reading: null, read: readPv, cancel: vi.fn(), preload: vi.fn() }),
 }))
 vi.mock('@mantine/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mantine/hooks')>()),
@@ -99,5 +103,56 @@ describe('TechnicalControlForm — nouveau PV en modification', () => {
     expect(readPv).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Lire le PV' }))
     expect(readPv).toHaveBeenCalledWith(file)
+  })
+})
+
+describe('TechnicalControlForm — CT enregistré après un échec de lecture', () => {
+  /** Saisie manuelle complète d'un nouveau CT, puis enregistrement. */
+  const createWith = async (status: string) => {
+    readerStatus = status
+    captureMessage.mockClear()
+    create.mockReset()
+    create.mockImplementation((_params, { onSuccess }) => onSuccess({ data: control({ id: 7 }) }))
+    URL.createObjectURL = () => 'blob:pv'
+    render(
+      <MantineProvider>
+        <MemoryRouter initialEntries={['/vehicle/4/technical-control/create']}>
+          <Routes>
+            <Route path="/vehicle/:id/technical-control/create" element={<TechnicalControlForm />} />
+            <Route path="*" element={null} />
+          </Routes>
+        </MemoryRouter>
+      </MantineProvider>,
+    )
+    fireEvent.change(document.querySelector('input[accept="application/pdf"]') as HTMLInputElement, {
+      target: { files: [new File(['%PDF-1.4'], 'pv.pdf', { type: 'application/pdf' })] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Date du contrôle/ }))
+    // Le 1er du mois affiché (le 1er du mois suivant, aussi visible, vient après)
+    fireEvent.click((await screen.findAllByRole('button', { name: /^1 / }))[0])
+    fireEvent.change(screen.getByLabelText(/Kilométrage relevé/), { target: { value: '121000' } })
+    fireEvent.click(screen.getByText('Favorable'))
+    fireEvent.change(screen.getByLabelText(/Immatriculation lue sur le PV/), { target: { value: 'AB-123-CD' } })
+    const save = screen.getByText('Enregistrer le CT').closest('button') as HTMLElement
+    await waitFor(() => expect(save.getAttribute('aria-disabled')).not.toBe('true'))
+    expect(captureMessage).not.toHaveBeenCalled()
+    fireEvent.click(save)
+    expect(create).toHaveBeenCalledOnce()
+  }
+  afterEach(() => { readerStatus = 'idle' })
+
+  it('lecture ratée : Sentry reçoit les identifiants du CT et du véhicule', async () => {
+    await createWith('failed')
+    expect(captureMessage).toHaveBeenCalledOnce()
+    expect(captureMessage).toHaveBeenCalledWith('CT enregistré après un échec de lecture du PV', {
+      level: 'warning',
+      tags: { feature: 'pv-reading', technical_control: 7, vehicle: 4 },
+      extra: { url: `${window.location.origin}/vehicle/4/technical-control/7` },
+    })
+  })
+
+  it('sans échec de lecture : rien ne remonte', async () => {
+    await createWith('done')
+    expect(captureMessage).not.toHaveBeenCalled()
   })
 })

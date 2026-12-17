@@ -1,13 +1,11 @@
-import {Button, Text} from "@mantine/core";
-import {BaseKey, useDelete, useGo} from "@refinedev/core";
+import {Button} from "@mantine/core";
 import {Contract} from "../../types/contract";
 import CanAccess from "../CanAccess";
-import {openConfirmModal} from "@mantine/modals";
+import useDeleteContract from "../../hooks/contract/useDeleteContract";
 
 const ContractDeleteButton = ({ contract }: { contract: Contract | undefined }) => {
 
-    const { mutate } = useDelete();
-    const go = useGo();
+    const {askToDeleteContract} = useDeleteContract();
 
 
     if (!contract) return null;
@@ -21,41 +19,16 @@ const ContractDeleteButton = ({ contract }: { contract: Contract | undefined }) 
     if (diffMinutes > 15) {
         return null;
     }
-
-    const askForConfirmation = () => {
-        //Show a confirmation dialog
-        //If the user confirms, delete
-        //If the user cancels, do nothing
-
-        openConfirmModal({
-            title: "Supprimer le contrat",
-            children: (
-                <Text size="sm">
-                    Êtes-vous sûr de vouloir supprimer ce contrat ? <br/>
-                    Cette action est <b><u>irréversible</u></b>.
-                </Text>
-            ),
-            labels: {confirm: "Supprimer", cancel: "Annuler"},
-            confirmProps: {color: "red"},
-            onConfirm: () => {
-                //Delete the contract
-                mutate({
-                    resource: "contract",
-                    id: contract.id
-                }, {
-                    onSuccess: () => {
-                        go({to: "/contract"})
-                    }
-                });
-            }
-        })
+    // Un contrat clôturé ne se supprime pas : on annule d'abord la clôture
+    if (contract.status !== "pending" && contract.status !== "waiting") {
+        return null;
     }
 
     return (
         <CanAccess permKey={"api.delete_contract"}>
             <Button
                 color="red"
-                onClick={askForConfirmation}
+                onClick={() => askToDeleteContract(contract.id)}
             >
                 Supprimer
             </Button>

@@ -16,6 +16,7 @@ import {
 } from '@tabler/icons-react'
 import Compressor from 'compressorjs'
 import dayjs from 'dayjs'
+import * as Sentry from '@sentry/react'
 import { ErrorComponent } from '../../../components/ErrorComponent'
 import { PAGE_BAR_BOTTOM, PageBar } from '../../../components/layout/PageBar'
 import { ScanViewer } from '../../../components/garage/technicalControl/ScanViewer'
@@ -374,6 +375,14 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     }
     if (scan?.dataUrl) payload.scan = scan.dataUrl
     const onSuccess = ({ data }: { data: TechnicalControlSaveResponse }) => {
+      // Lecture automatique ratée : retrouver depuis Sentry le scan et les valeurs saisies à la main
+      if (reader.status === 'failed') {
+        Sentry.captureMessage('CT enregistré après un échec de lecture du PV', {
+          level: 'warning',
+          tags: { feature: 'pv-reading', technical_control: data.id, vehicle: vehicle.id },
+          extra: { url: `${window.location.origin}${technicalControlRoute(vehicle.id, data.id)}` },
+        })
+      }
       invalidate({ resource: 'vehicle', invalidates: ['list', 'detail'], id: vehicle.id })
       // Toute la ressource : le détail du CT d'origine doit aussi voir sa contre-visite
       invalidate({ resource: RESOURCE, invalidates: ['all'] })

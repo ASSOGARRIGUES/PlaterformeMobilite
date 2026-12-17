@@ -10,7 +10,7 @@ from .models import Vehicle, Beneficiary, Contract, Parking
 class ContractAdmin(admin.ModelAdmin):
     # Show all fields in the list view
     list_display = ('id','vehicle', 'beneficiary', 'start_date', 'end_date', 'status', 'price', 'deposit', 'start_kilometer', 'end_kilometer', 'pdf')
-    readonly_fields = ('created_by', 'created_at')
+    readonly_fields = ('created_by', 'created_at', 'ended_by', 'before_end', 'end_cancelled_by', 'end_cancelled_at')
 
     def pdf(self, obj):
         contract_url = reverse('contract-get-contract-pdf', args=[obj.pk])

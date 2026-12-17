@@ -44,6 +44,8 @@ import {useGoBack} from "../../hooks/useReturnTo";
 import ContractStatusBadge from "../../components/contract/ContractStatusBadge";
 import CanAccess from "../../components/CanAccess";
 import ContractDeleteButton from "../../components/contract/ContractDeleteButton";
+import CancelEndContractButton from "../../components/contract/CancelEndContractButton";
+import useCancelEndWindow from "../../hooks/contract/useCancelEndWindow";
 
 const ContractShow = () => {
 
@@ -61,6 +63,8 @@ const ContractShow = () => {
     const { queryResult: showResponse } = useShow<Contract>()
 
     const contractResponse  = showResponse.data?.data as Contract | undefined;
+
+    const cancelEndMinutesLeft = useCancelEndWindow(contractResponse)
 
     const beneficiary = contractResponse?.beneficiary
     const vehicle = contractResponse?.vehicle
@@ -208,6 +212,9 @@ const ContractShow = () => {
                             <Stack style={{padding:"0 1.5em"}}>
                                 <Center><Title order={3}>Actions</Title></Center>
                                 <Group>
+                                    {contractResponse && cancelEndMinutesLeft > 0 ? (
+                                        <CancelEndContractButton contract={contractResponse} minutesLeft={cancelEndMinutesLeft}/>
+                                    ) : (
                                     <Tooltip label="Ce contrat ne peut être clôturé car il n'est pas actuellement en cours." disabled={contractResponse?.status==ContractStatusEnum.pending}>
                                         <span style={{flex:"auto"}}>
                                             <Button style={{width:"100%"}} color="red" variant="outline" onClick={()=>showEndModal(contractResponse?.id)} disabled={contractResponse?.status!=ContractStatusEnum.pending}>
@@ -215,6 +222,7 @@ const ContractShow = () => {
                                             </Button>
                                         </span>
                                     </Tooltip>
+                                    )}
 
                                     {contractResponse? (
                                         <ContractNewPaymentButton contract={contractResponse} variant="button"/>
