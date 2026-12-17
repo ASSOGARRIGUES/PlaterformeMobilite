@@ -7,6 +7,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { showNotification } from '@mantine/notifications'
 import { PageBar, PageBarProvider, PageBarSlot, usePageRefreshable } from '../components/layout/PageBar'
 import { PullToRefresh } from '../components/layout/PullToRefresh'
+import { REFRESH_TIMEOUT } from '../hooks/useRefreshPage'
 
 const go = vi.fn()
 vi.mock('@refinedev/core', () => ({ useGo: () => go, useResource: () => ({ resource: { meta: { label: 'Véhicules' } } }) }))
@@ -33,9 +34,10 @@ function Data() {
 function Zone({ children }: { children: React.ReactNode }) {
   return <PullToRefresh enabled={usePageRefreshable()}>{children}</PullToRefresh>
 }
+let client: QueryClient
 const app = (page: React.ReactNode, path = '/vehicle/1') => render(
   <MantineProvider>
-    <QueryClientProvider client={new QueryClient({ logger: { log: () => undefined, warn: () => undefined, error: () => undefined } })}>
+    <QueryClientProvider client={client = new QueryClient({ logger: { log: () => undefined, warn: () => undefined, error: () => undefined } })}>
       <MemoryRouter initialEntries={[path]}>
         <PageBarProvider>
           <header><PageBarSlot /></header>
@@ -93,6 +95,15 @@ describe('Barre unique', () => {
     act(() => leave.mock.calls[0][0]())
     expect(onBack).toHaveBeenCalledOnce()
   })
+
+  it('fil d’Ariane : le lien garde l’onglet ; Ctrl-clic ouvre un nouvel onglet sans passer par `leave`', () => {
+    const leave = vi.fn()
+    app(<PageBar title="Contrôle" leave={leave} crumbs={[{ label: 'Clio', to: '/vehicle/1', query: { tab: 'technical-controls' } }]} />)
+    const link = screen.getByRole('link', { name: 'Clio' })
+    expect(link.getAttribute('href')).toBe('/vehicle/1?tab=technical-controls')
+    fireEvent.click(link, { ctrlKey: true })
+    expect(leave).not.toHaveBeenCalled()
+  })
 })
 
 describe('Actualiser', () => {
@@ -127,10 +138,40 @@ describe('Actualiser', () => {
     app(<PageBar title="Clio" />)
     await screen.findByText('Valeur : 1')
     online = false
-    fireEvent.click(screen.getByRole('button', { name: 'Actualiser les données' }))
+    const button = screen.getByRole('button', { name: 'Actualiser les données' })
+    fireEvent.click(button)
     expect(showNotification).toHaveBeenCalledOnce()
     expect(load).toHaveBeenCalledOnce()
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(button.hasAttribute('data-loading')).toBe(false)
+  })
+
+  it('relancée par une autre (enregistrement, changement d’Action) : aucun message d’échec', async () => {
+    app(<PageBar title="Clio" />)
+    await screen.findByText('Valeur : 1')
+    load.mockImplementationOnce(() => new Promise(() => undefined)).mockImplementation(async () => 3)
+    fireEvent.click(screen.getByRole('button', { name: 'Actualiser les données' }))
+    await act(() => client.invalidateQueries())
+    await screen.findByText('Valeur : 3')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Actualiser les données' }).hasAttribute('data-loading')).toBe(false))
+    expect(showNotification).not.toHaveBeenCalled()
+  })
+
+  it('sans réponse : abandon au bout du délai, les données restent et un message le dit', async () => {
+    app(<PageBar title="Clio" />)
+    await screen.findByText('Valeur : 1')
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      load.mockImplementation(() => new Promise(() => undefined))
+      const button = screen.getByRole('button', { name: 'Actualiser les données' })
+      fireEvent.click(button)
+      await waitFor(() => expect(button.hasAttribute('data-loading')).toBe(true))
+      await act(async () => { vi.advanceTimersByTime(REFRESH_TIMEOUT) })
+      await waitFor(() => expect(showNotification).toHaveBeenCalledOnce())
+      expect(button.hasAttribute('data-loading')).toBe(false)
+      expect(screen.getByText('Valeur : 1')).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('tirer au-delà du seuil recharge ; en deçà, ou de côté, rien', async () => {

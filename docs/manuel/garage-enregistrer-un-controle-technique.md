@@ -95,7 +95,7 @@ La date limite est le **dernier jour valide** : un CT favorable du 14/05/2025 es
 
 ## 4. Ce que dit le statut
 
-La ligne **Contrôle technique** des Informations du véhicule est visible par tous ceux qui voient le véhicule. Sur téléphone, un badge court s'ajoute dans l'en-tête quand le statut est orange ou rouge.
+La ligne **Contrôle technique** des Informations du véhicule est visible par tous ceux qui voient le véhicule. Sur téléphone, un badge court s'ajoute à côté du statut du véhicule, juste sous la barre du haut, quand le statut est orange ou rouge.
 
 | Statut | Ce que je vois | Ce que je fais |
 |---|---|---|

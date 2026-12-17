@@ -16,7 +16,7 @@ import { NotificationsDrawer } from '../notifications/NotificationsDrawer'
 export function AccountMenuContent({ onClose, onOpenNotifications }: { onClose: () => void; onOpenNotifications?: () => void }) {
   const { data } = useGetIdentity()
   const user = data as WhoAmI | undefined
-  const { unread, critical } = useUnreadNotifications()
+  const { unread, count, critical } = useUnreadNotifications()
   return (
     <Stack gap="sm" style={{ minWidth: 180 }}>
       {user?.first_name && <Text size="sm" fw={500}>{user.first_name} {user.last_name}</Text>}
@@ -29,10 +29,11 @@ export function AccountMenuContent({ onClose, onOpenNotifications }: { onClose: 
           >
             <IconBell size={20} />
             <Text size="sm" fw={500} flex={1}>Notifications</Text>
-            {unread > 0 && <Badge color={critical ? 'red.9' : 'blue.9'} circle>{unread}</Badge>}
+            {unread > 0 && <Badge color={critical ? 'red.9' : 'blue.9'} circle={unread < 100}>{count}</Badge>}
           </UnstyledButton>
           <Divider />
-          <ActionSelector />
+          {/* Liste rendue dans le menu : rendue ailleurs, la toucher fermerait le menu avant que le choix soit pris */}
+          <ActionSelector comboboxProps={{ withinPortal: false }} />
         </>
       )}
       <CanAccess permKey="garage.manage_inspection">
@@ -49,10 +50,10 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const { data } = useGetIdentity()
   const user = data as WhoAmI | undefined
-  const { unread, critical, label } = useUnreadNotifications()
+  const { unread, count, critical, label } = useUnreadNotifications()
   const location = useLocation()
-  // Retour Android : la page change sous la liste, qui resterait ouverte
-  useEffect(() => setNotificationsOpen(false), [location.pathname])
+  // Retour Android : la page change sous le menu et la liste, qui resteraient ouverts
+  useEffect(() => { setOpened(false); setNotificationsOpen(false) }, [location.pathname])
 
   const initials = `${user?.first_name?.[0] ?? ''}${user?.last_name?.[0] ?? ''}`.toUpperCase()
   return (
@@ -60,7 +61,7 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
       <Popover opened={opened} onChange={setOpened} position="bottom-end" shadow="md" radius="md" trapFocus returnFocus>
         <Popover.Target>
           <ActionIcon variant="transparent" size={48} onClick={() => setOpened((o) => !o)} aria-label={compact && label ? `Compte, ${label}` : 'Compte'} aria-haspopup="dialog" aria-expanded={opened}>
-            <Indicator label={unread} disabled={!compact || unread === 0} size={18} offset={4} color={critical ? 'red.9' : 'blue.9'} processing={critical}>
+            <Indicator label={count} disabled={!compact || unread === 0} size={18} offset={4} color={critical ? 'red.9' : 'blue.9'} processing={critical}>
               <Avatar size={34} radius="xl" variant="white" color="brand" src={user?.avatar} alt="">{initials}</Avatar>
             </Indicator>
           </ActionIcon>

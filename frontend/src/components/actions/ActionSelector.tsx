@@ -1,7 +1,8 @@
 import { useUserActions } from "../../context/UserActionsProvider";
+import {ComboboxProps} from "@mantine/core";
 import ActionSelect from "./ActionSelect";
 
-const ActionSelector = () => {
+const ActionSelector = ({comboboxProps}: {comboboxProps?: ComboboxProps}) => {
 
     //Use the user action context to get the user actions
     const userActions = useUserActions();
@@ -17,6 +18,7 @@ const ActionSelector = () => {
                 userActions.changeCurrentAction(value?.id);}
             }
             value={userActions.current_action}
+            comboboxProps={comboboxProps}
         />
 
     );

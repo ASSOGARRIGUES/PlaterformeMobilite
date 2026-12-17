@@ -7,6 +7,8 @@ import { PAGE_BAR_BOTTOM } from './PageBar'
 /** Descente du rond (px) à partir de laquelle relâcher recharge les données. */
 export const PULL_THRESHOLD = 60
 const PULL_MAX = 90
+/** Le geste ne part pas d'un champ, d'un curseur ni d'une liste déroulante rendue sur place (filtres des listes). */
+const NO_PULL = '[role="slider"], [role="listbox"], input, textarea, select, [contenteditable="true"]'
 
 /** Vrai si la fenêtre et tous les blocs défilants sous le doigt sont tout en haut (les listes ont leur propre défilement). */
 const atTop = (target: Element, root: Element) => {
@@ -43,7 +45,7 @@ export function PullToRefresh({ enabled, style, children }: { enabled: boolean; 
     const onStart = (event: TouchEvent) => {
       reset()
       const target = event.target as Element
-      if (event.touches.length !== 1 || target.closest('[role="slider"], input, textarea') || !atTop(target, root)) return
+      if (event.touches.length !== 1 || target.closest(NO_PULL) || !atTop(target, root)) return
       start = { x: event.touches[0].clientX, y: event.touches[0].clientY }
     }
     const onMove = (event: TouchEvent) => {

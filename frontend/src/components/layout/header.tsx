@@ -10,8 +10,8 @@ const Header = ({ isMobile, isPWAMobile }: { isMobile: boolean; isPWAMobile: boo
   <AppShell.Header
     withBorder={false}
     bg="brand"
-    // Contour de focus blanc : le bleu par défaut ne se voit pas sur ce fond
-    style={{ paddingTop: 'env(safe-area-inset-top)', '--mantine-primary-color-filled': 'white' }}
+    className="app-bar"
+    style={{ paddingTop: 'env(safe-area-inset-top)' }}
   >
     <Group h="100%" gap={4} px={4} wrap="nowrap">
       {!isPWAMobile && <HamburgerMenu />}

@@ -23,10 +23,10 @@ export function GarageBottomNav() {
   const [fabOpen, setFabOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
-  const { unread, critical, label } = useUnreadNotifications()
+  const { unread, count, critical, label } = useUnreadNotifications()
 
-  // Retour Android : la page change sous la liste, qui resterait ouverte (la barre du bas n'est pas démontée)
-  useEffect(() => setNotificationsOpen(false), [location.pathname])
+  // Retour Android : la page change sous le menu « Compte » et la liste, qui resteraient ouverts (la barre du bas n'est pas démontée)
+  useEffect(() => { setAccountOpen(false); setNotificationsOpen(false) }, [location.pathname])
 
   const isActive = (path: string) =>
     location.pathname === path || location.pathname.startsWith(path + '/')
@@ -163,7 +163,7 @@ export function GarageBottomNav() {
               style={navItemStyle(false)}
               aria-label={label ? `Compte, ${label}` : undefined}
             >
-              <Indicator label={unread} disabled={unread === 0} size={18} color={critical ? 'red.9' : 'blue.9'} processing={critical}>
+              <Indicator label={count} disabled={unread === 0} size={18} color={critical ? 'red.9' : 'blue.9'} processing={critical}>
                 <IconUserCircle size={22} style={{ display: 'block' }} />
               </Indicator>
               <Text size="xs">Compte</Text>

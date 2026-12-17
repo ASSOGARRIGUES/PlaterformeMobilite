@@ -66,6 +66,7 @@ export type PageBarProps = {
 }
 
 const direct = (navigate: () => void) => navigate()
+const crumbHref = (crumb: Crumb) => crumb.query ? `${crumb.to}?${new URLSearchParams(crumb.query)}` : crumb.to
 
 function RefreshButton() {
   const { refresh, refreshing } = useRefreshPage()
@@ -94,8 +95,13 @@ export function PageBarContent({ title, subtitle, badge, crumbs, onBack, backLab
         {withCrumbs && (
           <Box component="nav" aria-label="Fil d'Ariane"><Breadcrumbs separator="›" separatorMargin={6} fz={12} lh={1.35} styles={{ root: { flexWrap: 'nowrap' }, separator: { color: 'inherit' } }}>
             {crumbs.map((crumb) => (
-              <Anchor key={crumb.to + (crumb.query?.tab ?? '')} href={crumb.to} inherit c="white" underline="always" truncate
-                onClick={(event) => { event.preventDefault(); leave(() => go({ to: crumb.to, query: crumb.query })) }}>
+              <Anchor key={crumbHref(crumb)} href={crumbHref(crumb)} inherit c="white" underline="always" truncate
+                onClick={(event) => {
+                  // Ctrl/Cmd/Maj-clic, clic du milieu : nouvel onglet, comme un lien ordinaire
+                  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+                  event.preventDefault()
+                  leave(() => go({ to: crumb.to, query: crumb.query }))
+                }}>
                 {crumb.label}
               </Anchor>
             ))}

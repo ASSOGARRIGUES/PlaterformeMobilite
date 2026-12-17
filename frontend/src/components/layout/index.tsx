@@ -1,7 +1,7 @@
 import React, {CSSProperties} from "react";
 import { ThemedLayoutContextProvider } from "@refinedev/mantine";
 import Header from "./header";
-import {AppShell} from "@mantine/core";
+import {AppShell, useMantineTheme} from "@mantine/core";
 import type { RefineThemedLayoutV2Props } from "@refinedev/mantine";
 import NavBar from "./sider";
 import {useThemedLayoutContext} from "@refinedev/mantine";
@@ -31,7 +31,9 @@ const LayoutContent: React.FC<RefineThemedLayoutV2Props> = ({Title, children}) =
     const { siderCollapsed, mobileSiderOpen } = useThemedLayoutContext();
     const navBarWidth = siderCollapsed ? 80 : 200;
 
-    const isMobile = !!useMediaQuery('(max-width: 768px)', false, {getInitialValueInEffect: false})
+    // Même seuil que la barre et les pages : sinon, entre les deux, ni bouton Actualiser ni geste
+    const theme = useMantineTheme();
+    const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, {getInitialValueInEffect: false})
     const isStandalone = !!useMediaQuery('(display-mode: standalone)', false, {getInitialValueInEffect: false})
     const location = useLocation()
     const refreshable = usePageRefreshable()
@@ -43,7 +45,7 @@ const LayoutContent: React.FC<RefineThemedLayoutV2Props> = ({Title, children}) =
     const bottomNavHeight = 'calc(64px + env(safe-area-inset-bottom))';
     const pagePadding = hasInlineOfflineBanner(location.pathname) && isMobile ? '0px' : isMobile ? '12px' : '16px';
 
-    const pageHeight = `calc(100vh - ${headerHeight} - ${pagePadding} - ${showBottomNav ? bottomNavHeight : '0px'})`;
+    const pageHeight = `calc(var(--viewport-height) - ${headerHeight} - ${pagePadding} - ${showBottomNav ? bottomNavHeight : '0px'})`;
 
     return (
         <div style={{'--page-bar-height': headerHeight, '--page-height': pageHeight} as CSSProperties}>
@@ -58,7 +60,7 @@ const LayoutContent: React.FC<RefineThemedLayoutV2Props> = ({Title, children}) =
 
                 <AppShell.Main
                     pt={`calc(${headerHeight} + ${pagePadding})`}
-                    style={{backgroundColor: "var(--mantine-color-scheme-dark)", minHeight: "100vh"}}
+                    style={{backgroundColor: "var(--mantine-color-scheme-dark)", minHeight: "var(--viewport-height)"}}
                 >
                     {!hasInlineOfflineBanner(location.pathname) && <OfflineBanner />}
                     <ErrorBoundary FallbackComponent={ErrorFallback}>
