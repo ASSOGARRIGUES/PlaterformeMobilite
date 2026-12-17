@@ -165,7 +165,7 @@ const VehicleShowContent = () => {
             <EndContractModal {...endModalForm}/>
 
             <PageBar
-                title={<VehicleBadge vehicle={vehicle} noLink noColor/>}
+                title={vehicle ? <VehicleBadge vehicle={vehicle} noLink noColor/> : "Véhicule"}
                 badge={vehicle && <VehicleStatusBadge vehicle={vehicle}/>}
                 crumbs={[{label: "Véhicules", to: "/vehicle"}]}
                 subtitle={vehicle && <><Text span inherit ff="monospace" className="sentry-mask">{vehicle.imat}</Text> · {humanizeNumber(vehicle.kilometer)} km</>}

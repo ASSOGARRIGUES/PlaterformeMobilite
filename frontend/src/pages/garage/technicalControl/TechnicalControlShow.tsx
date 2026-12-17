@@ -79,7 +79,8 @@ const TechnicalControlShow = () => {
       subtitle={vehicleLine}
       crumbs={[
         { label: 'Véhicules', to: '/vehicle' },
-        { label: <span className="sentry-mask">{vehicle?.imat ?? 'Véhicule'}</span>, to: `/vehicle/${vehicleId}` },
+        // Sur ordinateur, le sous-titre est masqué par le fil d'Ariane : le maillon porte la marque et le modèle
+        { label: vehicle ? <>{vehicle.brand} {vehicle.modele} · <span className="sentry-mask">{vehicle.imat}</span></> : 'Véhicule', to: `/vehicle/${vehicleId}` },
         { label: 'CT', to: `/vehicle/${vehicleId}`, query: { tab: 'technical-controls' } },
       ]}
       onBack={back}

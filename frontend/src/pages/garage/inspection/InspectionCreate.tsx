@@ -72,7 +72,8 @@ const InspectionCreate = () => {
         successNotification: false,
         errorNotification: false,
       })
-      go({ to: `/garage/inspection/${response.data.id}` })
+      // Remplace la création dans l'historique : y revenir (flèche, retour Android) recréerait une fiche
+      go({ to: `/garage/inspection/${response.data.id}`, type: 'replace' })
     } catch (error) {
       creatingRef.current = false
       // 400 = une fiche est déjà ouverte sur ce véhicule (par véhicule, quel qu'en soit l'auteur) -> on l'ouvre
@@ -101,7 +102,7 @@ const InspectionCreate = () => {
   useEffect(() => {
     if (conflictVehicle == null || !conflictFetched) return
     const existing = conflictData?.data?.[0]
-    if (existing) go({ to: `/garage/inspection/${existing.id}` })
+    if (existing) go({ to: `/garage/inspection/${existing.id}`, type: 'replace' })
     else setCreateError(CREATE_ERROR)
   }, [conflictVehicle, conflictData, conflictFetched, go])
 

@@ -17,8 +17,6 @@ import VehicleSearchTooltip from "../../components/Vehicle/VehicleSearchTooltip"
 import VehicleAvatar from "../../components/Vehicle/VehicleAvatar";
 import {DataTableRowClickHandler} from "mantine-datatable";
 import VehicleBadge from "../../components/Vehicle/VehicleBadge";
-import {useMantineTheme} from "@mantine/core";
-import {useMediaQuery} from "@mantine/hooks";
 import VehicleStatusFilter from "../../components/Vehicle/filters/VehicleStatusFilter";
 import VehicleTypeFilter from "../../components/Vehicle/filters/VehicleTypeFilter";
 
@@ -26,8 +24,6 @@ import VehicleTypeFilter from "../../components/Vehicle/filters/VehicleTypeFilte
 const VehicleList = () => {
     const [total, setTotal] = useState<number>();
 
-    const theme = useMantineTheme();
-    const smallerThanMd = useMediaQuery(`(max-width: ${theme.breakpoints.md})`);
 
     const go = useGo();
     const getToPath = useGetToPath();

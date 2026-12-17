@@ -174,7 +174,7 @@ const ContractShow = () => {
             <Stack style={{minHeight:PAGE_HEIGHT}} >
 
                 <PageBar
-                    title={`Contrat ${contractResponse?.id ?? ""}`}
+                    title={contractResponse ? `Contrat ${contractResponse.id}` : "Contrat"}
                     badge={contractResponse && <ContractStatusBadge contract={contractResponse}/>}
                     crumbs={[{label: "Contrats", to: "/contract"}]}
                     subtitle={contractResponse && <><BeneficiaryBadge beneficiary={beneficiary} noLink/> · jusqu'au {humanizeDate(contractResponse.ended_at ?? contractResponse.end_date)}</>}

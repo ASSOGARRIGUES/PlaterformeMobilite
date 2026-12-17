@@ -3,6 +3,7 @@ import { Alert, Box, Button, Group, Loader, Paper, Stack, Text, UnstyledButton }
 import { IconChevronRight, IconCloudCheck, IconCloudX, IconPencil, IconRefresh, IconAlertCircle } from '@tabler/icons-react'
 import { plural } from '../../../constants'
 import { GroupStatus, useSaveEngine } from '../../../hooks/garage/useSaveEngine'
+import { PAGE_BAR_BOTTOM } from '../../layout/PageBar'
 
 type Engine = ReturnType<typeof useSaveEngine>
 
@@ -90,7 +91,7 @@ export function EditBar({ engine, desk = false }: { engine: Engine; desk?: boole
       px="sm"
       py={10}
       radius="md"
-      style={{ border: '1px solid var(--mantine-color-brand-2)', position: desk ? 'static' : 'sticky', top: desk ? undefined : 8, zIndex: 4 }}
+      style={{ border: '1px solid var(--mantine-color-brand-2)', position: desk ? 'static' : 'sticky', top: desk ? undefined : `calc(${PAGE_BAR_BOTTOM} + 8px)`, zIndex: 4 }}
     >
       <Group gap={8} wrap="nowrap">
         <IconPencil size={17} color="var(--mantine-color-brand-filled)" aria-hidden />

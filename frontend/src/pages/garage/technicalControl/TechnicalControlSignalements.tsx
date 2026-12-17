@@ -133,7 +133,7 @@ const TechnicalControlSignalements = () => {
     <PageBar
       title="Suivi d'entretien"
       subtitle={<>
-        {vehicle ? <><Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text> · </> : null}
+        {vehicle ? <>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text> · </> : null}
         {ctTitle(control)}{control.original ? ` (CT d'origine du ${ctDate(control.original.date)})` : ''}
       </>}
       onBack={backToControl}

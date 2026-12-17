@@ -71,7 +71,8 @@ export function TechnicalControlsPanel({ vehicleId, summary }: { vehicleId: numb
   const reference = controls.find((control) => control.id === summary?.id)
   const counterVisit = () => go({ to: technicalControlCreateRoute(vehicleId, reference?.original?.id ?? summary?.id ?? undefined) })
 
-  if (isError) {
+  // Une actualisation ratée garde les données : l'erreur ne s'affiche que s'il n'y a rien à montrer (story 5.5)
+  if (isError && !data) {
     return (
       <StateBlock icon={<IconCloudX size={30} aria-hidden />} tone="red" title="Impossible de charger les contrôles techniques">
         <div role="alert"><Text fz={13.5} c="dimmed">La connexion au serveur a échoué.</Text></div>

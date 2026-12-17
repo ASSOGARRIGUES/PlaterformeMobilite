@@ -99,7 +99,7 @@ const VehicleTransfer = () => {
             <PageBar
                 title="Transférer le véhicule"
                 subtitle={vehicle && <VehicleBadge vehicle={vehicle} noLink noColor/>}
-                crumbs={[{label: "Véhicules", to: "/vehicle"}, {label: <VehicleBadge vehicle={vehicle} noLink noColor/>, to: `/vehicle/${id}`}]}
+                crumbs={[{label: "Véhicules", to: "/vehicle"}, {label: vehicle ? <VehicleBadge vehicle={vehicle} noLink noColor/> : "Véhicule", to: `/vehicle/${id}`}]}
                 onBack={goBack}
                 backLabel="Quitter la saisie"
                 refreshable={false}

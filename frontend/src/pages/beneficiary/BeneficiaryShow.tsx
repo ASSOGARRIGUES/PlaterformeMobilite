@@ -97,7 +97,7 @@ const BeneficiaryShow = () => {
 
             <Stack style={smallerThanMd ? {minHeight:PAGE_HEIGHT} : {height:PAGE_HEIGHT}}>
 
-                <PageBar title={<BeneficiaryBadge beneficiary={beneficiary} noLink/>} crumbs={[{label: "Bénéficiaires", to: "/beneficiary"}]} onBack={goBack}/>
+                <PageBar title={beneficiary ? <BeneficiaryBadge beneficiary={beneficiary} noLink/> : "Bénéficiaire"} crumbs={[{label: "Bénéficiaires", to: "/beneficiary"}]} onBack={goBack}/>
 
                 <BeneficiaryCard beneficiary={beneficiary} withEdit />
 

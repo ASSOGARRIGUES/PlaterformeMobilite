@@ -128,7 +128,8 @@ export function MaintenanceTab({ summary, isLoading, isError }: MaintenanceTabPr
   const groups = useMemo(() => (summary ? groupMaintenanceTasks(summary) : null), [summary])
   const signalements = useMemo(() => (summary ? sortedSignalements(summary) : []), [summary])
 
-  if (isError) return <Text c="dimmed">Impossible de charger l&apos;entretien du véhicule.</Text>
+  // Une actualisation ratée garde les données : l'erreur ne s'affiche que s'il n'y a rien à montrer (story 5.5)
+  if (isError && !summary) return <Text c="dimmed">Impossible de charger l&apos;entretien du véhicule.</Text>
 
   if (isLoading || !summary || !groups) {
     return (
