@@ -46,7 +46,7 @@ const BillPDFButton = ({contract, variant="icon"}: {contract: Contract | Complet
     }
 
     return (
-        <Tooltip label={disabled ? "Le contrat doit être clôturé pour télécharger la facture" : "Télécharger la facture"} position="bottom" openDelay={200}>
+        <Tooltip label={disabled ? "Le contrat doit être clôturé pour télécharger le bilan de participation" : "Télécharger le bilan de participation"} position="bottom" openDelay={200}>
             <span>
                 {content}
             </span>

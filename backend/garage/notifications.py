@@ -106,13 +106,14 @@ def notify_blocking_condition(vehicle, sheet, sheet_kind, conditions, author):
 
 
 def notify_return_maintenance(contract, author):
-    """Véhicule passé en maintenance au retour. Le contrat est déjà clos : il est passé, pas recherché."""
+    """Véhicule passé en maintenance au retour. Le contrat est déjà clos : il est passé, pas recherché. La clé porte l'heure
+    de clôture : une clôture annulée puis refaite (story 8.3) prévient de nouveau."""
     vehicle = contract.vehicle
     return _notify(
         'return_maintenance', vehicle, contract,
         f"{vehicle.imat} est passé en maintenance au retour du contrat n° {contract.pk}. "
         f"{_labels(get_blocking_conditions(vehicle))}",
-        f'return_maintenance:{contract.pk}', author=author,
+        f'return_maintenance:{contract.pk}:{contract.ended_at.isoformat()}', author=author,
     )
 
 
@@ -240,6 +241,15 @@ def refresh_vehicle_notifications(vehicle_pk) -> int:
                 notification.message = _blocking_message(notification.message.split('. ')[0], vehicle, conditions)
                 notification.save(update_fields=['critical', 'message'])
     return resolve_notifications(opened.filter(settled))
+
+
+def reopen_after_cancel_end(vehicle_pk, ended_at) -> int:
+    """Story 8.3 : la clôture annulée, le véhicule est de nouveau loué. Les alertes « problème à régler » que la clôture
+    avait réglées reviennent, non lues et sans nouvel e-mail ; schedule_refresh les règle de nouveau si le problème a
+    disparu entre-temps. Renvoie leur nombre."""
+    return Notification.objects.filter(
+        vehicle=vehicle_pk, kind='blocking_condition', resolved_at__gte=ended_at,
+    ).update(resolved_at=None, read_at=None)
 
 
 def schedule_refresh(vehicle_pk):
