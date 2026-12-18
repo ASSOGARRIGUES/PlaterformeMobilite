@@ -255,6 +255,12 @@ class ContractViewSet(ArchivableModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
         queryset = queryset.select_related('renewed_from').prefetch_related('renewals')
+        if self.action in RETRIEVE_ACTION:
+            # Every relation nested by ContractSerializer, otherwise each contract costs about ten queries
+            queryset = queryset.select_related(
+                'action', 'vehicle__action', 'vehicle__parking', 'beneficiary__action',
+                'referent', 'created_by', 'ended_by',
+            ).prefetch_related('vehicle__parking__actions')
         user_currect_action = self.request.user.current_action
         if user_currect_action:
             return queryset.filter(action=user_currect_action)
