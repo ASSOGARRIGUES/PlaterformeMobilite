@@ -42,7 +42,11 @@ export function useRecentVehicles() {
     if (!key) return
     // Relu à chaque écriture : un autre onglet a pu ouvrir un véhicule entre-temps
     const next = update(readRecentVehicles(key))
-    localStorage.setItem(key, JSON.stringify(next))
+    try {
+      localStorage.setItem(key, JSON.stringify(next))
+    } catch {
+      // Stockage plein ou bloqué : la liste vaut pour cet écran seulement, la fiche véhicule ne doit pas tomber
+    }
     setVehicles(next)
   }, [key])
 

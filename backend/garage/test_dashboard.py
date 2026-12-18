@@ -418,7 +418,6 @@ class DueInDaysTestCase(DashboardBase52):
         self.measure(self.today - 3 * DAY, 4)
         self.assertIsNone(self.due('wear_alert'))
         self.measure(self.today - 3 * DAY, 4, task=self.belt)
-        self.vehicle_b.kilometer = 5000
         self.intervention(None, None, status='open', vehicle=self.vehicle_b)
         self.assertIsNone(self.by_imat(self.get())['BB-402-BB']['triggers'][0]['due_in_days'])
 
@@ -447,6 +446,21 @@ class DashboardVehicleFieldsTestCase(DashboardBase52):
         self.assertIsNone(self.item()['mad_end_date'])
         Contract.objects.create(end_date=self.today + 3 * DAY, status='pending', **common)
         self.assertEqual(self.item()['mad_end_date'], (self.today + 3 * DAY).isoformat())
+
+    def test_mad_end_date_waiting_and_latest_contract(self):
+        self.overdue_oil(km=10200)
+        beneficiary = Beneficiary.objects.create(
+            first_name='Jean', last_name='Dupont', phone='0600000000', address='1 rue Test', email='j@test.com',
+            city='Paris', postal_code='75001', action=self.action_a,
+        )
+        common = dict(vehicle=self.vehicle, beneficiary=beneficiary, price=500, deposit=100, start_kilometer=5000,
+                      referent=self.referent, action=self.action_a)
+        # En attente d'EDL : la MàD n'est pas finie
+        Contract.objects.create(start_date=self.today - 20 * DAY, end_date=self.today - 1 * DAY, status='waiting', **common)
+        self.assertEqual(self.item()['mad_end_date'], (self.today - 1 * DAY).isoformat())
+        # Deux contrats actifs : le plus récent
+        Contract.objects.create(start_date=self.today, end_date=self.today + 7 * DAY, status='pending', **common)
+        self.assertEqual(self.item()['mad_end_date'], (self.today + 7 * DAY).isoformat())
 
     def test_constant_number_of_queries_with_new_fields(self):
         beneficiary = Beneficiary.objects.create(
@@ -509,6 +523,8 @@ class GarageVehiclesTestCase(DashboardBase52):
     def test_empty_and_invalid_ids(self):
         self.assertEqual(self.client.get(VEHICLES_URL).json(), [])
         self.assertEqual(self.client.get(VEHICLES_URL, {'ids': 'a,1'}).status_code, 400)
+        self.assertEqual(self.client.get(VEHICLES_URL, {'ids': '99999999999999999999'}).status_code, 400)
+        self.assertEqual(self.client.get(VEHICLES_URL, {'ids': '-1'}).status_code, 400)
 
     def test_more_than_20_ids(self):
         self.assertEqual(self.fetch(range(1, 21)).status_code, 200)

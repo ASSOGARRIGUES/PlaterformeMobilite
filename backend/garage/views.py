@@ -768,6 +768,7 @@ class MaintenanceViewSet(viewsets.ViewSet):
 
 DASHBOARD_LEVEL_ORDER = {'blocking': 0, 'imminent': 1, 'ongoing': 2, 'to_plan': 3}
 GARAGE_VEHICLES_MAX_IDS = 20
+VEHICLE_ID_MAX = 2**63 - 1  # bigint
 
 
 def _garage_vehicles(user):
@@ -796,9 +797,11 @@ class DashboardView(APIView):
         if not user.has_perm('garage.view_dashboard'):
             raise PermissionDenied()
         vehicles = {vehicle.id: vehicle for vehicle in _garage_vehicles(user).select_related('action')}
-        # Fin de la mise à disposition en cours (story 5.2), en une requête pour toute la flotte
+        # Fin de la mise à disposition en cours (story 5.2), en une requête pour toute la flotte. Contrat en cours ou en
+        # attente d'EDL ; s'il y en a plusieurs, le plus récent (le dernier du tri l'emporte dans le dict)
         mad_end = dict(
-            Contract.objects.filter(vehicle_id__in=vehicles, status='pending').values_list('vehicle_id', 'end_date')
+            Contract.objects.filter(vehicle_id__in=vehicles, status__in=('pending', 'waiting'))
+            .order_by('start_date', 'id').values_list('vehicle_id', 'end_date')
         )
         items = []
         for alert in get_fleet_alerts(vehicles.values()):
@@ -831,6 +834,8 @@ class GarageVehiclesView(APIView):
         try:
             ids = [int(part) for part in raw]
         except ValueError:
+            raise serializers.ValidationError({'ids': "Liste d'identifiants invalide."})
+        if any(not 0 < id_ <= VEHICLE_ID_MAX for id_ in ids):  # hors plage : 400, pas une erreur de la base
             raise serializers.ValidationError({'ids': "Liste d'identifiants invalide."})
         if len(ids) > GARAGE_VEHICLES_MAX_IDS:
             raise serializers.ValidationError({'ids': f"{GARAGE_VEHICLES_MAX_IDS} véhicules au plus."})

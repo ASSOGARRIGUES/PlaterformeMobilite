@@ -14,18 +14,32 @@ import { countByFilter, filterRows, flattenDashboard, rowFilter, sortRows, TASK_
 const ICONS = { ct: IconCertificate, usure: IconDisc, entretien: IconDroplet, fiche: IconClipboardList, to_plan: IconFlag }
 
 const hideMadKey = (userId: number) => `garage.dashboard.hideMad.${userId}`
+const REFRESH_MS = 5 * 60 * 1000
 
-/** « Masquer les véhicules en MàD », gardé dans le navigateur pour chaque utilisateur. */
+// Stockage indisponible ou plein : le réglage vaut pour la session seulement
+function readHideMad(key: string) {
+  try {
+    return localStorage.getItem(key) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** « Masquer les véhicules en MàD », gardé dans le navigateur pour chaque utilisateur. null tant qu'il n'est pas lu. */
 function useHideMad() {
   const { data: identity } = useGetIdentity<WhoAmI>()
   const key = identity?.id != null ? hideMadKey(identity.id) : null
-  const [hideMad, setHideMad] = useState(false)
+  const [hideMad, setHideMad] = useState<boolean | null>(null)
   useEffect(() => {
-    if (key) setHideMad(localStorage.getItem(key) === '1')
+    setHideMad(key ? readHideMad(key) : null)
   }, [key])
   const change = (value: boolean) => {
     setHideMad(value)
-    if (key) localStorage.setItem(key, value ? '1' : '0')
+    try {
+      if (key) localStorage.setItem(key, value ? '1' : '0')
+    } catch {
+      // réglage non gardé
+    }
   }
   return [hideMad, change] as const
 }
@@ -76,12 +90,14 @@ export function WorkshopTaskList() {
     url: `${apiUrl}/garage/dashboard/`,
     method: 'get',
     errorNotification: false,
+    // Le PC de l'atelier reste ouvert toute la journée : relu toutes les 5 minutes et au retour sur l'onglet
+    queryOptions: { refetchInterval: REFRESH_MS, refetchOnWindowFocus: true },
   })
   const [filter, setFilter] = useState<TaskFilter>('all')
   const [hideMad, setHideMad] = useHideMad()
 
   const rows = useMemo(() => sortRows(flattenDashboard(data?.data ?? [])), [data])
-  const visible = useMemo(() => filterRows(rows, 'all', hideMad), [rows, hideMad])
+  const visible = useMemo(() => filterRows(rows, 'all', !!hideMad), [rows, hideMad])
   const counts = countByFilter(visible)
   const shown = filterRows(visible, filter, false)
 
@@ -92,7 +108,7 @@ export function WorkshopTaskList() {
       </Alert>
     )
   }
-  if (isLoading) return <Skeleton height={320} radius="md" />
+  if (isLoading || hideMad === null) return <Skeleton height={320} radius="md" />
 
   return (
     <Stack gap="sm">
@@ -114,9 +130,11 @@ export function WorkshopTaskList() {
       </Group>
       {shown.length === 0 ? (
         <Text c="dimmed" py="lg" ta="center">
-          {filter === 'all'
-            ? 'Rien en retard ni proche de l\'échéance. Le détail de chaque véhicule reste sur sa fiche.'
-            : 'Rien dans ce filtre.'}
+          {filter !== 'all'
+            ? 'Rien dans ce filtre.'
+            : rows.length > 0
+              ? 'Tout ce qui reste à faire concerne des véhicules en MàD (masqués).'
+              : 'Rien en retard ni proche de l\'échéance. Le détail de chaque véhicule reste sur sa fiche.'}
         </Text>
       ) : (
         <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>

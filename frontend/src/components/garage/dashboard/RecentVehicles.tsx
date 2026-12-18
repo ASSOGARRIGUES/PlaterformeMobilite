@@ -24,7 +24,7 @@ export function RecentVehicles() {
   const ids = vehicles.map((vehicle) => vehicle.id)
 
   // Hors ligne ou en erreur : lignes sans badge, sans message
-  const { data } = useCustom<GarageVehicle[]>({
+  const { data, isFetching } = useCustom<GarageVehicle[]>({
     url: `${apiUrl}/garage/vehicles/`,
     method: 'get',
     config: { query: { ids: ids.join(',') } },
@@ -33,14 +33,15 @@ export function RecentVehicles() {
   })
   const statuses = data?.data
 
-  // Un véhicule demandé mais absent de la réponse (archivé, hors portée) ne s'ouvre plus : retiré de la mémoire
+  // Un véhicule demandé mais absent de la réponse (archivé, hors portée) ne s'ouvre plus : retiré de la mémoire.
+  // Seulement sur une réponse fraîche : jamais sur des données en cache pendant qu'elles sont relues
   useEffect(() => {
-    if (!statuses) return
+    if (!statuses || isFetching) return
     const found = new Set(statuses.map((vehicle) => vehicle.id))
     removeRecentVehicles(ids.filter((id) => !found.has(id)))
     // ids suit statuses : la réponse porte sur la liste demandée
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statuses, removeRecentVehicles])
+  }, [statuses, isFetching, removeRecentVehicles])
 
   if (!ready) return null
 
@@ -58,7 +59,9 @@ export function RecentVehicles() {
       ) : (
         <Paper withBorder radius="md">
           {vehicles.map((vehicle, index) => {
-            const status = statuses?.find((other) => other.id === vehicle.id)?.status
+            // Plaque et libellé relus en ligne (une plaque corrigée), sinon ceux gardés à l'ouverture
+            const current = statuses?.find((other) => other.id === vehicle.id)
+            const status = current?.status
             return (
               <UnstyledButton
                 key={vehicle.id}
@@ -73,8 +76,8 @@ export function RecentVehicles() {
                 <Group gap="sm" wrap="nowrap">
                   <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
                     <Text truncate>
-                      <Text span fw={700} className="sentry-mask">{vehicle.imat}</Text>{' '}
-                      <Text span c="dimmed" size="sm">{vehicle.label}</Text>
+                      <Text span fw={700} className="sentry-mask">{current?.imat ?? vehicle.imat}</Text>{' '}
+                      <Text span c="dimmed" size="sm">{current?.label ?? vehicle.label}</Text>
                     </Text>
                     <Text size="xs" c="dimmed">Consulté {dayjs(vehicle.openedAt).locale('fr').fromNow()}</Text>
                   </Stack>

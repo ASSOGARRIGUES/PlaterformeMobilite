@@ -6,7 +6,7 @@ import { MantineProvider } from '@mantine/core'
 import { MemoryRouter } from 'react-router-dom'
 import { AlertTrigger, DashboardVehicle } from '../types/garage'
 
-type QueryState = { data?: { data: unknown }; isLoading?: boolean; isError?: boolean }
+type QueryState = { data?: { data: unknown }; isLoading?: boolean; isError?: boolean; isFetching?: boolean }
 const refetch = vi.fn()
 const useCustom = vi.fn()
 let dashboard: QueryState = {}
@@ -122,6 +122,20 @@ describe('GarageHome — PC de l\'atelier', () => {
     expect(screen.queryByText('BB-402-BB')).toBeNull()
   })
 
+  it('relu toutes les 5 minutes et au retour sur l\'onglet', () => {
+    renderPage()
+    const args = useCustom.mock.calls.find(([call]) => call.url.endsWith('/garage/dashboard/'))?.[0]
+    expect(args.queryOptions).toEqual({ refetchInterval: 5 * 60 * 1000, refetchOnWindowFocus: true })
+  })
+
+  it('tout est masqué par la case MàD : le dit au lieu de « rien à faire »', () => {
+    localStorage.setItem('garage.dashboard.hideMad.7', '1')
+    dashboard = { data: { data: [FLEET[1]] } }
+    renderPage()
+    expect(screen.getByText('Tout ce qui reste à faire concerne des véhicules en MàD (masqués).')).toBeTruthy()
+    expect(screen.queryByText(/Rien en retard/)).toBeNull()
+  })
+
   it('rien à faire', () => {
     dashboard = { data: { data: [] } }
     renderPage()
@@ -161,6 +175,19 @@ describe('GarageHome — téléphone', () => {
     expect(within(links[1]).getByText('Maintenance')).toBeTruthy()
     expect(within(links[0]).getByText(/^Consulté /)).toBeTruthy()
     expect(JSON.parse(localStorage.getItem(recentVehiclesKey(7)) ?? '[]').map((v: { id: number }) => v.id)).toEqual([2, 1])
+  })
+
+  it('plaque relue en ligne ; rien n\'est retiré pendant une relecture', () => {
+    localStorage.setItem(recentVehiclesKey(7), JSON.stringify([
+      { id: 1, imat: 'AA-401-AX', label: 'Renault Clio', openedAt: new Date().toISOString() },
+      { id: 2, imat: 'BB-402-BB', label: 'Peugeot 208', openedAt: new Date().toISOString() },
+    ]))
+    // Données en cache relues : le véhicule 2 n'y est pas, mais la réponse n'est pas fraîche
+    vehiclesState = { data: { data: [{ id: 1, imat: 'AA-401-AA', label: 'Renault Clio', status: 'available' }] }, isFetching: true }
+    renderPage()
+    expect(screen.getByText('AA-401-AA')).toBeTruthy()
+    expect(screen.queryByText('AA-401-AX')).toBeNull()
+    expect(JSON.parse(localStorage.getItem(recentVehiclesKey(7)) ?? '[]')).toHaveLength(2)
   })
 
   it('hors ligne : les lignes sans badge', () => {

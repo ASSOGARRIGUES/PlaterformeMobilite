@@ -49,6 +49,16 @@ describe('useRecentVehicles', () => {
     expect(readRecentVehicles(recentVehiclesKey(7)).map((x) => x.id)).toEqual([1])
   })
 
+  it('stockage plein : pas d\'exception, la liste reste à l\'écran', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota', 'QuotaExceededError')
+    })
+    const { result } = renderHook(() => useRecentVehicles())
+    act(() => result.current.addRecentVehicle({ id: 1, imat: 'AA-1', label: 'Renault Clio' }))
+    expect(result.current.vehicles.map((x) => x.id)).toEqual([1])
+    setItem.mockRestore()
+  })
+
   it('un autre utilisateur ne voit pas la liste ; rien d\'écrit sans identité', () => {
     localStorage.setItem(recentVehiclesKey(7), JSON.stringify([v(1)]))
     identity = { id: 8 }
