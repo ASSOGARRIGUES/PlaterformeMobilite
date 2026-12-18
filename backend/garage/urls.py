@@ -1,6 +1,6 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
-from .views import TaskCatalogViewSet, MileageHistoryViewSet, InterventionSheetViewSet, InspectionSheetViewSet, MaintenanceViewSet, GarageConfigView, TechnicalControlViewSet, VehicleStatusView
+from .views import TaskCatalogViewSet, MileageHistoryViewSet, InterventionSheetViewSet, InspectionSheetViewSet, MaintenanceViewSet, GarageConfigView, TechnicalControlViewSet, VehicleStatusView, DashboardView
 
 router = DefaultRouter()
 router.register(r'task-catalog', TaskCatalogViewSet, basename='task-catalog')
@@ -12,5 +12,6 @@ router.register(r'maintenance', MaintenanceViewSet, basename='maintenance')
 
 urlpatterns = [
     path('config/', GarageConfigView.as_view(), name='garage-config'),
+    path('dashboard/', DashboardView.as_view(), name='garage-dashboard'),
     path('vehicle/<int:pk>/status/', VehicleStatusView.as_view(), name='garage-vehicle-status'),
 ] + router.urls

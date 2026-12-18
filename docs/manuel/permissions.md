@@ -50,7 +50,7 @@ Les garagistes n'ont **aucune** permission `api.*` : ils n'ouvrent ni les pages 
 | Permission | Effet |
 |---|---|
 | `garage.view_vehicle` | Voir les véhicules de **toutes ses Actions** (et non de la seule Action courante), et l'onglet **Entretien**, **Contrôles** et **Historique kilométrique** de la fiche véhicule ; l'onglet **Contrôles** d'un contrat. |
-| `garage.view_dashboard` | Accéder au tableau de bord du Garage. *(Déclarée et attribuée ; aucun contrôle dans le code à ce jour.)* |
+| `garage.view_dashboard` | Accéder au tableau de bord du Garage : la liste des véhicules qui demandent de l'attention (bloquant, imminent, en cours), `GET /api/garage/dashboard/`. Avec `garage.view_vehicle`, véhicules de toutes ses Actions ; sinon, de l'Action courante. |
 | `garage.manage_intervention` | Créer, modifier et valider une **fiche d'intervention** ; bouton **Continuer l'intervention** sur la fiche véhicule. |
 | `garage.manage_inspection` | Créer et modifier une **fiche de contrôle** ; bouton **Nouveau contrôle** et le **+** de la barre du bas sur mobile. |
 | `garage.edit_validated_inspection` | Modifier une fiche de contrôle **validée depuis plus de 3 jours**. Avant 3 jours, tout garagiste peut la corriger. |
