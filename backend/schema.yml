@@ -1912,6 +1912,27 @@ paths:
               schema:
                 $ref: '#/components/schemas/MaintenanceConfig'
           description: ''
+  /api/garage/dashboard/:
+    get:
+      operationId: api_garage_dashboard_list
+      description: |-
+        Tableau de bord garage (story 5.1) : véhicules avec une alerte ou une fiche d'intervention ouverte, du plus grave au
+        moins grave puis par immatriculation. Niveaux et déclencheurs : get_fleet_alerts (garage/alerts.py), sans recalcul.
+        Véhicules de toutes ses Actions avec garage.view_vehicle, sinon de l'Action courante (comme _vehicle_in_scope).
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DashboardVehicle'
+          description: ''
   /api/garage/inspection/:
     get:
       operationId: api_garage_inspection_list
@@ -4455,6 +4476,21 @@ components:
       required:
       - id
       - name
+    AlertTrigger:
+      type: object
+      description: Déclencheur d'alerte calculé par garage/alerts.py (story 4.3),
+        texte métier prêt à afficher.
+      properties:
+        code:
+          type: string
+        key:
+          type: string
+        label:
+          type: string
+      required:
+      - code
+      - key
+      - label
     AuditLog:
       type: object
       properties:
@@ -5019,6 +5055,49 @@ components:
         * `counter_visit_pending` - Contre-visite en attente
         * `immobilized` - Immobilisé
         * `not_required` - Non requis
+    DashboardAlertLevelEnum:
+      enum:
+      - blocking
+      - imminent
+      - ongoing
+      type: string
+      description: |-
+        * `blocking` - Bloquant
+        * `imminent` - Imminent
+        * `ongoing` - En cours
+    DashboardVehicle:
+      type: object
+      description: 'Véhicule du tableau de bord garage (story 5.1) : niveau et déclencheurs
+        de get_fleet_alerts, sans recalcul.'
+      properties:
+        id:
+          type: integer
+        imat:
+          type: string
+        type:
+          $ref: '#/components/schemas/VehicleTypeEnum'
+        status:
+          $ref: '#/components/schemas/VehicleStatusEnum'
+        action_name:
+          type: string
+        level:
+          $ref: '#/components/schemas/DashboardAlertLevelEnum'
+        triggers:
+          type: array
+          items:
+            $ref: '#/components/schemas/AlertTrigger'
+        open_intervention_id:
+          type: integer
+          nullable: true
+      required:
+      - action_name
+      - id
+      - imat
+      - level
+      - open_intervention_id
+      - status
+      - triggers
+      - type
     DefectSeverityEnum:
       enum:
       - minor

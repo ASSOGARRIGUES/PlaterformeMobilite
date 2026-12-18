@@ -31,13 +31,14 @@ from .serializers import (
     MaintenanceConfigSerializer, get_measurable_tasks, check_measurements, VehicleStatusSerializer,
     TechnicalControlSerializer, MutationTechnicalControlSerializer, can_edit_technical_control,
     ValidateSheetSerializer, ValidateInterventionSheetSerializer, MaintenanceConfirmationSerializer,
+    DashboardVehicleSerializer,
 )
 from .filters import TaskCatalogFilter, InterventionSheetFilter, InspectionSheetFilter
 from .mixins import GarageMultiActionMixin
 from .sheet_rules import create_sheet_mileage_entry, sync_sheet_mileage_date, chain_root
 from .alerts import (
     get_config, load_maintenance_data, compute_maintenance_summary, is_signalement_open, get_blocking_conditions,
-    apply_automatic_maintenance,
+    apply_automatic_maintenance, get_fleet_alerts,
 )
 from .notifications import notify_blocking_condition, schedule_refresh
 from .audit import (
@@ -763,3 +764,39 @@ class MaintenanceViewSet(viewsets.ViewSet):
         data = load_maintenance_data([vehicle])
         summary = compute_maintenance_summary(data, vehicle, timezone.localdate(), get_config())
         return Response(MaintenanceSummarySerializer(summary, context={'request': request}).data)
+
+
+DASHBOARD_LEVEL_ORDER = {'blocking': 0, 'imminent': 1, 'ongoing': 2}
+
+
+class DashboardView(APIView):
+    """Tableau de bord garage (story 5.1) : véhicules avec une alerte ou une fiche d'intervention ouverte, du plus grave au
+    moins grave puis par immatriculation. Niveaux et déclencheurs : get_fleet_alerts (garage/alerts.py), sans recalcul.
+    Véhicules de toutes ses Actions avec garage.view_vehicle, sinon de l'Action courante (comme _vehicle_in_scope)."""
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=DashboardVehicleSerializer(many=True))
+    def get(self, request):
+        user = request.user
+        if not user.has_perm('garage.view_dashboard'):
+            raise PermissionDenied()
+        vehicles = Vehicle.objects.filter(archived=False).select_related('action')
+        if user.has_perm('garage.view_vehicle'):
+            vehicles = vehicles.filter(action__in=user.get_actions())
+        elif user.current_action_id is not None:
+            vehicles = vehicles.filter(action_id=user.current_action_id)
+        else:
+            vehicles = vehicles.none()
+        vehicles = {vehicle.id: vehicle for vehicle in vehicles}
+        items = []
+        for alert in get_fleet_alerts(vehicles.values()):
+            if alert['level'] == 'none':
+                continue
+            vehicle = vehicles[alert['vehicle_id']]
+            items.append({
+                'id': vehicle.id, 'imat': vehicle.imat, 'type': vehicle.type, 'status': vehicle.status,
+                'action_name': vehicle.action.name, 'level': alert['level'], 'triggers': alert['triggers'],
+                'open_intervention_id': alert['open_intervention_id'],
+            })
+        items.sort(key=lambda item: (DASHBOARD_LEVEL_ORDER[item['level']], item['imat']))
+        return Response(DashboardVehicleSerializer(items, many=True).data)

@@ -496,6 +496,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/garage/dashboard/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Tableau de bord garage (story 5.1) : véhicules avec une alerte ou une fiche d'intervention ouverte, du plus grave au
+         *     moins grave puis par immatriculation. Niveaux et déclencheurs : get_fleet_alerts (garage/alerts.py), sans recalcul.
+         *     Véhicules de toutes ses Actions avec garage.view_vehicle, sinon de l'Action courante (comme _vehicle_in_scope).
+         */
+        get: operations["api_garage_dashboard_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/garage/inspection/": {
         parameters: {
             query?: never;
@@ -1442,6 +1463,12 @@ export interface components {
             readonly id: number;
             name: string;
         };
+        /** @description Déclencheur d'alerte calculé par garage/alerts.py (story 4.3), texte métier prêt à afficher. */
+        AlertTrigger: {
+            code: string;
+            key: string;
+            label: string;
+        };
         AuditLog: {
             readonly id: number;
             readonly author_display: string;
@@ -1655,6 +1682,24 @@ export interface components {
          * @enum {string}
          */
         CtStatusEnum: CtStatusEnum;
+        /**
+         * @description * `blocking` - Bloquant
+         *     * `imminent` - Imminent
+         *     * `ongoing` - En cours
+         * @enum {string}
+         */
+        DashboardAlertLevelEnum: DashboardAlertLevelEnum;
+        /** @description Véhicule du tableau de bord garage (story 5.1) : niveau et déclencheurs de get_fleet_alerts, sans recalcul. */
+        DashboardVehicle: {
+            id: number;
+            imat: string;
+            type: components["schemas"]["VehicleTypeEnum"];
+            status: components["schemas"]["VehicleStatusEnum"];
+            action_name: string;
+            level: components["schemas"]["DashboardAlertLevelEnum"];
+            triggers: components["schemas"]["AlertTrigger"][];
+            open_intervention_id: number | null;
+        };
         /**
          * @description * `minor` - Mineure
          *     * `major` - Majeure
@@ -4562,6 +4607,25 @@ export interface operations {
             };
         };
     };
+    api_garage_dashboard_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardVehicle"][];
+                };
+            };
+        };
+    };
     api_garage_inspection_list: {
         parameters: {
             query?: {
@@ -6757,6 +6821,11 @@ export enum CtStatusEnum {
     counter_visit_pending = "counter_visit_pending",
     immobilized = "immobilized",
     not_required = "not_required"
+}
+export enum DashboardAlertLevelEnum {
+    blocking = "blocking",
+    imminent = "imminent",
+    ongoing = "ongoing"
 }
 export enum DefectSeverityEnum {
     minor = "minor",
