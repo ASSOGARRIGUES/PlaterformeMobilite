@@ -1115,6 +1115,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/garage/vehicles/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Statut à jour des véhicules ouverts récemment sur le téléphone (story 5.2) : GET ?ids=1,2,3 (20 au plus).
+         *     Même portée que DashboardView ; un véhicule archivé ou hors portée est absent de la réponse.
+         */
+        get: operations["api_garage_vehicles_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notification/": {
         parameters: {
             query?: never;
@@ -1468,6 +1488,8 @@ export interface components {
             code: string;
             key: string;
             label: string;
+            action: string | null;
+            due_in_days: number | null;
         };
         AuditLog: {
             readonly id: number;
@@ -1686,6 +1708,7 @@ export interface components {
          * @description * `blocking` - Bloquant
          *     * `imminent` - Imminent
          *     * `ongoing` - En cours
+         *     * `to_plan` - À prévoir
          * @enum {string}
          */
         DashboardAlertLevelEnum: DashboardAlertLevelEnum;
@@ -1693,11 +1716,15 @@ export interface components {
         DashboardVehicle: {
             id: number;
             imat: string;
+            label: string;
+            /** Format: date */
+            mad_end_date: string | null;
             type: components["schemas"]["VehicleTypeEnum"];
             status: components["schemas"]["VehicleStatusEnum"];
             action_name: string;
             level: components["schemas"]["DashboardAlertLevelEnum"];
             triggers: components["schemas"]["AlertTrigger"][];
+            to_plan: components["schemas"]["AlertTrigger"][];
             open_intervention_id: number | null;
         };
         /**
@@ -1736,6 +1763,13 @@ export interface components {
             id: number;
             /** Format: uri */
             url: string;
+        };
+        /** @description Statut à jour des véhicules ouverts récemment sur le téléphone (story 5.2). */
+        GarageVehicle: {
+            id: number;
+            imat: string;
+            label: string;
+            status: components["schemas"]["VehicleStatusEnum"];
         };
         /**
          * @description * `tool` - Outil (par défaut)
@@ -5724,6 +5758,28 @@ export interface operations {
             };
         };
     };
+    api_garage_vehicles_list: {
+        parameters: {
+            query?: {
+                /** @description Ids des véhicules séparés par des virgules (20 au plus). */
+                ids?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GarageVehicle"][];
+                };
+            };
+        };
+    };
     api_notification_list: {
         parameters: {
             query?: {
@@ -6825,7 +6881,8 @@ export enum CtStatusEnum {
 export enum DashboardAlertLevelEnum {
     blocking = "blocking",
     imminent = "imminent",
-    ongoing = "ongoing"
+    ongoing = "ongoing",
+    to_plan = "to_plan"
 }
 export enum DefectSeverityEnum {
     minor = "minor",

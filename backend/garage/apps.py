@@ -27,6 +27,8 @@ def _setup_garage_groups(sender, **kwargs):
         'Garagiste': [
             'view_dashboard', 'view_vehicle', 'manage_intervention', 'manage_inspection',
             'add_technicalcontrol', 'view_technicalcontrol', 'change_vehicle_status',
+            # Entrée « Interventions » du menu (story 5.2 : /garage n'y mène plus)
+            'view_interventionsheet',
         ],
         'Responsable garagiste': [
             'correct_mileage', 'override_maintenance_block', 'edit_validated_inspection', 'dismiss_signalement',

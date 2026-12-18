@@ -38,6 +38,7 @@ import {maintenanceBadge} from "../../components/garage/maintenance/maintenanceU
 import {MaintenanceInfoLine} from "../../components/garage/maintenance/MaintenanceInfoLine";
 import VehicleMobileHeader from "../../components/Vehicle/VehicleMobileHeader";
 import {TechnicalControlsPanel} from "../../components/garage/technicalControl/TechnicalControlsPanel";
+import {useRecentVehicles} from "../../hooks/garage/useRecentVehicles";
 
 /** Onglets accessibles par ?tab= (retour depuis un contrôle, un CT, un formulaire ou un lien). */
 const VEHICLE_TABS = ['maintenance', 'inspections', 'technical-controls', 'contracts', 'mileage'];
@@ -51,6 +52,14 @@ const VehicleShowContent = () => {
 
     const { queryResult: showResponse } = useShow<Vehicle>()
     const vehicle  = showResponse.data?.data;
+
+    // « Ouverts récemment » du tableau de bord sur téléphone (story 5.2) : id, immatriculation et libellé seulement
+    const {addRecentVehicle} = useRecentVehicles();
+    useEffect(() => {
+        if (vehicle?.id == null) return;
+        addRecentVehicle({id: vehicle.id, imat: vehicle.imat, label: `${vehicle.brand} ${vehicle.modele}`});
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [vehicle?.id, addRecentVehicle]);
 
     // Synthèse d'entretien chargée une seule fois : onglet, pastille et ligne Informations.
     // Jamais demandée sans garage.view_vehicle (un 403 déclencherait une notification d'erreur).

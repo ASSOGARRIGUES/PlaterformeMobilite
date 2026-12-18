@@ -1,0 +1,66 @@
+import { describe, it, expect } from 'vitest'
+import { AlertTrigger, DashboardVehicle } from '../types/garage'
+import { countByFilter, filterRows, flattenDashboard, rowFilter, sortRows } from '../components/garage/dashboard/dashboardUtils'
+
+const trigger = (code: string, due: number | null = null, key = code): AlertTrigger =>
+  ({ code, key, label: key, action: 'Faire', due_in_days: due })
+
+// Les enums du schéma se comparent à leurs valeurs : des chaînes suffisent pour décrire les cas
+const vehicle = (imat: string, level: string, triggers: AlertTrigger[], to_plan: AlertTrigger[] = [],
+  status = 'available'): DashboardVehicle =>
+  ({ id: imat.length + imat.charCodeAt(0), imat, label: 'Renault Clio', type: 'voiture', status, action_name: 'A',
+    mad_end_date: null, level, triggers, to_plan, open_intervention_id: null }) as DashboardVehicle
+
+const keys = (rows: ReturnType<typeof flattenDashboard>) => rows.map((row) => `${row.vehicle.imat}/${row.item.key}`)
+
+describe('flattenDashboard', () => {
+  it('une ligne par déclencheur puis par « à prévoir », bloquants marqués', () => {
+    const rows = flattenDashboard([
+      vehicle('AA', 'blocking', [trigger('wear_critical')], [trigger('to_plan', null, 'to_plan:1')], 'maintenance'),
+      vehicle('BB', 'imminent', [trigger('task_overdue'), trigger('open_sheet_stale')]),
+    ])
+    expect(keys(rows)).toEqual(['AA/wear_critical', 'AA/to_plan:1', 'BB/task_overdue', 'BB/open_sheet_stale'])
+    expect(rows.map((row) => [row.blocking, row.isToPlan])).toEqual([[true, false], [false, true], [false, false], [false, false]])
+  })
+})
+
+describe('sortRows', () => {
+  it('gravité, puis échéance (sans échéance à la fin), puis immatriculation', () => {
+    const rows = flattenDashboard([
+      vehicle('ZZ', 'to_plan', [], [trigger('to_plan', -100, 'to_plan:9')], 'maintenance'),
+      vehicle('CC', 'imminent', [trigger('task_overdue', null)]),
+      vehicle('BB', 'imminent', [trigger('ct_expiring_soon', 4)]),
+      vehicle('AA', 'imminent', [trigger('task_overdue', null), trigger('wear_alert', 10)]),
+      vehicle('DD', 'blocking', [trigger('ct_immobilized', 3)]),
+      vehicle('EE', 'blocking', [trigger('wear_critical', null), trigger('critical_task_overdue', -5)]),
+      vehicle('FF', 'ongoing', [trigger('open_sheet', null)]),
+    ])
+    expect(keys(sortRows(rows))).toEqual([
+      'EE/critical_task_overdue', 'DD/ct_immobilized', 'EE/wear_critical',
+      'BB/ct_expiring_soon', 'AA/wear_alert', 'AA/task_overdue', 'CC/task_overdue', 'FF/open_sheet',
+      'ZZ/to_plan:9',
+    ])
+  })
+})
+
+describe('filtres', () => {
+  const rows = flattenDashboard([
+    vehicle('AA', 'blocking', [trigger('ct_immobilized'), trigger('km_since_last_intervention')], [trigger('to_plan', null, 'to_plan:1')], 'maintenance'),
+    vehicle('BB', 'imminent', [trigger('wear_alert'), trigger('code_inconnu')], [], 'rented'),
+    vehicle('CC', 'ongoing', [trigger('open_sheet')]),
+  ])
+
+  it('type de chaque ligne ; un code inconnu n\'a pas de type', () => {
+    expect(rows.map(rowFilter)).toEqual(['ct', 'entretien', 'to_plan', 'usure', null, 'fiche'])
+  })
+
+  it('comptes par filtre, le code inconnu seulement dans « Tout »', () => {
+    expect(countByFilter(rows)).toEqual({ all: 6, ct: 1, usure: 1, entretien: 1, fiche: 1, to_plan: 1 })
+  })
+
+  it('filtre par type et masque les véhicules à disposition', () => {
+    expect(keys(filterRows(rows, 'ct', false))).toEqual(['AA/ct_immobilized'])
+    expect(keys(filterRows(rows, 'all', true))).toEqual(['AA/ct_immobilized', 'AA/km_since_last_intervention', 'AA/to_plan:1', 'CC/open_sheet'])
+    expect(countByFilter(filterRows(rows, 'all', true)).usure).toBe(0)
+  })
+})

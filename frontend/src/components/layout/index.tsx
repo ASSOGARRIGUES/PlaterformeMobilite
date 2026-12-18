@@ -1,11 +1,10 @@
 import React, {CSSProperties} from "react";
 import { ThemedLayoutContextProvider } from "@refinedev/mantine";
 import Header from "./header";
-import {AppShell, useMantineTheme} from "@mantine/core";
+import {AppShell} from "@mantine/core";
 import type { RefineThemedLayoutV2Props } from "@refinedev/mantine";
 import NavBar from "./sider";
 import {useThemedLayoutContext} from "@refinedev/mantine";
-import {useMediaQuery} from "@mantine/hooks";
 import {ErrorBoundary} from "react-error-boundary";
 import ErrorFallback from "../ErrorFallback";
 import {OfflineBanner} from "../garage/OfflineBanner";
@@ -13,6 +12,7 @@ import {GarageBottomNav} from "../garage/GarageBottomNav";
 import {useLocation} from "react-router-dom";
 import {PAGE_HEIGHT, PageBarProvider, usePageRefreshable} from "./PageBar";
 import {PullToRefresh} from "./PullToRefresh";
+import {useIsMobileLayout, useIsStandalone} from "../../hooks/useMobileLayout";
 
 /** Flow plein écran (fiche d'intervention en cours de saisie) : la nav globale et le FAB
  * n'ont pas leur place ici (action hors-contexte, distraction sur un flow tactile linéaire) —
@@ -32,9 +32,8 @@ const LayoutContent: React.FC<RefineThemedLayoutV2Props> = ({Title, children}) =
     const navBarWidth = siderCollapsed ? 80 : 200;
 
     // Même seuil que la barre et les pages : sinon, entre les deux, ni bouton Actualiser ni geste
-    const theme = useMantineTheme();
-    const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, {getInitialValueInEffect: false})
-    const isStandalone = !!useMediaQuery('(display-mode: standalone)', false, {getInitialValueInEffect: false})
+    const isMobile = useIsMobileLayout()
+    const isStandalone = useIsStandalone()
     const location = useLocation()
     const refreshable = usePageRefreshable()
 
