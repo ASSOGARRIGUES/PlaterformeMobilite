@@ -14,7 +14,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.filters import SearchFilter, OrderingFilter
 from rest_framework.response import Response
 
-from .filters import VehicleFilter
+from .filters import VehicleFilter, VehicleSearchFilter
 from .permissions import CanAddContract, CanViewContract, ModelPermissionsWithView
 from .models import Vehicle, Beneficiary, Contract, Parking, Payment
 from .serializers import VehicleSerializer, BeneficiarySerializer, ContractSerializer, UserSerializer, \
@@ -153,7 +153,7 @@ class VehicleViewSet(ArchivableModelViewSet):
     serializer_class = VehicleSerializer
     permission_classes = (permissions.DjangoModelPermissions,)
 
-    filter_backends = [SearchFilter, OrderingFilter, DjangoFilterBackend]
+    filter_backends = [VehicleSearchFilter, OrderingFilter, DjangoFilterBackend]
     search_fields = ['brand', 'fleet_id', 'fuel_type', 'imat', 'kilometer', 'modele', 'status', 'transmission', 'type', 'year', 'color']
     filterset_class = VehicleFilter
 
@@ -177,6 +177,20 @@ class VehicleViewSet(ArchivableModelViewSet):
         if user_currect_action:
             return queryset.filter(action=user_currect_action)
         return queryset.none()
+
+    def list(self, request, *args, **kwargs):
+        # Story 5.3 : « À faire » calculé sur la page renvoyée seulement, en un nombre constant de requêtes
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        records = list(page if page is not None else queryset)
+        context = self.get_serializer_context()
+        if request.user.has_perm('garage.view_vehicle'):
+            from garage.alerts import get_fleet_alerts
+            context['vehicle_alerts'] = {alert['vehicle_id']: alert for alert in get_fleet_alerts(records)}
+        serializer = self.get_serializer_class()(records, many=True, context=context)
+        if page is not None:
+            return self.get_paginated_response(serializer.data)
+        return Response(serializer.data)
 
     def get_serializer_class(self):
         if self.action in MUTATION_ACTION:

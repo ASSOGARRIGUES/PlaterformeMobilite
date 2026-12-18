@@ -506,7 +506,7 @@ export interface paths {
         /**
          * @description Tableau de bord garage (story 5.1) : véhicules avec une alerte ou une fiche d'intervention ouverte, du plus grave au
          *     moins grave puis par immatriculation. Niveaux et déclencheurs : get_fleet_alerts (garage/alerts.py), sans recalcul.
-         *     Véhicules de toutes ses Actions avec garage.view_vehicle, sinon de l'Action courante (comme _vehicle_in_scope).
+         *     Véhicules de toutes ses Actions avec garage.view_all_actions, sinon de l'Action courante (garage/scope.py).
          */
         get: operations["api_garage_dashboard_list"];
         put?: never;
@@ -525,16 +525,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         get: operations["api_garage_inspection_list"];
         put?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         post: operations["api_garage_inspection_create"];
         delete?: never;
@@ -551,30 +549,26 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         get: operations["api_garage_inspection_retrieve"];
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         put: operations["api_garage_inspection_update"];
         post?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         delete: operations["api_garage_inspection_destroy"];
         options?: never;
         head?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         patch: operations["api_garage_inspection_partial_update"];
         trace?: never;
@@ -587,9 +581,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         get: operations["api_garage_inspection_audit_log_list"];
         put?: never;
@@ -610,9 +603,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         post: operations["api_garage_inspection_damages_create"];
         delete?: never;
@@ -632,17 +624,15 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         delete: operations["api_garage_inspection_damages_destroy"];
         options?: never;
         head?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         patch: operations["api_garage_inspection_damages_partial_update"];
         trace?: never;
@@ -657,9 +647,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         post: operations["api_garage_inspection_tasks_create"];
         delete?: never;
@@ -679,17 +668,15 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         delete: operations["api_garage_inspection_tasks_destroy"];
         options?: never;
         head?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         patch: operations["api_garage_inspection_tasks_partial_update"];
         trace?: never;
@@ -704,9 +691,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         post: operations["api_garage_inspection_tasks_dismiss_create"];
         delete?: never;
@@ -725,9 +711,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         post: operations["api_garage_inspection_validate_create"];
         delete?: never;
@@ -744,9 +729,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         get: operations["api_garage_inspection_measurable_tasks_list"];
         put?: never;
@@ -765,16 +749,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         get: operations["api_garage_intervention_list"];
         put?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         post: operations["api_garage_intervention_create"];
         delete?: never;
@@ -791,30 +773,26 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         get: operations["api_garage_intervention_retrieve"];
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         put: operations["api_garage_intervention_update"];
         post?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         delete: operations["api_garage_intervention_destroy"];
         options?: never;
         head?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         patch: operations["api_garage_intervention_partial_update"];
         trace?: never;
@@ -827,9 +805,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         get: operations["api_garage_intervention_audit_log_retrieve"];
         put?: never;
@@ -850,9 +827,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         post: operations["api_garage_intervention_tasks_create"];
         delete?: never;
@@ -872,17 +848,15 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         delete: operations["api_garage_intervention_tasks_destroy"];
         options?: never;
         head?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         patch: operations["api_garage_intervention_tasks_partial_update"];
         trace?: never;
@@ -897,9 +871,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         post: operations["api_garage_intervention_tasks_dismiss_create"];
         delete?: never;
@@ -918,9 +891,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         post: operations["api_garage_intervention_validate_create"];
         delete?: never;
@@ -954,9 +926,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         get: operations["api_garage_mileage_list"];
         put?: never;
@@ -975,9 +946,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         get: operations["api_garage_mileage_retrieve"];
         put?: never;
@@ -998,9 +968,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Remplace le filtrage standard current_action pour les viewsets garage.
-         *     Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-         *     Sinon, filtrage standard par current_action.
+         * @description Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+         *     garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
          */
         post: operations["api_garage_mileage_correct_create"];
         delete?: never;
@@ -1126,7 +1095,7 @@ export interface paths {
          * @description Statut à jour des véhicules ouverts récemment sur le téléphone (story 5.2) : GET ?ids=1,2,3 (20 au plus).
          *     Même portée que DashboardView ; un véhicule archivé ou hors portée est absent de la réponse.
          */
-        get: operations["api_garage_vehicles_list"];
+        get: operations["api_garage_vehicles_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1773,6 +1742,15 @@ export interface components {
             label: string;
             status: components["schemas"]["VehicleStatusEnum"];
         };
+        /** @description Réponse paginée de garage/vehicles/ (story 5.3, D5). */
+        GarageVehiclePage: {
+            count: number;
+            /** Format: uri */
+            next: string | null;
+            /** Format: uri */
+            previous: string | null;
+            results: components["schemas"]["GarageVehicle"][];
+        };
         /**
          * @description * `tool` - Outil (par défaut)
          *     * `oil` - Huile
@@ -2232,6 +2210,7 @@ export interface components {
             parking?: number;
             readonly action: components["schemas"]["Action"];
             readonly technical_control: components["schemas"]["VehicleTechnicalControl"] | null;
+            readonly todo: components["schemas"]["VehicleTodo"] | null;
             type?: components["schemas"]["VehicleTypeEnum"];
             transmission?: components["schemas"]["TransmissionEnum"];
             fuel_type?: components["schemas"]["FuelTypeEnum"];
@@ -2751,6 +2730,7 @@ export interface components {
             parking?: number;
             readonly action?: components["schemas"]["Action"];
             readonly technical_control?: components["schemas"]["VehicleTechnicalControl"] | null;
+            readonly todo?: components["schemas"]["VehicleTodo"] | null;
             type?: components["schemas"]["VehicleTypeEnum"];
             transmission?: components["schemas"]["TransmissionEnum"];
             fuel_type?: components["schemas"]["FuelTypeEnum"];
@@ -2822,6 +2802,7 @@ export interface components {
             readonly parking?: components["schemas"]["Parking"];
             readonly action?: components["schemas"]["Action"];
             readonly technical_control?: components["schemas"]["VehicleTechnicalControl"] | null;
+            readonly todo?: components["schemas"]["VehicleTodo"] | null;
             type?: components["schemas"]["VehicleTypeEnum"];
             transmission?: components["schemas"]["TransmissionEnum"];
             fuel_type?: components["schemas"]["FuelTypeEnum"];
@@ -3104,6 +3085,7 @@ export interface components {
             readonly parking: components["schemas"]["Parking"];
             readonly action: components["schemas"]["Action"];
             readonly technical_control: components["schemas"]["VehicleTechnicalControl"] | null;
+            readonly todo: components["schemas"]["VehicleTodo"] | null;
             type?: components["schemas"]["VehicleTypeEnum"];
             transmission?: components["schemas"]["TransmissionEnum"];
             fuel_type?: components["schemas"]["FuelTypeEnum"];
@@ -3161,6 +3143,18 @@ export interface components {
             original_date: string | null;
             expiry_date_read: boolean;
         };
+        /** @description Colonne « À faire » de la liste des véhicules (story 5.3) : garage.alerts.vehicle_todo. */
+        VehicleTodo: {
+            kind: components["schemas"]["VehicleTodoKindEnum"];
+            label: string;
+        };
+        /**
+         * @description * `stop` - Empêche la MàD
+         *     * `soon` - Bientôt
+         *     * `open` - Fiche ouverte
+         * @enum {string}
+         */
+        VehicleTodoKindEnum: VehicleTodoKindEnum;
         /**
          * @description * `voiture` - Voiture
          *     * `scouter` - Scooter
@@ -5760,7 +5754,7 @@ export interface operations {
             };
         };
     };
-    api_garage_vehicles_list: {
+    api_garage_vehicles_retrieve: {
         parameters: {
             query?: {
                 /** @description Ids des véhicules séparés par des virgules (20 au plus). */
@@ -5777,7 +5771,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GarageVehicle"][];
+                    "application/json": components["schemas"]["GarageVehiclePage"];
                 };
             };
         };
@@ -6250,6 +6244,7 @@ export interface operations {
     api_vehicle_list: {
         parameters: {
             query?: {
+                action?: number;
                 contracts?: number[];
                 /** @description Les valeurs multiples doivent être séparées par des virgules. */
                 contracts__in?: number[];
@@ -7009,6 +7004,11 @@ export enum VehicleStatusEnum {
 export enum VehicleStatusStatusEnum {
     available = "available",
     maintenance = "maintenance"
+}
+export enum VehicleTodoKindEnum {
+    stop = "stop",
+    soon = "soon",
+    open = "open"
 }
 export enum VehicleTypeEnum {
     voiture = "voiture",

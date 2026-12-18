@@ -59,11 +59,28 @@ class VehicleTechnicalControlSerializer(serializers.Serializer):
     expiry_date_read = serializers.BooleanField()
 
 
+class VehicleTodoSerializer(serializers.Serializer):
+    """Colonne « À faire » de la liste des véhicules (story 5.3) : garage.alerts.vehicle_todo."""
+    kind = serializers.ChoiceField(choices=[('stop', 'Empêche la MàD'), ('soon', 'Bientôt'), ('open', 'Fiche ouverte')])
+    label = serializers.CharField()
+
+
 class VehicleSerializer(DynamicDepthSerializer):
     photo = Base64ImageField(required=False)
     parking = ParkingSerializer(read_only=True)
     action = ActionSerializer(read_only=True)
     technical_control = serializers.SerializerMethodField()
+    todo = serializers.SerializerMethodField()
+
+    @extend_schema_field(VehicleTodoSerializer(allow_null=True))
+    def get_todo(self, obj):
+        """« À faire » (story 5.3) : seulement dans la liste des véhicules, pour qui a garage.view_vehicle. Les alertes
+        de la page sont calculées une fois par VehicleViewSet.list et passées par le contexte ; None ailleurs."""
+        alerts = self.context.get('vehicle_alerts')
+        if alerts is None:
+            return None
+        from garage.alerts import vehicle_todo
+        return vehicle_todo(alerts.get(obj.id))
 
     @extend_schema_field(VehicleTechnicalControlSerializer(allow_null=True))
     def get_technical_control(self, obj):

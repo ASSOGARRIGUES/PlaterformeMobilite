@@ -1918,7 +1918,7 @@ paths:
       description: |-
         Tableau de bord garage (story 5.1) : véhicules avec une alerte ou une fiche d'intervention ouverte, du plus grave au
         moins grave puis par immatriculation. Niveaux et déclencheurs : get_fleet_alerts (garage/alerts.py), sans recalcul.
-        Véhicules de toutes ses Actions avec garage.view_vehicle, sinon de l'Action courante (comme _vehicle_in_scope).
+        Véhicules de toutes ses Actions avec garage.view_all_actions, sinon de l'Action courante (garage/scope.py).
       tags:
       - api
       security:
@@ -1937,9 +1937,8 @@ paths:
     get:
       operationId: api_garage_inspection_list
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: query
         name: contract
@@ -2015,9 +2014,8 @@ paths:
     post:
       operationId: api_garage_inspection_create
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       tags:
       - api
       requestBody:
@@ -2046,9 +2044,8 @@ paths:
     get:
       operationId: api_garage_inspection_retrieve
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2071,9 +2068,8 @@ paths:
     put:
       operationId: api_garage_inspection_update
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2108,9 +2104,8 @@ paths:
     patch:
       operationId: api_garage_inspection_partial_update
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2144,9 +2139,8 @@ paths:
     delete:
       operationId: api_garage_inspection_destroy
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2166,9 +2160,8 @@ paths:
     get:
       operationId: api_garage_inspection_audit_log_list
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: query
         name: contract
@@ -2251,9 +2244,8 @@ paths:
     post:
       operationId: api_garage_inspection_damages_create
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2289,9 +2281,8 @@ paths:
     patch:
       operationId: api_garage_inspection_damages_partial_update
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: damage_pk
@@ -2333,9 +2324,8 @@ paths:
     delete:
       operationId: api_garage_inspection_damages_destroy
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: damage_pk
@@ -2367,9 +2357,8 @@ paths:
     post:
       operationId: api_garage_inspection_tasks_create
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2404,9 +2393,8 @@ paths:
     patch:
       operationId: api_garage_inspection_tasks_partial_update
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2448,9 +2436,8 @@ paths:
     delete:
       operationId: api_garage_inspection_tasks_destroy
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2482,9 +2469,8 @@ paths:
     post:
       operationId: api_garage_inspection_tasks_dismiss_create
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2510,9 +2496,8 @@ paths:
     post:
       operationId: api_garage_inspection_validate_create
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2547,9 +2532,8 @@ paths:
     get:
       operationId: api_garage_inspection_measurable_tasks_list
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: query
         name: contract
@@ -2627,9 +2611,8 @@ paths:
     get:
       operationId: api_garage_intervention_list
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: query
         name: created_at__gte
@@ -2701,9 +2684,8 @@ paths:
     post:
       operationId: api_garage_intervention_create
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       tags:
       - api
       security:
@@ -2716,9 +2698,8 @@ paths:
     get:
       operationId: api_garage_intervention_retrieve
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2741,9 +2722,8 @@ paths:
     put:
       operationId: api_garage_intervention_update
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2762,9 +2742,8 @@ paths:
     patch:
       operationId: api_garage_intervention_partial_update
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2783,9 +2762,8 @@ paths:
     delete:
       operationId: api_garage_intervention_destroy
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2805,9 +2783,8 @@ paths:
     get:
       operationId: api_garage_intervention_audit_log_retrieve
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2831,9 +2808,8 @@ paths:
     post:
       operationId: api_garage_intervention_tasks_create
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2868,9 +2844,8 @@ paths:
     patch:
       operationId: api_garage_intervention_tasks_partial_update
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2909,9 +2884,8 @@ paths:
     delete:
       operationId: api_garage_intervention_tasks_destroy
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2936,9 +2910,8 @@ paths:
     post:
       operationId: api_garage_intervention_tasks_dismiss_create
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -2964,9 +2937,8 @@ paths:
     post:
       operationId: api_garage_intervention_validate_create
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -3025,9 +2997,8 @@ paths:
     get:
       operationId: api_garage_mileage_list
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - name: limit
         required: false
@@ -3062,9 +3033,8 @@ paths:
     get:
       operationId: api_garage_mileage_retrieve
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: id
@@ -3093,9 +3063,8 @@ paths:
     post:
       operationId: api_garage_mileage_correct_create
       description: |-
-        Remplace le filtrage standard current_action pour les viewsets garage.
-        Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-        Sinon, filtrage standard par current_action.
+        Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+        garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
       - in: path
         name: vehicle_pk
@@ -3410,7 +3379,7 @@ paths:
           description: ''
   /api/garage/vehicles/:
     get:
-      operationId: api_garage_vehicles_list
+      operationId: api_garage_vehicles_retrieve
       description: |-
         Statut à jour des véhicules ouverts récemment sur le téléphone (story 5.2) : GET ?ids=1,2,3 (20 au plus).
         Même portée que DashboardView ; un véhicule archivé ou hors portée est absent de la réponse.
@@ -3430,9 +3399,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/GarageVehicle'
+                $ref: '#/components/schemas/GarageVehiclePage'
           description: ''
   /api/notification/:
     get:
@@ -3968,6 +3935,10 @@ paths:
     get:
       operationId: api_vehicle_list
       parameters:
+      - in: query
+        name: action
+        schema:
+          type: integer
       - in: query
         name: contracts
         schema:
@@ -5259,6 +5230,29 @@ components:
       - imat
       - label
       - status
+    GarageVehiclePage:
+      type: object
+      description: Réponse paginée de garage/vehicles/ (story 5.3, D5).
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/GarageVehicle'
+      required:
+      - count
+      - next
+      - previous
+      - results
     IconEnum:
       enum:
       - tool
@@ -6508,6 +6502,11 @@ components:
           - $ref: '#/components/schemas/VehicleTechnicalControl'
           nullable: true
           readOnly: true
+        todo:
+          allOf:
+          - $ref: '#/components/schemas/VehicleTodo'
+          nullable: true
+          readOnly: true
         type:
           $ref: '#/components/schemas/VehicleTypeEnum'
         transmission:
@@ -6560,6 +6559,7 @@ components:
       - kilometer
       - modele
       - technical_control
+      - todo
       - year
     MutationWearMeasurement:
       type: object
@@ -7588,6 +7588,11 @@ components:
           - $ref: '#/components/schemas/VehicleTechnicalControl'
           nullable: true
           readOnly: true
+        todo:
+          allOf:
+          - $ref: '#/components/schemas/VehicleTodo'
+          nullable: true
+          readOnly: true
         type:
           $ref: '#/components/schemas/VehicleTypeEnum'
         transmission:
@@ -7751,6 +7756,11 @@ components:
         technical_control:
           allOf:
           - $ref: '#/components/schemas/VehicleTechnicalControl'
+          nullable: true
+          readOnly: true
+        todo:
+          allOf:
+          - $ref: '#/components/schemas/VehicleTodo'
           nullable: true
           readOnly: true
         type:
@@ -8370,6 +8380,11 @@ components:
           - $ref: '#/components/schemas/VehicleTechnicalControl'
           nullable: true
           readOnly: true
+        todo:
+          allOf:
+          - $ref: '#/components/schemas/VehicleTodo'
+          nullable: true
+          readOnly: true
         type:
           $ref: '#/components/schemas/VehicleTypeEnum'
         transmission:
@@ -8423,6 +8438,7 @@ components:
       - modele
       - parking
       - technical_control
+      - todo
       - year
     VehicleActionTransfer:
       type: object
@@ -8516,6 +8532,27 @@ components:
       - original_date
       - result
       - status
+    VehicleTodo:
+      type: object
+      description: 'Colonne « À faire » de la liste des véhicules (story 5.3) : garage.alerts.vehicle_todo.'
+      properties:
+        kind:
+          $ref: '#/components/schemas/VehicleTodoKindEnum'
+        label:
+          type: string
+      required:
+      - kind
+      - label
+    VehicleTodoKindEnum:
+      enum:
+      - stop
+      - soon
+      - open
+      type: string
+      description: |-
+        * `stop` - Empêche la MàD
+        * `soon` - Bientôt
+        * `open` - Fiche ouverte
     VehicleTypeEnum:
       enum:
       - voiture
