@@ -265,8 +265,9 @@ class GaragePermissionsTestCase(TestCase):
         self.assertEqual(self._app_perms('Responsable référents'), set())
 
     def test_garagistes_get_no_contract_or_beneficiary_permission(self):
-        for group_name in ('Garagiste', 'Responsable garagiste'):
-            self.assertEqual(self._app_perms(group_name), set(), group_name)
+        # Story 5.3 : seulement la lecture des véhicules, pour l'entrée « Véhicules » du menu
+        self.assertEqual(self._app_perms('Garagiste'), {'api.view_vehicle'})
+        self.assertEqual(self._app_perms('Responsable garagiste'), set())
 
     def test_setup_keeps_permissions_added_by_hand(self):
         from django.contrib.auth.models import Group, Permission

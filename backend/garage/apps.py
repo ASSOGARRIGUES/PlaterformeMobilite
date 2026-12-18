@@ -55,6 +55,8 @@ def _setup_garage_groups(sender, **kwargs):
         'inappcom.change_inappbroadcast', 'inappcom.view_inappbroadcast',
     ]
     APP_PERMISSIONS = {
+        # Entrée « Véhicules » du menu (story 5.3) ; le seul droit api.* des garagistes
+        'Garagiste': ['api.view_vehicle'],
         'Référents': REFERENT_APP_PERMISSIONS,
     }
 
