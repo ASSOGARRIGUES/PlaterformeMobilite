@@ -1,7 +1,7 @@
 import {List} from "@refinedev/mantine";
-import { Group} from "@mantine/core";
+import {Group, Skeleton, Text} from "@mantine/core";
 import {useMemo, useState} from "react";
-import {plural} from "../../constants";
+import {humanizeNumber, plural} from "../../constants";
 import {PAGE_HEIGHT, PageBar} from "../../components/layout/PageBar";
 import SearchableDataTable, {SearchableDataTableColumn} from "../../components/SearchableDataTable";
 import {Vehicle} from "../../types/vehicle";
@@ -19,6 +19,13 @@ import {DataTableRowClickHandler} from "mantine-datatable";
 import VehicleBadge from "../../components/Vehicle/VehicleBadge";
 import VehicleStatusFilter from "../../components/Vehicle/filters/VehicleStatusFilter";
 import VehicleTypeFilter from "../../components/Vehicle/filters/VehicleTypeFilter";
+import VehicleTodo from "../../components/Vehicle/VehicleTodo";
+import VehicleColumnsMenu from "../../components/Vehicle/VehicleColumnsMenu";
+import VehicleMobileList from "../../components/Vehicle/VehicleMobileList";
+import {useVehicleColumns} from "../../hooks/vehicle/useVehicleColumns";
+import useAccessControl from "../../hooks/useAccessControl";
+import {useIsMobileLayout} from "../../hooks/useMobileLayout";
+import {VehicleColumnKey} from "../../vehicleColumns";
 
 
 const VehicleList = () => {
@@ -43,71 +50,108 @@ const VehicleList = () => {
         )
     }
 
-    const columns = useMemo<SearchableDataTableColumn<Vehicle>[]>(
-        () => [
-            {
-                accessor: 'fleet_id', //access nested data with dot notation
-                title: 'ID',
-                sortable: true,
-                width:80,
-                visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.md})`
-            },
-            {
-                accessor: 'mobile-badge',
-                title: "ID",
-                render: (vehicle) => (<VehicleBadge vehicle={vehicle} noLink noColor/>),
-                visibleMediaQuery: (theme) => `(max-width: ${theme.breakpoints.md})`
-            },
-            {
+    const {ready, available, visible, toggle, reset, isDefault, defaultSort} = useVehicleColumns();
+    const {isAuthorized} = useAccessControl();
+    const isMobile = useIsMobileLayout();
+
+    // Colonnes déclarables (story 5.3) : l'ordre et le choix viennent de vehicleColumns.ts
+    const columnsByKey = useMemo<Record<VehicleColumnKey, SearchableDataTableColumn<Vehicle>[]>>(
+        () => ({
+            fleet_id: [
+                {
+                    accessor: 'fleet_id', //access nested data with dot notation
+                    title: 'ID',
+                    sortable: true,
+                    width:80,
+                    visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.md})`
+                },
+                {
+                    accessor: 'mobile-badge',
+                    title: "ID",
+                    render: (vehicle) => (<VehicleBadge vehicle={vehicle} noLink noColor/>),
+                    visibleMediaQuery: (theme) => `(max-width: ${theme.breakpoints.md})`
+                },
+            ],
+            photo: [{
                 accessor: 'photo',
                 title: 'Photo',
                 render: (vehicle) => (<VehicleAvatar vehicle={vehicle} size={40}/>),
                 width: 60,
                 cellsStyle: ()=>({paddingTop: 0, paddingBottom: 0})
-            },
-            {
+            }],
+            'type-icon': [{
                 accessor: 'type-icon',
                 title: 'Type',
                 render: (car) => (<VehicleCaracteristics car={car}/>),
                 filter: VehicleTypeFilter,
                 filteredKeys: ["fuel_type", "transmission"],
-            },
-            {
+            }],
+            brand: [{
                 accessor: 'brand',
                 title: 'Marque',
                 sortable: true,
                 visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.md})`
-            },
-            {
+            }],
+            modele: [{
                 accessor: 'modele', //normal accessorKey
                 title: 'Modèle',
                 sortable: true,
                 visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.md})`
-            },
-            {
+            }],
+            plate_model: [{
+                accessor: 'plate_model',
+                title: 'Plaque et modèle',
+                sortable: true,
+                sortKey: 'imat',
+                render: (v) => (
+                    <>
+                        <Text size="sm" fw={700} className="sentry-mask">{v.imat}</Text>
+                        <Text size="xs" c="dimmed">{v.brand} {v.modele}</Text>
+                    </>
+                ),
+            }],
+            imat: [{
                 accessor: 'imat',
                 title: 'IMMAT',
                 sortable: true,
                 visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.md})`,
                 render: (v) => <span className="sentry-mask">{v.imat}</span>,
-            },
-            {
+            }],
+            action: [{
+                accessor: 'action',
+                title: 'Action',
+                render: (v) => v.action?.name,
+            }],
+            status: [{
                 accessor: 'status',
                 title: 'Statut',
                 sortable: true,
                 render:(vehicle) => (<VehicleStatusBadge vehicle={vehicle}/>),
                 filter: VehicleStatusFilter
-            },
-            {
+            }],
+            kilometer: [{
+                accessor: 'kilometer',
+                title: 'Kilométrage',
+                sortable: true,
+                textAlign: 'right',
+                render: (v) => <Text size="sm" style={{whiteSpace: 'nowrap'}}>{humanizeNumber(v.kilometer)} km</Text>,
+            }],
+            todo: [{
+                accessor: 'todo',
+                title: 'À faire',
+                render: (v) => <VehicleTodo todo={v.todo}/>,
+            }],
+            actions: [{
                 accessor: "actions",
                 title:"Actions",
                 textAlign: "center",
                 render: (car) => (<EditButton record={car} showEditModal={showEditModal} permKey={'api.change_vehicle'}/>),
                 visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.md})`
-            }
-        ],
+            }],
+        }),
         [],
     );
+    const columns = visible.flatMap((key) => columnsByKey[key]);
 
     const rowClickHandler: DataTableRowClickHandler<Vehicle> = ({record : vehicle, index, event}) => {
         const path = getToPath({
@@ -129,22 +173,36 @@ const VehicleList = () => {
             <VehicleModal {...createModalForm}/>
             <VehicleModal {...editModalForm}/>
 
-            <List title="" wrapperProps={{children: undefined, style:{height:PAGE_HEIGHT, display:"flex", flexDirection:"column"}}} contentProps={{style:{flex:"auto", minHeight:0}}}>
-                <SearchableDataTable
+            {!ready || defaultSort === null ? (
+                <Skeleton height={320} radius="md" m="md"/>
+            ) : isMobile ? (
+                <VehicleMobileList
+                    sortField={defaultSort === 'plate_model' ? 'imat' : defaultSort}
+                    withTodo={!!isAuthorized('garage.view_vehicle')}
                     onTotalChange={setTotal}
-                    searchPlaceHolder={"Rechercher un véhicule"}
-                    columns={columns}
-
-                    withAddIcon={true}
-                    addCallback={() => {showCreateModal()}}
-                    addPermKey={'api.add_vehicle'}
-
-                    /*@ts-ignore*/
-                    verticalSpacing="md"
-                    onRowClick={rowClickHandler}
-                    searchInfoTooltip={VehicleSearchTooltip}
                 />
-            </List>
+            ) : (
+                <List title="" wrapperProps={{children: undefined, style:{height:PAGE_HEIGHT, display:"flex", flexDirection:"column"}}} contentProps={{style:{flex:"auto", minHeight:0}}}>
+                    <SearchableDataTable
+                        onTotalChange={setTotal}
+                        searchPlaceHolder={"Rechercher un véhicule"}
+                        columns={columns}
+                        defaultSortedColumn={defaultSort as keyof Vehicle}
+
+                        withAddIcon={true}
+                        addCallback={() => {showCreateModal()}}
+                        addPermKey={'api.add_vehicle'}
+                        extraButtons={
+                            <VehicleColumnsMenu available={available} visible={visible} onToggle={toggle} onReset={reset} isDefault={isDefault}/>
+                        }
+
+                        /*@ts-ignore*/
+                        verticalSpacing="md"
+                        onRowClick={rowClickHandler}
+                        searchInfoTooltip={VehicleSearchTooltip}
+                    />
+                </List>
+            )}
         </>
     )
 

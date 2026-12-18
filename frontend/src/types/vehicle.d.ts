@@ -11,3 +11,5 @@ type VehicleTransformedFields = VehicleWritableFields & {photo: string | undefin
 type Parking = components['schemas']['Parking'];
 
 type VehicleActionTransfer = components['schemas']['VehicleActionTransfer']
+
+type VehicleTodo = components['schemas']['VehicleTodo'];

@@ -1,0 +1,119 @@
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useInfiniteList } from '@refinedev/core'
+import { Alert, Box, Button, Group, Paper, Skeleton, Stack, Text, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { useDebouncedValue } from '@mantine/hooks'
+import { IconChevronRight, IconSearch } from '@tabler/icons-react'
+import { Vehicle } from '../../types/vehicle'
+import { PAGE_SIZE } from '../../constants'
+import VehicleStatusBadge from './VehicleStatusBadge'
+import VehicleTodo from './VehicleTodo'
+
+type Props = {
+  /** Tri par défaut (champ de l'API), comme sur PC. */
+  sortField: string
+  /** Colonne « À faire » : seulement avec garage.view_vehicle. */
+  withTodo: boolean
+  onTotalChange?: (total: number) => void
+}
+
+/** Page Véhicules sur téléphone (story 5.3, écrans B3 à B5 et C2) : des lignes, pour tout le monde. */
+const VehicleMobileList = ({ sortField, withTodo, onTotalChange }: Props) => {
+  // La recherche est dans l'adresse (?q=) : on la retrouve en revenant d'une fiche
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [search, setSearch] = useState(searchParams.get('q') ?? '')
+  const [debouncedSearch] = useDebouncedValue(search, 200)
+  useEffect(() => {
+    setSearchParams((params) => {
+      if (debouncedSearch) params.set('q', debouncedSearch)
+      else params.delete('q')
+      return params
+    }, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch])
+
+  const { data, isLoading, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteList<Vehicle>({
+    resource: 'vehicle',
+    pagination: { pageSize: PAGE_SIZE },
+    sorters: [{ field: sortField, order: 'asc' }],
+    filters: [
+      { field: 'search', operator: 'eq', value: debouncedSearch },
+      { field: 'archived', operator: 'eq', value: 0 },
+    ],
+    errorNotification: false,
+  })
+  const vehicles = data?.pages.flatMap((page) => page.data) ?? []
+  const total = data?.pages[0]?.total
+
+  useEffect(() => {
+    if (total !== undefined) onTotalChange?.(total)
+  }, [total, onTotalChange])
+
+  let content
+  if (isError) {
+    content = (
+      <Alert color="red" title="La liste des véhicules n'a pas pu être chargée.">
+        <Button variant="light" color="red" onClick={() => void refetch()}>Réessayer</Button>
+      </Alert>
+    )
+  } else if (isLoading) {
+    content = <Skeleton height={320} radius="md" />
+  } else if (vehicles.length === 0) {
+    content = (
+      <Text c="dimmed" py="lg" ta="center">
+        {debouncedSearch ? `Aucun véhicule ne correspond à « ${debouncedSearch} ».` : 'Aucun véhicule.'}
+      </Text>
+    )
+  } else {
+    content = (
+      <Stack gap="sm">
+        <Paper withBorder radius="md">
+          {vehicles.map((vehicle, index) => (
+            <UnstyledButton
+              key={vehicle.id}
+              component={Link}
+              to={`/vehicle/${vehicle.id}`}
+              display="block"
+              px="sm"
+              py={8}
+              style={{ minHeight: 56, borderTop: index ? '1px solid var(--mantine-color-gray-3)' : undefined }}
+            >
+              <Group gap="sm" wrap="nowrap" mih={40}>
+                <Box style={{ flex: 1, minWidth: 0 }}>
+                  <Text fw={700} size="sm" className="sentry-mask">{vehicle.imat}</Text>
+                  <Text size="xs" c="dimmed" truncate>
+                    {vehicle.brand} {vehicle.modele}{vehicle.action ? ` · ${vehicle.action.name}` : ''}
+                  </Text>
+                </Box>
+                <Stack gap={4} align="flex-end" maw="45%">
+                  <VehicleStatusBadge vehicle={vehicle} />
+                  {withTodo && <VehicleTodo todo={vehicle.todo} compact />}
+                </Stack>
+                <IconChevronRight size={18} color="var(--mantine-color-gray-5)" aria-hidden />
+              </Group>
+            </UnstyledButton>
+          ))}
+        </Paper>
+        {hasNextPage && (
+          <Button variant="light" onClick={() => void fetchNextPage()} loading={isFetchingNextPage}>Voir plus</Button>
+        )}
+      </Stack>
+    )
+  }
+
+  return (
+    <Stack gap="sm" p="sm">
+      <TextInput
+        size="md"
+        label={<VisuallyHidden>Rechercher un véhicule</VisuallyHidden>}
+        placeholder="Plaque, marque ou modèle"
+        leftSection={<IconSearch size={18} stroke={1.5} />}
+        value={search}
+        onChange={(event) => setSearch(event.currentTarget.value)}
+      />
+      {content}
+    </Stack>
+  )
+}
+
+export default VehicleMobileList

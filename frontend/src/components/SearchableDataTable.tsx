@@ -108,6 +108,10 @@ function SearchableDataTable<T extends BaseRecord>({
         direction: defaultSortedDirection
     });
 
+    // Champ de tri envoyé à l'API : le sortKey de la colonne s'il y en a un (story 5.3, « Plaque et modèle » → imat)
+    const sortField = (accessor: keyof T | string) =>
+        String(columns.find((column) => column.accessor === accessor)?.sortKey ?? accessor);
+
     const theme = useMantineTheme();
     const smallerThanMd = useMediaQuery(`(max-width: ${theme.breakpoints.md})`);
 
@@ -138,7 +142,7 @@ function SearchableDataTable<T extends BaseRecord>({
         syncWithLocation,
         pagination: {pageSize: pageSize},
         resource: resource,
-        sorters: {initial: [{field: String(sortStatus.columnAccessor), order: sortStatus.direction}]},
+        sorters: {initial: [{field: sortField(sortStatus.columnAccessor), order: sortStatus.direction}]},
         filters: {
             initial: [{ field: "search", operator: "eq", value: search }, {field:"archived", operator:"eq", value: showArchived?1:0}],
             permanent: permanentFilters ? permanentFilters : []
@@ -146,7 +150,7 @@ function SearchableDataTable<T extends BaseRecord>({
     });
 
     useEffect(() => {
-        setSorters([{field: String(sortStatus.columnAccessor), order: sortStatus.direction}])
+        setSorters([{field: sortField(sortStatus.columnAccessor), order: sortStatus.direction}])
     }, [sortStatus]);
 
     const data = tableQueryResult?.data?.data ?? [];
@@ -245,6 +249,7 @@ function SearchableDataTable<T extends BaseRecord>({
                         <Group style={{flex: "1 2 auto", maxWidth:"40em"}} gap="xs">
                             <TextInput
                                 placeholder={searchPlaceHolder}
+                                aria-label={searchPlaceHolder ?? "Rechercher"}
                                 leftSection={<IconSearch size={14} stroke={1.5} />}
                                 style={{flex: "auto", maxWidth:"35em", ...styles?.input}}
                                 value={search}

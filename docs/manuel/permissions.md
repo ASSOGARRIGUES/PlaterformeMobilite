@@ -26,6 +26,7 @@ Les permissions s'attribuent par **groupe**. Quatre groupes existent. Ils sont r
 |---|:-:|:-:|:-:|:-:|
 | `view_dashboard` | ✅ | — | ✅ | — |
 | `view_vehicle` | ✅ | — | ✅ | — |
+| `view_all_actions` | ✅ | — | — | — |
 | `manage_intervention` | ✅ | — | — | — |
 | `manage_inspection` | ✅ | — | — | — |
 | `change_vehicle_status` | ✅ | — | — | — |
@@ -50,8 +51,9 @@ Les garagistes n'ont **aucune** permission `api.*` : ils n'ouvrent ni les pages 
 
 | Permission | Effet |
 |---|---|
-| `garage.view_vehicle` | Voir les véhicules de **toutes ses Actions** (et non de la seule Action courante), et l'onglet **Entretien**, **Contrôles** et **Historique kilométrique** de la fiche véhicule ; l'onglet **Contrôles** d'un contrat. |
-| `garage.view_dashboard` | Ouvrir le [tableau de bord du garagiste](garage-le-tableau-de-bord.md) (`/garage`) : la liste des travaux sur PC (`GET /api/garage/dashboard/` ; avec `garage.view_vehicle`, véhicules de toutes ses Actions, sinon de l'Action courante), les véhicules ouverts récemment sur téléphone. Le statut de ces véhicules récents est relu par `GET /api/garage/vehicles/`, qui demande `garage.view_vehicle` : sans ce droit, la liste s'affiche sans badge de statut. **Tableau d'accueil** (`/`) : celui du garagiste pour qui a `garage.manage_intervention` (groupe « Garagiste »), celui des contrats pour les autres, référents compris, en attendant la page Paramètres où chacun choisira le sien. |
+| `garage.view_vehicle` | Les onglets **Entretien**, **Contrôles** et **Historique kilométrique** de la fiche véhicule ; l'onglet **Contrôles** d'un contrat ; la colonne **À faire** de la [liste des véhicules](la-liste-des-vehicules.md). Les véhicules et fiches vus : ceux de l'Action courante, ou de toutes ses Actions avec `garage.view_all_actions`. |
+| `garage.view_all_actions` | Voir les véhicules et les fiches de **toutes ses Actions**, et ouvrir leur fiche sans changer d'Action (liste des véhicules, tableau de bord, interventions, contrôles, CT). Sans ce droit : l'Action courante. Les modifications d'un véhicule (fiche, archivage, transfert) et le choix du véhicule d'un contrat restent sur l'Action courante. |
+| `garage.view_dashboard` | Ouvrir le [tableau de bord du garagiste](garage-le-tableau-de-bord.md) (`/garage`) : la liste des travaux sur PC (`GET /api/garage/dashboard/` ; avec `garage.view_all_actions`, véhicules de toutes ses Actions, sinon de l'Action courante), les véhicules ouverts récemment sur téléphone. Le statut de ces véhicules récents est relu par `GET /api/garage/vehicles/`, qui demande `garage.view_vehicle` : sans ce droit, la liste s'affiche sans badge de statut. **Tableau d'accueil** (`/`) : celui du garagiste pour qui a `garage.manage_intervention` (groupe « Garagiste »), celui des contrats pour les autres, référents compris, en attendant la page Paramètres où chacun choisira le sien. |
 | `garage.view_interventionsheet` | Entrée **Interventions** du menu : la liste des fiches d'intervention (`/garage/intervention`). |
 | `garage.manage_intervention` | Créer, modifier et valider une **fiche d'intervention** ; bouton **Continuer l'intervention** sur la fiche véhicule. |
 | `garage.manage_inspection` | Créer et modifier une **fiche de contrôle** ; bouton **Nouveau contrôle** et le **+** de la barre du bas sur mobile. |
@@ -115,7 +117,16 @@ Avec `garage.change_vehicle_status` (ou `api.change_vehicle`), la fiche véhicul
 ![Fiche d'un véhicule en maintenance vue par un garagiste : à droite, les boutons « Nouvelle intervention », « Nouveau contrôle » et « Remettre en disponible » en vert.](img/vehicule-garagiste-statut.png)
 *Un garagiste remet le véhicule en disponible sans pouvoir modifier le reste de la fiche.*
 
-## 9. Ajouter une permission
+## 9. Exemple : toutes ses Actions
+
+La même page **Véhicules**, pour un garagiste et un référent rattachés tous les deux à deux Actions (Action courante : « Default ») :
+
+| Garagiste (`view_all_actions`) | Référent (sans `view_all_actions`) |
+|---|---|
+| ![Liste des véhicules d'un garagiste : 43 véhicules, avec les colonnes Plaque et modèle, Action, Statut, Kilométrage et À faire.](img/vehicules-garagiste-pc.png) | ![Liste des véhicules d'un référent : 42 véhicules, les colonnes d'avant.](img/vehicules-referent-pc.png) |
+| Les véhicules de ses deux Actions (43) ; la fiche d'un véhicule de l'autre Action s'ouvre sans changer d'Action. | Les véhicules de l'Action courante (42) ; ceux de l'autre Action n'apparaissent qu'après un changement d'Action, dans la liste comme dans le module Garage. |
+
+## 10. Ajouter une permission
 
 1. Déclarer la permission dans le `Meta.permissions` d'un modèle `garage/models.py`, puis générer la migration.
 2. L'attribuer aux groupes voulus dans `GROUPS_PERMISSIONS` (`garage/apps.py`).
