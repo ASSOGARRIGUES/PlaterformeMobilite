@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useBack, useList } from '@refinedev/core'
-import { Button, Center, Loader } from '@mantine/core'
+import { Button, Center, Loader, Text } from '@mantine/core'
 import {
   IconArrowRight,
   IconCalendar,
@@ -181,6 +181,7 @@ const InterventionStepper = () => {
     <>
       <InterventionStepperShell
         title="Fiche d'intervention"
+        subtitle={<>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text></>}
         onBack={back}
         stepError={stepError}
         stepLabels={STEP_LABELS}

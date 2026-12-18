@@ -60,7 +60,7 @@ export function SaveErrorAlert({ error, compact = false, onFix }: SaveErrorAlert
                 <b>{field.label}</b> : {field.message}
               </Text>
               {field.step != null && (
-                <Group gap={2} wrap="nowrap" c="cyan.8" style={{ flexShrink: 0 }}>
+                <Group gap={2} wrap="nowrap" c="brand" style={{ flexShrink: 0 }}>
                   <Text fz={14} fw={700}>Corriger</Text>
                   <IconChevronRight size={16} aria-hidden />
                 </Group>

@@ -4,3 +4,24 @@ body{
             var(--mantine-color-dark-6)
     );
 }
+
+/* Pas de rechargement complet du navigateur quand on tire la page vers le bas : il ferait perdre une saisie (story 5.5) */
+html, body {
+    overscroll-behavior-y: contain;
+}
+
+/* Barre du haut : contour de focus blanc, la couleur de l'application ne se voit pas sur son fond (story 5.5) */
+.app-bar .mantine-focus-auto:focus-visible,
+.app-bar .mantine-focus-always:focus {
+    outline-color: white;
+}
+
+/* Hauteur visible : dvh suit la barre d'adresse du navigateur mobile ; vh pour les navigateurs qui ne le connaissent pas */
+:root {
+    --viewport-height: 100vh;
+}
+@supports (height: 100dvh) {
+    :root {
+        --viewport-height: 100dvh;
+    }
+}

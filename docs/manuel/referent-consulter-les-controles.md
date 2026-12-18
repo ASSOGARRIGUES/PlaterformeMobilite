@@ -39,7 +39,7 @@ J'appuie sur la ligne. La page s'ouvre avec, **tout en haut, « À retenir »** 
 
 Dessous, les sections dans l'ordre de la saisie : kilométrage, niveaux, usure, éclairage, dégâts, essai routier, à prévoir. Les photos s'agrandissent d'un appui.
 
-![Détail d'un contrôle sur téléphone : en haut « Contrôle du 28/09/2026 », le véhicule, l'auteur et le moment de la validation ; dessous le bloc « À retenir » (deux usures critiques et le niveau d'huile en rouge, les pneus et un dégât en orange, une opération à prévoir), puis la section Kilométrage.](img/controle-detail-mobile.png)
+![Détail d'un contrôle sur téléphone : dans la barre, « Contrôle du 28/09/2026 » et le véhicule ; dessous, l'auteur et le moment de la validation, puis le bloc « À retenir » (deux usures critiques et le niveau d'huile en rouge, les pneus et un dégât en orange, une opération à prévoir), puis la section Kilométrage.](img/controle-detail-mobile.png)
 
 La flèche en haut à gauche me ramène à la liste (ou au contrat).
 

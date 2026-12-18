@@ -7,13 +7,13 @@ import { NotificationList } from './NotificationList'
 /** Cloche de l'en-tête (story 4.5, maquettes A1 à A3). Rouge et animée seulement s'il y a une alerte critique. Dans la PWA, la liste s'ouvre depuis « Compte » (GarageBottomNav). */
 export function NotificationBell() {
   const [opened, setOpened] = useState(false)
-  const { unread, critical, label } = useUnreadNotifications()
+  const { unread, count, critical, label } = useUnreadNotifications()
   const { markAllRead } = useMarkNotificationsRead()
 
   return (
     <Popover opened={opened} onChange={setOpened} width={430} position="bottom-end" shadow="md" radius="md" trapFocus returnFocus>
       <Popover.Target>
-        <Indicator label={unread} disabled={unread === 0} size={18} color={critical ? 'red.9' : 'blue.9'} processing={critical} offset={6}>
+        <Indicator label={count} disabled={unread === 0} size={18} color={critical ? 'red.9' : 'blue.9'} processing={critical} offset={6}>
           <ActionIcon
             size={36} radius="md" variant="filled" bg={critical ? 'red.9' : 'rgba(255, 255, 255, 0.14)'} onClick={() => setOpened((o) => !o)}
             aria-label={label || 'Notifications'}

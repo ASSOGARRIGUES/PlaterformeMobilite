@@ -20,7 +20,7 @@ export function ScanViewer({ url, kind, onClose }: { url: string; kind: 'pdf' | 
       {pdf.error ? (
         <>
           <Text fw={600}>Le PV n'a pas pu être affiché.</Text>
-          <Anchor href={url} target="_blank" rel="noopener noreferrer" c="cyan.3" onClick={(e) => e.stopPropagation()}>Ouvrir le PDF dans un nouvel onglet</Anchor>
+          <Anchor href={url} target="_blank" rel="noopener noreferrer" c="brand.3" onClick={(e) => e.stopPropagation()}>Ouvrir le PDF dans un nouvel onglet</Anchor>
         </>
       ) : (
         <><Loader color="white" /><Text fz={14}>Affichage du PV…</Text></>

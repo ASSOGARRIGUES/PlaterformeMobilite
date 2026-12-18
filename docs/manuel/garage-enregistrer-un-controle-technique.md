@@ -46,7 +46,7 @@ Pendant la lecture, la progression reste visible (sur téléphone, dans le bande
 
 À la fin, le bandeau dit combien de champs ont été remplis, et combien sont **à vérifier**.
 
-![PV lu : bandeau du scan « PV lu · 7 champs remplis, 4 à vérifier », alerte orange sur l'immatriculation, bouton « Vérifier 4 champs ».](img/ct-pv-lu-mobile.png)
+![PV lu : bandeau du scan « PV lu · 7 champs », « 5 à vérifier », alerte orange sur l'immatriculation, bouton « Vérifier 5 champs ».](img/ct-pv-lu-mobile.png)
 
 - Un champ **à vérifier** a un fond orange et, dessous, « Lu sur le PV, à vérifier » avec le bouton **Confirmer** : je le compare au PV, puis je le corrige ou je confirme. **Tant qu'il en reste, je ne peux pas enregistrer** : le bouton devient **Vérifier N champs** et m'emmène au suivant (comme **Suivant** dans le compteur en haut du formulaire).
 - Un champ **vide** n'a pas pu être lu : je le remplis.
@@ -95,7 +95,7 @@ La date limite est le **dernier jour valide** : un CT favorable du 14/05/2025 es
 
 ## 4. Ce que dit le statut
 
-La ligne **Contrôle technique** des Informations du véhicule est visible par tous ceux qui voient le véhicule. Sur téléphone, un badge court s'ajoute dans l'en-tête quand le statut est orange ou rouge.
+La ligne **Contrôle technique** des Informations du véhicule est visible par tous ceux qui voient le véhicule. Sur téléphone, un badge court s'ajoute à côté du statut du véhicule, juste sous la barre du haut, quand le statut est orange ou rouge.
 
 | Statut | Ce que je vois | Ce que je fais |
 |---|---|---|

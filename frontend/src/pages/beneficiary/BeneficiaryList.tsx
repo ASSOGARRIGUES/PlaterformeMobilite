@@ -1,5 +1,7 @@
 import {Beneficiary} from "../../types/beneficiary";
-import {useMemo} from "react";
+import {useMemo, useState} from "react";
+import {plural} from "../../constants";
+import {PAGE_HEIGHT, PageBar} from "../../components/layout/PageBar";
 import {List} from "@refinedev/mantine";
 import SearchableDataTable, {SearchableDataTableColumn} from "../../components/SearchableDataTable";
 import BeneficiaryModal from "../../components/beneficiary/BeneficiaryModal";
@@ -11,6 +13,7 @@ import EditButton from "../../components/EditButton";
 
 
 function BeneficiaryList() {
+    const [total, setTotal] = useState<number>();
 
     const go = useGo();
     const getToPath = useGetToPath();
@@ -75,11 +78,13 @@ function BeneficiaryList() {
 
     return (
         <>
+            <PageBar title="Bénéficiaires" subtitle={total === undefined ? undefined : `${total} ${plural(total, "bénéficiaire", "bénéficiaires")}`}/>
             <BeneficiaryModal {...createModalForm}/>
             <BeneficiaryModal {...editModalForm}/>
 
-            <List title="" wrapperProps={{children: undefined, style:{height:"100%", display:"flex", flexDirection:"column", paddingBottom:2}}} contentProps={{style:{flex:"auto", minHeight:0}}}>
+            <List title="" wrapperProps={{children: undefined, style:{height:PAGE_HEIGHT, display:"flex", flexDirection:"column", paddingBottom:2}}} contentProps={{style:{flex:"auto", minHeight:0}}}>
                 <SearchableDataTable
+                    onTotalChange={setTotal}
                     searchPlaceHolder={"Rechercher un beneficiaire"}
                     columns={columns}
 
@@ -87,7 +92,6 @@ function BeneficiaryList() {
                     addCallback={() => {showCreateModal()}}
                     addPermKey={'api.add_beneficiary'}
 
-                    withReloadIcon
                     /*@ts-ignore*/
                     verticalSpacing="md"
                     onRowClick={rowClickHandler}

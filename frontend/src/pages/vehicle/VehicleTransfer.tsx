@@ -1,7 +1,6 @@
 import {useApiUrl, useCustomMutation, useParsed, useInvalidate, useShow, useGo} from "@refinedev/core";
 import {Parking, Vehicle, VehicleActionTransfer} from "../../types/vehicle";
-import {Edit} from "@refinedev/mantine";
-import {Button, Flex, Group, Paper, Stepper, Title} from "@mantine/core";
+import {Card, Button, Flex, Group, Paper, Stepper, Title} from "@mantine/core";
 import ActionSelect from "../../components/actions/ActionSelect";
 import {FormErrors, useForm} from "@mantine/form";
 import {SaveButton} from "../../components/SaveButton";
@@ -10,6 +9,8 @@ import ParkingSelect from "../../components/Vehicle/ParkingSelect";
 import VehicleBadge from "../../components/Vehicle/VehicleBadge";
 import {Action} from "../../types/actions";
 import {ErrorComponent} from "../../components/ErrorComponent";
+import {PageBar} from "../../components/layout/PageBar";
+import {useGoBack} from "../../hooks/useReturnTo";
 
 type VehicleTransferFormFields = {action: Action | undefined, parking: Parking | undefined};
 const VehicleTransfer = () => {
@@ -20,6 +21,7 @@ const VehicleTransfer = () => {
     const { mutate } = useCustomMutation<VehicleActionTransfer>();
     const invalidate = useInvalidate();
     const go = useGo();
+    const goBack = useGoBack(`/vehicle/${id}`);
 
     const { queryResult: showResponse } = useShow<Vehicle>({resource: "vehicle", id: id});
 
@@ -93,22 +95,15 @@ const VehicleTransfer = () => {
     if(showResponse.error?.statusCode === 404) return <ErrorComponent errorMessage={"Le vehicule n'existe pas ou n'est pas accessible"}/>;
 
     return (
-        <Edit
-            title={<Title order={3}>Transfert du véhicule vers une autre action</Title>}
-            footerButtons={
-                <Group gap="right" mt="xl">
-                    {currentStep !== 0 && (
-                        <Button variant="default" onClick={() => gotoStep(currentStep - 1)}>
-                            Retour
-                        </Button>
-                    )}
-                    {currentStep !== 1 && (
-                        <Button onClick={() => gotoStep(currentStep + 1)}>Etape suivante</Button>
-                    )}
-                    {currentStep === 1 && <SaveButton onClick={formSubmit}/>}
-                </Group>
-            }
-        >
+        <Card p="md">
+            <PageBar
+                title="Transférer le véhicule"
+                subtitle={vehicle && <VehicleBadge vehicle={vehicle} noLink noColor/>}
+                crumbs={[{label: "Véhicules", to: "/vehicle"}, {label: vehicle ? <VehicleBadge vehicle={vehicle} noLink noColor/> : "Véhicule", to: `/vehicle/${id}`}]}
+                onBack={goBack}
+                backLabel="Quitter la saisie"
+                refreshable={false}
+            />
 
             <Stepper active={currentStep} onStepClick={gotoStep}  styles={{content: {maxWidth: currentStep !== 2 ? 800 : undefined, margin:"auto"}}}>
                 <Stepper.Step
@@ -146,7 +141,18 @@ const VehicleTransfer = () => {
             </Stepper>
 
 
-        </Edit>
+            <Group justify="flex-end" mt="xl">
+                {currentStep !== 0 && (
+                    <Button variant="default" onClick={() => gotoStep(currentStep - 1)}>
+                        Retour
+                    </Button>
+                )}
+                {currentStep !== 1 && (
+                    <Button onClick={() => gotoStep(currentStep + 1)}>Etape suivante</Button>
+                )}
+                {currentStep === 1 && <SaveButton onClick={formSubmit}/>}
+            </Group>
+        </Card>
     )
 }
 

@@ -148,10 +148,12 @@ const MileageDot = ({
 };
 
 const MileageHistoryChart = ({ vehicleId, currentKilometer }: Props) => {
-    const { data, isLoading, isError } = useList<MileageEntry>({
+    const { data, isLoading, isError: queryError } = useList<MileageEntry>({
         resource: `garage/mileage/${vehicleId}`,
         pagination: { pageSize: 500 },
     });
+    // Une actualisation ratée garde les données : l'erreur ne s'affiche que s'il n'y a rien à montrer (story 5.5)
+    const isError = queryError && !data;
 
     const { openCorrectionModal, canCorrect } = useMileageCorrection(vehicleId);
     const [activeEntryId, setActiveEntryId] = useState<number | null>(null);

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useCreate, useDelete, useGetIdentity, useGo, useList } from '@refinedev/core'
-import { ActionIcon, Alert, Button, Center, Group, Loader, Stack, Text, Title } from '@mantine/core'
-import { IconArrowLeft, IconWifiOff } from '@tabler/icons-react'
+import { Alert, Button, Center, Loader, Stack, Text } from '@mantine/core'
+import { IconWifiOff } from '@tabler/icons-react'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/fr'
+import { PageBar } from '../../../components/layout/PageBar'
 import VehicleSelect from '../../../components/Vehicle/VehicleSelect'
 import { ResumeSheetModal } from '../../../components/garage/inspection/ResumeSheetModal'
 import { INSPECTION_STEP_LABELS } from '../../../hooks/garage/inspectionStepperUtils'
@@ -71,7 +72,8 @@ const InspectionCreate = () => {
         successNotification: false,
         errorNotification: false,
       })
-      go({ to: `/garage/inspection/${response.data.id}` })
+      // Remplace la création dans l'historique : y revenir (flèche, retour Android) recréerait une fiche
+      go({ to: `/garage/inspection/${response.data.id}`, type: 'replace' })
     } catch (error) {
       creatingRef.current = false
       // 400 = une fiche est déjà ouverte sur ce véhicule (par véhicule, quel qu'en soit l'auteur) -> on l'ouvre
@@ -100,7 +102,7 @@ const InspectionCreate = () => {
   useEffect(() => {
     if (conflictVehicle == null || !conflictFetched) return
     const existing = conflictData?.data?.[0]
-    if (existing) go({ to: `/garage/inspection/${existing.id}` })
+    if (existing) go({ to: `/garage/inspection/${existing.id}`, type: 'replace' })
     else setCreateError(CREATE_ERROR)
   }, [conflictVehicle, conflictData, conflictFetched, go])
 
@@ -124,14 +126,7 @@ const InspectionCreate = () => {
     }
   }
 
-  const header = (
-    <Group gap="xs">
-      <ActionIcon variant="subtle" onClick={() => returnTo('/garage')} aria-label="Retour">
-        <IconArrowLeft size={20} />
-      </ActionIcon>
-      <Title order={3}>Nouveau contrôle</Title>
-    </Group>
-  )
+  const header = <PageBar title="Nouveau contrôle" onBack={() => returnTo('/garage')} refreshable={false} />
 
   if (!isOnline) {
     return (
@@ -157,6 +152,7 @@ const InspectionCreate = () => {
   if (mine && !resumeSettled) {
     return (
       <>
+        {header}
         <Center h="60vh"><Loader /></Center>
         <ResumeSheetModal
           opened
@@ -186,9 +182,12 @@ const InspectionCreate = () => {
   }
 
   return (
-    <Center h="60vh">
-      <Loader />
-    </Center>
+    <>
+      {header}
+      <Center h="60vh">
+        <Loader />
+      </Center>
+    </>
   )
 }
 

@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
+import { MemoryRouter } from 'react-router-dom'
 import { ModalsProvider } from '@mantine/modals'
 import { Refine } from '@refinedev/core'
 import dayjs from 'dayjs'
@@ -85,6 +86,7 @@ afterEach(cleanup)
 
 const renderForm = (id?: number) => render(
   <MantineProvider>
+    <MemoryRouter>
     <ModalsProvider>
       <Refine
         dataProvider={{
@@ -102,6 +104,7 @@ const renderForm = (id?: number) => render(
         <ContractForm />
       </Refine>
     </ModalsProvider>
+    </MemoryRouter>
   </MantineProvider>,
 )
 

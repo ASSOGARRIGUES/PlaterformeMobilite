@@ -1,8 +1,9 @@
 import { ReactNode } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
-import { ActionIcon, Alert, Group, Loader, Paper, ScrollArea, Stepper, Text, Title, useMantineTheme } from '@mantine/core'
-import { IconAlertCircle, IconArrowLeft, IconCalendar, IconCheck, IconClipboardCheck, IconGauge, IconTool } from '@tabler/icons-react'
+import { Alert, Group, Loader, Paper, ScrollArea, Stepper, Text, useMantineTheme } from '@mantine/core'
+import { IconAlertCircle, IconCalendar, IconCheck, IconClipboardCheck, IconGauge, IconTool } from '@tabler/icons-react'
 import { WORKSHOP_LAYOUT_QUERY } from '../../../hooks/garage/breakpoints'
+import { PAGE_HEIGHT, PageBar } from '../../layout/PageBar'
 import { OfflineBanner } from '../OfflineBanner'
 
 export const INTERVENTION_STEP_ICONS = [IconGauge, IconTool, IconCalendar, IconClipboardCheck]
@@ -11,7 +12,8 @@ export type InterventionStepIcon = typeof IconGauge
 
 type InterventionStepperShellProps = {
   title: ReactNode
-  maskTitle?: boolean
+  /** Véhicule de la fiche, seconde ligne de la barre. */
+  subtitle?: ReactNode
   onBack: () => void
   stepError: string | null
   extraAlert?: ReactNode
@@ -35,7 +37,7 @@ type InterventionStepperShellProps = {
  * et le stepper d'édition d'une fiche validée (InterventionEditStepper) — cf. story 2.7, revue de code. */
 export function InterventionStepperShell({
   title,
-  maskTitle = false,
+  subtitle,
   onBack,
   stepError,
   extraAlert,
@@ -60,7 +62,7 @@ export function InterventionStepperShell({
   return (
     <div
       style={{
-        height: '100%',
+        height: PAGE_HEIGHT,
         display: 'flex',
         flexDirection: 'column',
         maxWidth: showSidePanel ? 1400 : 800,
@@ -68,12 +70,7 @@ export function InterventionStepperShell({
         width: '100%',
       }}
     >
-      <Group gap="xs" px="xs" py={compact ? 'xs' : 'md'} style={{ flexShrink: 0 }}>
-        <ActionIcon variant="subtle" onClick={onBack} aria-label="Retour">
-          <IconArrowLeft size={20} />
-        </ActionIcon>
-        <Title order={3} className={maskTitle ? 'sentry-mask' : undefined}>{title}</Title>
-      </Group>
+      <PageBar title={title} subtitle={subtitle} onBack={onBack} refreshable={false} />
 
       <OfflineBanner inline />
 
@@ -88,7 +85,7 @@ export function InterventionStepperShell({
       <Paper
         shadow="sm"
         m={compact ? { base: 0, sm: 'md' } : { base: 'xs', sm: 'md' }}
-        mt={0}
+        mt={compact ? { base: 0, sm: 'md' } : { base: 'xs', sm: 'md' }}
         style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
       >
         {compact && <div style={{ flexShrink: 0 }}>{progress}</div>}
@@ -113,7 +110,7 @@ export function InterventionStepperShell({
                 aria-label={stepLabels[index]}
                 icon={
                   isStepLoading?.(index) ? (
-                    <Loader size={stepIconSize * 0.55} color="cyan" />
+                    <Loader size={stepIconSize * 0.55} />
                   ) : (
                     <StepIcon size={stepIconSize * 0.55} />
                   )
@@ -126,7 +123,7 @@ export function InterventionStepperShell({
             size="xs"
             fw={700}
             tt="uppercase"
-            c="cyan.7"
+            c="brand"
             px="md"
             pb="xs"
             style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}

@@ -82,7 +82,7 @@ const ReferentGroup = ({referentGroup, referentData, isLoading, onDelete, onChan
                     <Group gap={0}>
                         {!isEditing && (
                             <Tooltip label={"Editer le groupe"}>
-                                <ActionIcon onClick={()=>setIsEditing(true)} color="blue" variant="subtle">
+                                <ActionIcon onClick={()=>setIsEditing(true)} variant="subtle">
                                     <IconEdit size={20}/>
                                 </ActionIcon>
                             </Tooltip>

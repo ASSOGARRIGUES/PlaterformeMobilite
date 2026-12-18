@@ -70,7 +70,7 @@ const AvatarUpload = ({value, onChange, ...props}: {value:string | undefined, on
                     </Dropzone.Reject>
                     <Dropzone.Idle>
                         <div style={{position: "relative"}}>
-                            <Avatar src={value} alt="it's me" size={200} radius={100} color={theme.colors.blue[5]}>
+                            <Avatar src={value} alt="it's me" size={200} radius={100} color="brand">
                                 <Image src={carIcon} alt="Voiture"/>
                             </Avatar>
                             <div style={{position: "absolute", bottom: "0px", right:"0px", backgroundColor: theme.colors.gray[2], padding: "4px", borderRadius:"25px", height:"58px"}}>

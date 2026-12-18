@@ -36,7 +36,6 @@ const BillPDFButton = ({contract, variant="icon"}: {contract: Contract | Complet
             <ActionIcon
                 variant="subtle"
                 style={{width:"100%"}}
-                color="blue"
                 disabled={disabled}
                 onClick={(e)=>{e.stopPropagation(); openPDF()}}
             >

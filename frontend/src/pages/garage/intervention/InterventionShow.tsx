@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { useGetToPath, useGo, useList, useResource } from '@refinedev/core'
 import {
   ActionIcon,
-  Anchor,
   Badge,
   Box,
   Button,
@@ -13,8 +12,8 @@ import {
   SimpleGrid,
   Stack,
   Text,
-  Title,
   Tooltip,
+  useMantineTheme,
 } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { IconAlertTriangle, IconEdit } from '@tabler/icons-react'
@@ -24,6 +23,8 @@ import { TaskCatalogItem } from '../../../components/garage/taskCardUtils'
 import { localTaskFromApiTask } from '../../../hooks/garage/interventionStepperUtils'
 import { TaskCard } from '../../../components/garage/TaskCard'
 import { InterventionStatusBadge } from '../../../components/garage/intervention/InterventionStatusBadge'
+import { PageBar } from '../../../components/layout/PageBar'
+import { useGoBack } from '../../../hooks/useReturnTo'
 import CanAccess from '../../../components/CanAccess'
 import { InterventionSheet } from '../../../types/garage'
 import { WORKSHOP_LAYOUT_QUERY } from '../../../hooks/garage/breakpoints'
@@ -38,6 +39,9 @@ export function InterventionShow({ sheetId }: InterventionShowProps) {
   const go = useGo()
   const getToPath = useGetToPath()
   const { select } = useResource()
+  const theme = useMantineTheme()
+  const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
+  const goBack = useGoBack('/garage/intervention')
   const isWorkshopLayout = useMediaQuery(WORKSHOP_LAYOUT_QUERY, false)
 
   const { sheet, vehicle, isLoading } = useInterventionSheetShow(sheetId)
@@ -92,25 +96,22 @@ export function InterventionShow({ sheetId }: InterventionShowProps) {
   const statCols = isWorkshopLayout ? 4 : 2
 
   return (
-    <Stack style={{ height: '100%' }} gap="md">
-      <Paper shadow="sm" p="lg" radius="md">
-        <Text size="xs" c="dimmed" mb="sm">
-          <Anchor size="xs" c="dimmed" onClick={() => go({ to: '/garage' })}>Garage</Anchor>
-          {' / '}
-          <Anchor size="xs" c="dimmed" onClick={() => go({ to: '/garage/intervention' })}>Interventions</Anchor>
-          {' / '}#{sheet.id}
-        </Text>
-
-        <Group justify="space-between" align="flex-end" wrap="wrap" gap="md">
-          <Group gap="md" align="center">
-            <InterventionStatusBadge status={sheet.status} />
-            <div>
-              <Title order={2} className="sentry-mask">{vehicle.imat}</Title>
-              <Text size="sm" c="dimmed">
-                {vehicle.brand} {vehicle.modele}
-                {sheet.created_by && ` · ouverte par ${humanizeFirstName(sheet.created_by.first_name)} ${sheet.created_by.last_name}`}
-              </Text>
-            </div>
+    <Stack gap="md">
+      <PageBar
+        title={`Intervention n° ${sheet.id}`}
+        badge={<InterventionStatusBadge status={sheet.status} />}
+        crumbs={[{ label: 'Garage', to: '/garage' }, { label: 'Interventions', to: '/garage/intervention' }]}
+        subtitle={<>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text></>}
+        onBack={goBack}
+      />
+      <Paper shadow="sm" p={isMobile ? 'sm' : 'md'} radius="md">
+        {!isMobile && <Text fw={700} mb={4}>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text></Text>}
+        <Group justify="space-between" wrap="wrap" gap="md">
+          <Group gap="xs">
+            {isMobile && <InterventionStatusBadge status={sheet.status} />}
+            {sheet.created_by && (
+              <Text size="sm" c="dimmed">Ouverte par {humanizeFirstName(sheet.created_by.first_name)} {sheet.created_by.last_name}</Text>
+            )}
           </Group>
 
           <Group gap="xs">

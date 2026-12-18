@@ -1,89 +1,31 @@
-import React from "react";
-import {
-  useGetIdentity,
-  useActiveAuthProvider,
-  pickNotDeprecated,
-} from "@refinedev/core";
-import { HamburgerMenu } from "./hamburgerMenu";
-import {
-  ActionIcon,
-  AppShell,
-  Avatar, Button,
-  Flex,
-  Title, Tooltip, useMantineColorScheme, useMantineTheme,
-} from "@mantine/core";
-import type { RefineThemedLayoutV2HeaderProps } from "@refinedev/mantine";
-import {WhoAmI} from "../../types/auth";
-import {IconBug} from "@tabler/icons-react";
-import OpenBugReportButton from "../bugreporter/OpenBugReportButton";
-import ActionSelector from "../actions/ActionSelector";
-import {NotificationBell} from "../notifications/NotificationBell";
+import { AppShell, Group } from '@mantine/core'
+import ActionSelector from '../actions/ActionSelector'
+import { NotificationBell } from '../notifications/NotificationBell'
+import { AccountMenu } from './AccountMenu'
+import { HamburgerMenu } from './hamburgerMenu'
+import { PageBarSlot } from './PageBar'
 
-const Header: React.FC<RefineThemedLayoutV2HeaderProps> = ({
-  isSticky,
-  sticky,
-}) => {
+/** Barre unique (story 5.5) : à gauche la page, à droite l'utilisateur. Dans la PWA, l'utilisateur est dans « Compte », en bas. */
+const Header = ({ isMobile, isPWAMobile }: { isMobile: boolean; isPWAMobile: boolean }) => (
+  <AppShell.Header
+    withBorder={false}
+    bg="brand"
+    className="app-bar"
+    style={{ paddingTop: 'env(safe-area-inset-top)' }}
+  >
+    <Group h="100%" gap={4} px={4} wrap="nowrap">
+      {!isPWAMobile && <HamburgerMenu />}
+      <PageBarSlot />
+      {!isMobile && (
+        <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+          <ActionSelector />
+          <NotificationBell />
+          <AccountMenu />
+        </Group>
+      )}
+      {isMobile && !isPWAMobile && <AccountMenu compact />}
+    </Group>
+  </AppShell.Header>
+)
 
-  const theme = useMantineTheme()
-
-  const {colorScheme} = useMantineColorScheme()
-
-  const { data } = useGetIdentity();
-
-  const user = data as WhoAmI;
-
-  const borderColor =
-    colorScheme === "dark" ? theme.colors.dark[6] : theme.colors.gray[2];
-
-  let stickyStyles = {};
-  if (pickNotDeprecated(sticky, isSticky)) {
-    stickyStyles = {
-      position: "sticky",
-      top: 0,
-      zIndex: 1,
-    };
-  }
-
-  return (
-    <AppShell.Header
-      // zIndex={199}
-      // py={6}
-      // px="sm"
-      style={{
-        borderBottom: `1px solid ${borderColor}`,
-        // ...stickyStyles,
-        backgroundColor:colorScheme === "dark" ? "dark" : theme.colors.cyan[8],
-        paddingTop: 'env(safe-area-inset-top)',
-      }}
-    >
-      <Flex
-        align="center"
-        justify="space-between"
-        style={{
-          height: "100%",
-        }}
-      >
-        <HamburgerMenu />
-        <Flex align="center" gap="sm">
-          {user?.first_name && (
-            <Title order={6} data-testid="header-user-name">
-              Bonjour, {user?.first_name}
-            </Title>
-          )}
-          {user?.avatar && (
-            <Avatar src={user?.avatar} alt={user?.name} radius="xl" />
-          )}
-
-          <ActionSelector/>
-
-          <NotificationBell/>
-
-          <OpenBugReportButton/>
-
-        </Flex>
-      </Flex>
-    </AppShell.Header>
-  );
-};
-
-export default Header;
+export default Header

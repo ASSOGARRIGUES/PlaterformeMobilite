@@ -21,5 +21,5 @@ export function useInspectionList(scope: Scope, { page = 1, pageSize = INSPECTIO
     pagination: { current: page, pageSize },
     queryOptions: { keepPreviousData: true },
   })
-  return { sheets: data?.data ?? [], total: data?.total ?? 0, isLoading, isError, isFetching, refetch }
+  return { sheets: data?.data ?? [], total: data?.total ?? 0, hasData: !!data, isLoading, isError, isFetching, refetch }
 }

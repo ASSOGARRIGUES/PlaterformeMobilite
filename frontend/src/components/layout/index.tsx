@@ -1,16 +1,18 @@
-import React, {useEffect} from "react";
+import React, {CSSProperties} from "react";
 import { ThemedLayoutContextProvider } from "@refinedev/mantine";
 import Header from "./header";
-import {AppShell, Box, px, rem, useMantineTheme} from "@mantine/core";
+import {AppShell, useMantineTheme} from "@mantine/core";
 import type { RefineThemedLayoutV2Props } from "@refinedev/mantine";
 import NavBar from "./sider";
 import {useThemedLayoutContext} from "@refinedev/mantine";
-import {useHeadroom, useMediaQuery, useWindowScroll} from "@mantine/hooks";
+import {useMediaQuery} from "@mantine/hooks";
 import {ErrorBoundary} from "react-error-boundary";
 import ErrorFallback from "../ErrorFallback";
 import {OfflineBanner} from "../garage/OfflineBanner";
 import {GarageBottomNav} from "../garage/GarageBottomNav";
 import {useLocation} from "react-router-dom";
+import {PAGE_HEIGHT, PageBarProvider, usePageRefreshable} from "./PageBar";
+import {PullToRefresh} from "./PullToRefresh";
 
 /** Flow plein écran (fiche d'intervention en cours de saisie) : la nav globale et le FAB
  * n'ont pas leur place ici (action hors-contexte, distraction sur un flow tactile linéaire) —
@@ -24,78 +26,47 @@ const isFocusedFlowPath = (pathname: string) =>
 const hasInlineOfflineBanner = (pathname: string) =>
     /^\/garage\/(intervention|inspection)\/\d+(\/edit)?\/?$/.test(pathname);
 
-export const Layout: React.FC<RefineThemedLayoutV2Props> = ({
-                                                                Title,
-                                                                initialSiderCollapsed,
-                                                                children,
-                                                            }) => {
+const LayoutContent: React.FC<RefineThemedLayoutV2Props> = ({Title, children}) => {
 
-    const { siderCollapsed, mobileSiderOpen, setMobileSiderOpen } =
-        useThemedLayoutContext();
-
-    // const theme = useMantineTheme()
-    //
-    // const [scroll, scrollTo] = useWindowScroll();
-    //
-    // useEffect(() => {
-    //     if(scroll.y===0) {
-    //         setTimeout(() => {
-    //             if(scroll.y===0) {
-    //                 scrollTo({y:headerHeight+Number(px(theme.spacing.md))})
-    //             }
-    //         }, 5000);
-    //     }
-    //
-    // }, [scroll]);
-
-    const theme = useMantineTheme()
+    const { siderCollapsed, mobileSiderOpen } = useThemedLayoutContext();
     const navBarWidth = siderCollapsed ? 80 : 200;
 
-    const headerHeight = 52;
-    const bottomNavHeight = 'calc(64px + env(safe-area-inset-bottom))';
-
-    const pinned = useHeadroom({fixedAt:headerHeight})
-    const isMobile = useMediaQuery('(max-width: 768px)')
-    const isStandalone = useMediaQuery('(display-mode: standalone)')
+    // Même seuil que la barre et les pages : sinon, entre les deux, ni bouton Actualiser ni geste
+    const theme = useMantineTheme();
+    const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, {getInitialValueInEffect: false})
+    const isStandalone = !!useMediaQuery('(display-mode: standalone)', false, {getInitialValueInEffect: false})
     const location = useLocation()
+    const refreshable = usePageRefreshable()
 
     const isPWAMobile = isMobile && isStandalone
     const showBottomNav = isPWAMobile && !isFocusedFlowPath(location.pathname)
 
+    const headerHeight = `calc(${isMobile ? 52 : 56}px + env(safe-area-inset-top))`;
+    const bottomNavHeight = 'calc(64px + env(safe-area-inset-bottom))';
+    const pagePadding = hasInlineOfflineBanner(location.pathname) && isMobile ? '0px' : isMobile ? '12px' : '16px';
+
+    const pageHeight = `calc(var(--viewport-height) - ${headerHeight} - ${pagePadding} - ${showBottomNav ? bottomNavHeight : '0px'})`;
+
     return (
-        <>
-            {!hasInlineOfflineBanner(location.pathname) && <OfflineBanner />}
-            {isPWAMobile && (
-                <div style={{
-                    position: 'fixed',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: 'env(safe-area-inset-top)',
-                    backgroundColor: theme.colors.cyan[8],
-                    zIndex: 1000,
-                }} />
-            )}
+        <div style={{'--page-bar-height': headerHeight, '--page-height': pageHeight} as CSSProperties}>
             <AppShell
                 layout="alt"
-                header={{height:52, collapsed: !pinned || isPWAMobile, offset: false}}
+                header={{height: headerHeight, offset: false}}
                 navbar={{width:navBarWidth, breakpoint:"md", collapsed:{mobile:!mobileSiderOpen}}}
                 footer={{height: bottomNavHeight, collapsed: !showBottomNav}}
             >
-                <Header />
+                <Header isMobile={isMobile} isPWAMobile={isPWAMobile} />
                 <NavBar Title={Title} />
 
                 <AppShell.Main
-                    pt={isPWAMobile
-                        ? `calc(env(safe-area-inset-top) + var(--mantine-spacing-md))`
-                        : `calc(${rem(headerHeight)} + var(--mantine-spacing-md))`
-                    }
-                    style={{backgroundColor: "var(--mantine-color-scheme-dark)", height: "100vh"}}
+                    pt={`calc(${headerHeight} + ${pagePadding})`}
+                    style={{backgroundColor: "var(--mantine-color-scheme-dark)", minHeight: "var(--viewport-height)"}}
                 >
+                    {!hasInlineOfflineBanner(location.pathname) && <OfflineBanner />}
                     <ErrorBoundary FallbackComponent={ErrorFallback}>
-                        <div style={{paddingRight: 8, paddingLeft: 8, height:"100%"}}>
+                        <PullToRefresh enabled={isMobile && refreshable} style={{paddingRight: 8, paddingLeft: 8, minHeight: PAGE_HEIGHT}}>
                             {children}
-                        </div>
+                        </PullToRefresh>
                     </ErrorBoundary>
 
                 </AppShell.Main>
@@ -107,6 +78,12 @@ export const Layout: React.FC<RefineThemedLayoutV2Props> = ({
                 )}
 
             </AppShell>
-        </>
+        </div>
     );
 };
+
+export const Layout: React.FC<RefineThemedLayoutV2Props> = (props) => (
+    <PageBarProvider>
+        <LayoutContent {...props} />
+    </PageBarProvider>
+);

@@ -41,7 +41,7 @@ export function DefectCounts({ counts }: { counts: TechnicalControl['defect_coun
 
 export function KindBadge({ kind }: { kind: TechnicalControl['kind'] }) {
   const counterVisit = kind === TechnicalControlKindEnum.counter_visit
-  return <Badge variant="light" color={counterVisit ? 'cyan' : 'gray'} size="sm">{counterVisit ? 'Contre-visite' : 'CT'}</Badge>
+  return <Badge variant="light" color={counterVisit ? 'brand' : 'gray'} size="sm">{counterVisit ? 'Contre-visite' : 'CT'}</Badge>
 }
 
 /**
@@ -71,7 +71,8 @@ export function TechnicalControlsPanel({ vehicleId, summary }: { vehicleId: numb
   const reference = controls.find((control) => control.id === summary?.id)
   const counterVisit = () => go({ to: technicalControlCreateRoute(vehicleId, reference?.original?.id ?? summary?.id ?? undefined) })
 
-  if (isError) {
+  // Une actualisation ratée garde les données : l'erreur ne s'affiche que s'il n'y a rien à montrer (story 5.5)
+  if (isError && !data) {
     return (
       <StateBlock icon={<IconCloudX size={30} aria-hidden />} tone="red" title="Impossible de charger les contrôles techniques">
         <div role="alert"><Text fz={13.5} c="dimmed">La connexion au serveur a échoué.</Text></div>
@@ -91,14 +92,14 @@ export function TechnicalControlsPanel({ vehicleId, summary }: { vehicleId: numb
       <StateBlock icon={<IconCertificateOff size={30} aria-hidden />} title="Aucun contrôle technique enregistré">
         {summary?.status === 'not_required' && <Text fz={13.5} c="dimmed">CT non requis pour ce type de véhicule.</Text>}
         {canAdd && (
-          <Button color="cyan" mih={isMobile ? 48 : undefined} fullWidth={!!isMobile} leftSection={<IconPlus size={18} />} onClick={add}>Ajouter un CT</Button>
+          <Button mih={isMobile ? 48 : undefined} fullWidth={!!isMobile} leftSection={<IconPlus size={18} />} onClick={add}>Ajouter un CT</Button>
         )}
       </StateBlock>
     )
   }
 
   const addButton = canAdd ? (
-    <Button variant={display.cta === 'counter_visit' ? 'outline' : 'filled'} color="cyan" fullWidth={isMobile} mih={isMobile ? 48 : undefined}
+    <Button variant={display.cta === 'counter_visit' ? 'outline' : 'filled'} fullWidth={isMobile} mih={isMobile ? 48 : undefined}
       leftSection={<IconPlus size={18} />} onClick={add}>
       Ajouter un CT
     </Button>
@@ -156,8 +157,8 @@ function StatusCard({ summary, isMobile, canAdd, onAdd, onCounterVisit }: {
   const Icon = CT_ICONS[display.icon]
   const cta = canAdd && display.cta ? (
     display.cta === 'counter_visit'
-      ? <Button color="cyan" size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} fullWidth={isMobile} leftSection={<IconRotateClockwise2 size={18} />} onClick={onCounterVisit}>Enregistrer la contre-visite</Button>
-      : <Button color="cyan" size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} fullWidth={isMobile} leftSection={<IconCertificate size={18} />} onClick={onAdd}>Ajouter un CT</Button>
+      ? <Button size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} fullWidth={isMobile} leftSection={<IconRotateClockwise2 size={18} />} onClick={onCounterVisit}>Enregistrer la contre-visite</Button>
+      : <Button size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} fullWidth={isMobile} leftSection={<IconCertificate size={18} />} onClick={onAdd}>Ajouter un CT</Button>
   ) : null
   const alert = display.color === 'orange' || display.color === 'red'
   return (
@@ -205,7 +206,7 @@ function ControlRow({ control, onOpen, onEdit }: { control: TechnicalControl; on
               Validité : {ctDate(control.expiry_date)} · <Text component="span" ff="monospace" inherit>{humanizeNumber(control.mileage)} km</Text>
             </Text>
             {control.original && (
-              <Group gap={5} c="dimmed" wrap="nowrap"><IconCornerDownRight size={14} color="var(--mantine-color-cyan-8)" aria-hidden style={{ flexShrink: 0 }} />
+              <Group gap={5} c="dimmed" wrap="nowrap"><IconCornerDownRight size={14} color="var(--mantine-color-brand-filled)" aria-hidden style={{ flexShrink: 0 }} />
                 <Text fz={12.5}>Contre-visite du CT du {ctDate(control.original.date)}</Text></Group>
             )}
           </Stack>
@@ -232,7 +233,7 @@ function DesktopTable({ controls, onOpen, onEdit }: { controls: TechnicalControl
       accessor: 'date', title: 'Date', width: 140, render: (c) => c.original ? (
         // Contre-visite : indentée sous son CT d'origine
         <Group gap={6} pl={14} wrap="nowrap">
-          <IconCornerDownRight size={16} color="var(--mantine-color-cyan-8)" aria-hidden style={{ flexShrink: 0 }} />
+          <IconCornerDownRight size={16} color="var(--mantine-color-brand-filled)" aria-hidden style={{ flexShrink: 0 }} />
           <Text fw={700} fz={14}>{ctDate(c.date)}</Text>
         </Group>
       ) : <Text fw={700} fz={14}>{ctDate(c.date)}</Text>,

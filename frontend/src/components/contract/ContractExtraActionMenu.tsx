@@ -64,7 +64,7 @@ const ContractExtraActionMenu = ({contract, showEndModal}: {contract: Contract |
         <span onClick={(e) => e.stopPropagation()}>
         <Menu>
             <Menu.Target>
-                <ActionIcon variant="subtle" color="blue" onClick={(e)=>e.stopPropagation()}>
+                <ActionIcon variant="subtle" onClick={(e)=>e.stopPropagation()}>
                     <IconDots size={25} />
                 </ActionIcon>
             </Menu.Target>

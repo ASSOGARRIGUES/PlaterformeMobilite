@@ -1,6 +1,7 @@
 import {List} from "@refinedev/mantine";
 import {Group, useMantineTheme} from "@mantine/core";
-import {useMemo} from "react";
+import {useMemo, useState} from "react";
+import {PAGE_HEIGHT, PageBar} from "../../components/layout/PageBar";
 import ContractModal from "../../components/contract/ContractModal";
 import {CompleteContract, Contract} from "../../types/contract";
 import {Vehicle} from "../../types/vehicle";
@@ -15,7 +16,7 @@ import useContractModalForm from "../../hooks/contract/useContractModalForm";
 import OnePDFButton from "../../components/contract/OnePDFButton";
 import ContractStatusBadge from "../../components/contract/ContractStatusBadge";
 import ContractEditButton from "../../components/contract/ContractEditButton";
-import {humanizeDate, humanizeFirstName} from "../../constants";
+import {humanizeDate, humanizeFirstName, plural} from "../../constants";
 import ContractSearchTooltip from "../../components/contract/ContractSearchTooltip";
 import ContractNewPaymentButton from "../../components/contract/ContractNewPaymentButton";
 import {useGo, useGetToPath} from "@refinedev/core";
@@ -26,6 +27,7 @@ import ContractStatusFilter from "../../components/contract/filters/ContractStat
 import ContractDateFilter from "../../components/contract/filters/ContractDateFilter";
 
 const ContractList = () => {
+    const [total, setTotal] = useState<number>();
 
     const theme = useMantineTheme();
     const smallerThanMd = useMediaQuery(`(max-width: ${theme.breakpoints.md})`);
@@ -135,11 +137,13 @@ const ContractList = () => {
 
     return (
         <>
+            <PageBar title="Contrats" subtitle={total === undefined ? undefined : `${total} ${plural(total, "contrat", "contrats")}`}/>
             <ContractModal {...editModalForm}/>
             <EndContractModal {...endModalForm}/>
 
-            <List title="" wrapperProps={{children: undefined, style:{height:(smallerThanMd ? "100vh" : "100%"), display:"flex", flexDirection:"column"}}} contentProps={{style:{flex:"auto", minHeight:0}}} canCreate={false}>
+            <List title="" wrapperProps={{children: undefined, style:{height:PAGE_HEIGHT, display:"flex", flexDirection:"column"}}} contentProps={{style:{flex:"auto", minHeight:0}}} canCreate={false}>
                 <SearchableDataTable
+                    onTotalChange={setTotal}
                     resource="contract"
                     searchPlaceHolder={"Rechercher un contrat"}
                     columns={columns}
@@ -148,7 +152,6 @@ const ContractList = () => {
                     addCallback={() => {go({to:{resource:"contract", action:"create"}})}}
                     addPermKey={'api.add_contract'}
 
-                    withReloadIcon
 
                     /*@ts-ignore*/
                     verticalSpacing="md"

@@ -122,7 +122,6 @@ export function StepTasksDone({
   const addButton = (source: MaintenanceTask | MaintenanceSignalement, catalogById: Map<number, TaskCatalogItem>) => (
     <ActionIcon
       variant="outline"
-      color="cyan"
       size={32}
       radius="md"
       aria-label="Ajouter la tâche suggérée"
@@ -162,7 +161,7 @@ export function StepTasksDone({
             borderBottom: '1px solid var(--mantine-color-gray-3)',
           }}
         >
-          <IconBulb size={16} color="var(--mantine-color-cyan-7)" />
+          <IconBulb size={16} color="var(--mantine-color-brand-filled)" />
           <Text fw={700} size="sm">
             Suggestions
           </Text>
@@ -229,7 +228,7 @@ export function StepTasksDone({
         }}
       >
         <Group gap={8}>
-          <IconTool size={16} color="var(--mantine-color-cyan-7)" />
+          <IconTool size={16} color="var(--mantine-color-brand-filled)" />
           <Text fw={700} size="sm">
             Tâches réalisées
           </Text>

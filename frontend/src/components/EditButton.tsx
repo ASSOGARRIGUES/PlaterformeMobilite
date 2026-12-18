@@ -16,7 +16,7 @@ const EditButton = ({record, showEditModal, disabled, permKey}: EditButtonProps)
     return (
         <CanAccess permKey={permKey ?? true}>
             <Tooltip label={"Editer"} position="bottom" openDelay={300}>
-                <ActionIcon onClick={(e)=>{e.stopPropagation(); showEditModal(record.id)}}  variant="subtle" color="blue" disabled={disabled}>
+                <ActionIcon onClick={(e)=>{e.stopPropagation(); showEditModal(record.id)}}  variant="subtle" disabled={disabled}>
                     <IconEdit size={25} />
                 </ActionIcon>
             </Tooltip>

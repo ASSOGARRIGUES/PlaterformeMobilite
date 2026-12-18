@@ -1,4 +1,5 @@
 import {useMemo} from "react";
+import {PageBar} from "../../components/layout/PageBar";
 import {Bug} from "../../types/bugtracker";
 import {humanizeDate, humanizeFirstName} from "../../constants";
 import SearchableDataTable, {SearchableDataTableColumn} from "../../components/SearchableDataTable";
@@ -63,6 +64,8 @@ const BugList = () => {
     );
 
     return (
+        <>
+        <PageBar title="Liste des bugs"/>
         <SearchableDataTable
             withoutSearch
             withArchivedSwitch={false}
@@ -71,12 +74,12 @@ const BugList = () => {
             columns={columns}
             resource="bugtracker/bug"
 
-            withReloadIcon
             /*@ts-ignore*/
             verticalSpacing="md"
             // onRowClick={rowClickHandler}
             // searchInfoTooltip={BeneficiarySearchTooltip}
         />
+        </>
     );
 }
 

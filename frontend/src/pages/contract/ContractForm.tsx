@@ -2,6 +2,7 @@ import {Contract, ContractWritableFields, EndContractWritableFields} from "../..
 import {BlankEnum, PaymentModeEnum, ReasonEnum} from "../../types/schema.d";
 import {FormErrors, useForm} from "@mantine/form";
 import {
+    Card,
     Alert,
     Button,
     Center,
@@ -49,7 +50,8 @@ import VehicleCard from "../../components/Vehicle/VehicleCard";
 import {IconAlertTriangle, IconInfoCircle} from "@tabler/icons-react";
 import {DatePickerInput} from "@mantine/dates";
 import {DatesRangeValue} from "@mantine/dates/lib/types/DatePickerValue";
-import {Create} from "@refinedev/mantine";
+import {PageBar} from "../../components/layout/PageBar";
+import {useGoBack} from "../../hooks/useReturnTo";
 import BeneficiaryBadge from "../../components/beneficiary/BeneficiaryBadge";
 import {useContractBlockingCheck} from "../../hooks/contract/useContractBlockingCheck";
 
@@ -62,6 +64,7 @@ import {useContractBlockingCheck} from "../../hooks/contract/useContractBlocking
 const ContractForm = () => {
     const {id} = useParsed();
     const isRenew = id !== undefined;
+    const goBack = useGoBack(isRenew ? `/contract/${id}` : "/contract");
 
     const apiUrl = useApiUrl();
     const {mutateAsync: renewMutate, isLoading: isRenewSaving} = useCustomMutation<Contract>();
@@ -574,7 +577,7 @@ const ContractForm = () => {
     // Footer buttons
     // -------------------------------------------------------------------------
     const footerButtons = (
-        <Group gap="right" mt="xl">
+        <Group justify="flex-end" mt="xl">
             {currentStep !== 0 && (
                 <Button variant="default" disabled={checking} onClick={() => gotoStep(currentStep - 1)}>
                     Retour
@@ -651,22 +654,18 @@ const ContractForm = () => {
         </Fieldset>
     );
 
-    const title = isRenew
-        ? <Title order={3}>Renouveler le contrat #{id}</Title>
-        : <Title order={3}>Créer un contrat</Title>;
-
-    if (isRenew) {
-        return (
-            <Create title={title} resource="contract" footerButtons={footerButtons}>
-                {stepperContent}
-            </Create>
-        );
-    }
-
     return (
-        <Create title={title} footerButtons={footerButtons}>
+        <Card p="md">
+            <PageBar
+                title={isRenew ? `Renouveler le contrat ${id}` : "Créer un contrat"}
+                crumbs={[{label: "Contrats", to: "/contract"}, ...(isRenew ? [{label: `Contrat ${id}`, to: `/contract/${id}`}] : [])]}
+                onBack={goBack}
+                backLabel="Quitter la saisie"
+                refreshable={false}
+            />
             {stepperContent}
-        </Create>
+            {footerButtons}
+        </Card>
     );
 };
 

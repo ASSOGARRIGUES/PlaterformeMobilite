@@ -3,14 +3,14 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useCreate, useGo, useInvalidate, useList, useOne, useUpdate } from '@refinedev/core'
 import {
   ActionIcon, Alert, Anchor, Badge, Box, Button, Collapse, Center, FileButton, Group, Image, Loader, Modal, NumberInput, Paper, Radio, SegmentedControl,
-  Select, SimpleGrid, Stack, Text, TextInput, ThemeIcon, Title, UnstyledButton, useMantineTheme,
+  Select, SimpleGrid, Stack, Text, TextInput, ThemeIcon, UnstyledButton, useMantineTheme,
 } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
 import { Dropzone } from '@mantine/dropzone'
-import { useHeadroom, useMediaQuery } from '@mantine/hooks'
+import { useMediaQuery } from '@mantine/hooks'
 import { showNotification } from '@mantine/notifications'
 import {
-  IconAlertTriangle, IconArrowLeft, IconCalculator, IconCamera, IconCertificate, IconDeviceFloppy, IconFileAlert,
+  IconAlertTriangle, IconCalculator, IconCamera, IconCertificate, IconDeviceFloppy, IconFileAlert,
   IconFileSearch, IconFileTypePdf, IconFileUpload, IconHistory, IconInfoCircle, IconLock, IconPencil, IconPlus, IconReplace,
   IconRotateClockwise2, IconTrash, IconCheck, IconEyeExclamation, IconArrowDown, IconCircleCheck, IconChevronDown, IconChevronUp,
 } from '@tabler/icons-react'
@@ -18,6 +18,7 @@ import Compressor from 'compressorjs'
 import dayjs from 'dayjs'
 import * as Sentry from '@sentry/react'
 import { ErrorComponent } from '../../../components/ErrorComponent'
+import { PAGE_BAR_BOTTOM, PageBar } from '../../../components/layout/PageBar'
 import { ScanViewer } from '../../../components/garage/technicalControl/ScanViewer'
 import { usePdfPages } from '../../../hooks/garage/usePdfPages'
 import { MileageNotAppliedAlert } from '../../../components/garage/stepper/MileageNotAppliedAlert'
@@ -109,6 +110,7 @@ const TechnicalControlForm = () => {
   const { data: vehicleData, isError: vehicleError } = useOne<Vehicle>({ resource: 'vehicle', id: vehicleId })
   const { data: controlData, isError: controlError } = useOne<TechnicalControl>({ resource: RESOURCE, id: ctId, queryOptions: { enabled: editing } })
   const { isAuthorized } = useAccessControl()
+  const returnTo = useReturnTo()
   const vehicle = vehicleData?.data
   const control = controlData?.data
 
@@ -122,7 +124,14 @@ const TechnicalControlForm = () => {
   if (editing && control && !control.can_edit) {
     return <ErrorComponent errorMessage="Vous n'avez pas la permission de modifier ce contrôle technique" />
   }
-  if (!vehicle || (editing && !control)) return <Center h="60vh"><Loader /></Center>
+  if (!vehicle || (editing && !control)) {
+    return (
+      <>
+        <PageBar title="Contrôle technique" onBack={() => returnTo(`/vehicle/${vehicleId}?tab=technical-controls`)} refreshable={false} />
+        <Center h="60vh"><Loader /></Center>
+      </>
+    )
+  }
   return <FormContent key={ctId ?? 'create'} vehicle={vehicle} control={control} />
 }
 
@@ -261,11 +270,6 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
 
   const returnTo = useReturnTo()
   const navigate = useNavigate()
-  // Haut des éléments collants : sous l'en-tête de l'appli quand il est affiché (il se masque au défilement vers le bas),
-  // sous l'encoche dans la PWA (pas d'en-tête)
-  const headerPinned = useHeadroom({ fixedAt: 52 })
-  const standalone = useMediaQuery('(display-mode: standalone)')
-  const stickyTop = standalone && isMobile ? 'env(safe-area-inset-top)' : headerPinned ? '52px' : '0px'
   const back = () => returnTo(`/vehicle/${vehicle.id}?tab=technical-controls`)
 
   const pickScan = async (file: File | null, expected: 'image' | 'pdf') => {
@@ -636,7 +640,7 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     <Box pos="relative">
       {/* Sur mobile, le bandeau collé du scan dit déjà que la lecture est en cours */}
       {!isMobile && (
-        <Center pos="sticky" top={`calc(${stickyTop} + 16px)`} mb={-44} style={{ zIndex: 4, pointerEvents: 'none' }}>
+        <Center pos="sticky" top={`calc(${PAGE_BAR_BOTTOM} + 16px)`} mb={-44} style={{ zIndex: 4, pointerEvents: 'none' }}>
           <Group gap={8} bg="dark.7" c="white" px={14} py={8} style={{ borderRadius: 99, boxShadow: '0 6px 18px rgba(0,0,0,.18)' }}>
             <IconLock size={16} aria-hidden /><Text fz={13} fw={600}>Lecture du PV en cours…</Text>
           </Group>
@@ -689,7 +693,7 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
         ) : (
           // Mobile : pas de texte sous le bouton (trop de place, revue epic 4) ; le bouton grisé reste touchable et dit
           // pourquoi l'enregistrement est impossible
-          <Button color="cyan" fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving}
+          <Button fullWidth={isMobile} size={isMobile ? 'md' : 'sm'} mih={isMobile ? 48 : undefined} loading={saving}
             disabled={!canSave && !(isMobile && blockHint)} data-disabled={!canSave || undefined} aria-disabled={!canSave}
             leftSection={<IconDeviceFloppy size={18} />}
             onClick={canSave ? save : () => showNotification({ color: 'orange', title: 'Enregistrement impossible', message: blockHint })}>
@@ -701,18 +705,16 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
   )
 
   const header = (
-    <Paper shadow={isMobile ? undefined : 'sm'} p={isMobile ? 'xs' : 'md'} style={isMobile ? { borderBottom: '1px solid var(--mantine-color-default-border)' } : undefined}>
-      <Group gap="sm" wrap="nowrap">
-        <ActionIcon variant="subtle" size={isMobile ? 48 : 44} ml={isMobile ? -8 : 0} aria-label="Retour à l'onglet CT" onClick={back}><IconArrowLeft size={22} /></ActionIcon>
-        <Box style={{ minWidth: 0 }}>
-          <Title order={isMobile ? 2 : 1} fz={isMobile ? 19 : 22}>{title}</Title>
-          <Text fz={13} c="dimmed">
-            {vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" fz={12.5} className="sentry-mask">{vehicle.imat}</Text>
-            {control ? ` · saisi par ${`${control.created_by.first_name} ${control.created_by.last_name}`.trim()} le ${ctDate(control.created_at)}` : ''}
-          </Text>
-        </Box>
-      </Group>
-    </Paper>
+    <PageBar
+      title={title}
+      subtitle={<>
+        {vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text>
+        {control ? ` · saisi par ${`${control.created_by.first_name} ${control.created_by.last_name}`.trim()} le ${ctDate(control.created_at)}` : ''}
+      </>}
+      onBack={back}
+      backLabel="Retour à l'onglet CT"
+      refreshable={false}
+    />
   )
 
   if (isMobile) {
@@ -720,7 +722,7 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
       <Stack gap={0} style={{ minWidth: 0 }}>
         {header}
         {scan && (
-          <MobileScanStrip scan={scan} top={stickyTop} reader={readerOn ? reader : null} filled={prefill?.filled ?? 0} toCheck={checkCount}
+          <MobileScanStrip scan={scan} top={PAGE_BAR_BOTTOM} reader={readerOn ? reader : null} filled={prefill?.filled ?? 0} toCheck={checkCount}
             onNext={nextToCheck} onReplace={replaceScan} />
         )}
         <Stack gap="lg" p="sm" pb={24}>{scan ? scanSectionExtras : scanSection}{lockedFields}</Stack>
@@ -732,7 +734,7 @@ function FormContent({ vehicle, control }: { vehicle: Vehicle; control?: Technic
     <Stack gap="md">
       {header}
       <Box style={{ display: 'grid', gridTemplateColumns: 'minmax(340px, 5fr) minmax(0, 7fr)', gap: 14, alignItems: 'start' }}>
-        <Paper shadow="sm" p="md" style={{ position: 'sticky', top: `calc(${stickyTop} + 8px)`, transition: 'top 150ms' }}>{scanSection}</Paper>
+        <Paper shadow="sm" p="md" style={{ position: 'sticky', top: `calc(${PAGE_BAR_BOTTOM} + 8px)` }}>{scanSection}</Paper>
         <Paper shadow="sm" p="md"><Stack gap="lg">{lockedFields}{saveBar}</Stack></Paper>
       </Box>
     </Stack>
@@ -743,7 +745,7 @@ function FormSection({ n, title, hint, children }: { n: number; title: string; h
   return (
     <Stack gap="sm" component="section" aria-label={title}>
       <Group gap={8}>
-        <ThemeIcon size={22} radius="xl" color="cyan.8"><Text fz={12} fw={800}>{n}</Text></ThemeIcon>
+        <ThemeIcon size={22} radius="xl" color="brand"><Text fz={12} fw={800}>{n}</Text></ThemeIcon>
         <Text fz={12.5} fw={800} tt="uppercase" c="dimmed" style={{ letterSpacing: '0.06em' }}>{title}</Text>
         {hint && <Text fz={12.5} c="dimmed" ml="auto">{hint}</Text>}
       </Group>
@@ -765,10 +767,10 @@ function ScanChoice({ onPick }: { onPick: (file: File | null, expected: 'image' 
   return (
     <SimpleGrid cols={2} spacing="sm">
       <FileButton accept="image/*" capture="environment" onChange={(file) => void onPick(file, 'image')}>
-        {(props) => choice(<IconCamera size={30} color="var(--mantine-color-cyan-8)" aria-hidden />, 'Prendre en photo', 'Appareil photo', props)}
+        {(props) => choice(<IconCamera size={30} color="var(--mantine-color-brand-filled)" aria-hidden />, 'Prendre en photo', 'Appareil photo', props)}
       </FileButton>
       <FileButton accept="application/pdf" onChange={(file) => void onPick(file, 'pdf')}>
-        {(props) => choice(<IconFileUpload size={30} color="var(--mantine-color-cyan-8)" aria-hidden />, 'Importer un PDF', '2 Mo maximum', props)}
+        {(props) => choice(<IconFileUpload size={30} color="var(--mantine-color-brand-filled)" aria-hidden />, 'Importer un PDF', '2 Mo maximum', props)}
       </FileButton>
     </SimpleGrid>
   )
@@ -802,7 +804,7 @@ function MobileScanStrip({ scan, top, reader, filled, toCheck, onNext, onReplace
     sub = 'Champs à saisir à la main'
   }
   return (
-    <Paper px="sm" py={8} radius={0} shadow="xs" style={{ position: 'sticky', top, zIndex: 6, borderBottom: '1px solid var(--mantine-color-default-border)', transition: 'top 150ms' }}>
+    <Paper px="sm" py={8} radius={0} shadow="xs" style={{ position: 'sticky', top, zIndex: 6, borderBottom: '1px solid var(--mantine-color-default-border)' }}>
       <Group gap={10} wrap="nowrap" align="center">
         {thumb}
         <Box style={{ flex: 1, minWidth: 0 }}>
@@ -838,7 +840,7 @@ function DesktopScanDrop({ onDrop, onReject }: { onDrop: (file: File | undefined
       style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', borderWidth: 2 }}
     >
       <Stack gap={6} align="center" ta="center" style={{ pointerEvents: 'none' }}>
-        <IconFileUpload size={44} color="var(--mantine-color-cyan-8)" aria-hidden />
+        <IconFileUpload size={44} color="var(--mantine-color-brand-filled)" aria-hidden />
         <Text fz={16} fw={700}>Glissez le PV ici</Text>
         <Text fz={13.5} c="dimmed">ou cliquez pour choisir le fichier</Text>
         <Text fz={12.5} c="dimmed" mt={6}>PDF (2 Mo maximum) ou photo (JPEG, PNG, WebP)</Text>
@@ -871,7 +873,7 @@ function DesktopScanPreview({ scan, onReplace, overlay }: { scan: Scan; onReplac
           {preview}
         </UnstyledButton>
         {overlay && (
-          <Paper withBorder radius="md" p="sm" shadow="md" pos="absolute" left={10} right={10} bottom={10} style={{ borderColor: 'var(--mantine-color-cyan-3)' }}>
+          <Paper withBorder radius="md" p="sm" shadow="md" pos="absolute" left={10} right={10} bottom={10} style={{ borderColor: 'var(--mantine-color-brand-3)' }}>
             {overlay}
           </Paper>
         )}

@@ -65,7 +65,7 @@ export function InspectionsPanel({ origin, originId, context }: InspectionsPanel
   const [shown, setShown] = useState(INSPECTION_PAGE_SIZE)
   const [page, setPage] = useState(1)
   const scope = origin === 'vehicle' ? { vehicleId: originId } : { contractId: originId }
-  const { sheets, total, isLoading, isError, refetch } = useInspectionList(scope, {
+  const { sheets, total, hasData, isLoading, isError, refetch } = useInspectionList(scope, {
     page: isMobile ? 1 : page,
     pageSize: isMobile ? shown : INSPECTION_PAGE_SIZE,
   })
@@ -80,7 +80,8 @@ export function InspectionsPanel({ origin, originId, context }: InspectionsPanel
   const canCreate = origin === 'vehicle' && !!isAuthorized('garage.manage_inspection')
 
   const body = (() => {
-    if (isError || configError) {
+    // Une actualisation ratée garde les données : l'erreur ne s'affiche que s'il n'y a rien à montrer (story 5.5)
+    if ((isError && !hasData) || (configError && !config)) {
       return (
         <StateBlock icon={<IconCloudX size={30} aria-hidden />} tone="red" title="Impossible de charger les contrôles">
           <div role="alert">
@@ -95,7 +96,7 @@ export function InspectionsPanel({ origin, originId, context }: InspectionsPanel
       return (
         <StateBlock icon={<IconClipboardOff size={30} aria-hidden />} title={origin === 'contract' ? 'Aucun contrôle pendant ce contrat' : 'Aucun contrôle enregistré'}>
           {canCreate && (
-            <Button color="cyan" mih={isMobile ? 48 : undefined} leftSection={<IconClipboardPlus size={18} />} onClick={() => go({ to: `/garage/inspection/create?vehicle=${originId}` })}>
+            <Button mih={isMobile ? 48 : undefined} leftSection={<IconClipboardPlus size={18} />} onClick={() => go({ to: `/garage/inspection/create?vehicle=${originId}` })}>
               Nouveau contrôle
             </Button>
           )}

@@ -75,7 +75,6 @@ const AttributedVehicleReview = ({referentGroups}: {referentGroups: ReferentGrou
                     resource="contract"
                     permanentFilters={[{field:"status", operator:"in", value: [ContractStatusEnum.pending, ContractStatusEnum.waiting]}]}
 
-                    withReloadIcon
                     withArchivedSwitch={false}
                     /*@ts-ignore*/
                     verticalSpacing="md"

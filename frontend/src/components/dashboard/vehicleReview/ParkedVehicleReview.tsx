@@ -131,7 +131,6 @@ const ParkedVehicleReview = ({})=>{
                     resource="vehicle"
                     permanentFilters={[{field:"status", operator:"in", value: [VehicleStatusEnum.available, VehicleStatusEnum.maintenance]}]}
 
-                    withReloadIcon
                     withArchivedSwitch={false}
                     /*@ts-ignore*/
                     verticalSpacing="md"

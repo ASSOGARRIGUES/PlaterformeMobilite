@@ -36,10 +36,10 @@ export function OpenSheetBanner({ kind = 'intervention' }: OpenSheetBannerProps)
   if (!sheet) return null
 
   return (
-    <Paper radius="md" p="md" bg="blue.0">
+    <Paper radius="md" p="md" bg="brand.0">
       <Group justify="space-between" wrap="nowrap">
         <Group gap="sm" wrap="nowrap">
-          <ThemeIcon color="cyan" variant="light" radius="xl" size="lg">
+          <ThemeIcon variant="light" radius="xl" size="lg">
             <Icon size={20} stroke={2} />
           </ThemeIcon>
           <Stack gap={0}>
@@ -53,7 +53,6 @@ export function OpenSheetBanner({ kind = 'intervention' }: OpenSheetBannerProps)
           </Stack>
         </Group>
         <Button
-          color="cyan"
           variant="filled"
           style={{ minHeight: 48 }}
           onClick={() => go({ to: `${route}/${sheet.id}` })}

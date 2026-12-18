@@ -1,5 +1,5 @@
 import {Beneficiary} from "../../types/beneficiary";
-import {ActionIcon, Center, Flex, Group, Paper, Skeleton, Stack, Title} from "@mantine/core";
+import {ActionIcon, Anchor, Center, Flex, Group, Paper, Skeleton, Stack, Title} from "@mantine/core";
 import {IconEdit} from "@tabler/icons-react";
 import useBeneficiaryModalForm from "../../hooks/beneficiary/useBeneficiaryModalForm";
 import BeneficiaryModal from "./BeneficiaryModal";
@@ -41,8 +41,8 @@ const BeneficiaryCard = ({beneficiary, withEdit = false, withName = false, title
                 </Flex>
             </Stack>
             <Stack gap={0}>
-                <div><span style={{fontWeight: "bold"}}>Email:</span> <a className="sentry-mask" href={`mailto:${beneficiary?.email}`}>{beneficiary?.email}</a></div>
-                <div><span style={{fontWeight: "bold"}}>Téléphone:</span> <a className="sentry-mask" href={`tel:${beneficiary?.phone}`}>{beneficiary?.phone}</a></div>
+                <div><span style={{fontWeight: "bold"}}>Email:</span> <Anchor inherit underline="always" className="sentry-mask" href={`mailto:${beneficiary?.email}`}>{beneficiary?.email}</Anchor></div>
+                <div><span style={{fontWeight: "bold"}}>Téléphone:</span> <Anchor inherit underline="always" className="sentry-mask" href={`tel:${beneficiary?.phone}`}>{beneficiary?.phone}</Anchor></div>
                 <div><span style={{fontWeight: "bold"}}>Numéro de permis:</span> <span className="sentry-mask">{beneficiary?.license_number!=="" ? beneficiary?.license_number : "pas de permis"}</span></div>
 
             </Stack>

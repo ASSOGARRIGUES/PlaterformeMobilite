@@ -36,7 +36,6 @@ const ContractNewPaymentButton = ({contract, variant="icon"}: {contract: Contrac
             <ActionIcon
                 variant="subtle"
                 style={{width:"100%"}}
-                color="blue"
                 disabled={disabled}
                 onClick={(e)=>{e.stopPropagation(); showCreateModal()}}
             >

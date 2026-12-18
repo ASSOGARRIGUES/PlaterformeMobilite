@@ -19,11 +19,13 @@ import {humanizeDate} from "../../constants";
 import ContractSearchTooltip from "../../components/contract/ContractSearchTooltip";
 import BeneficiaryBadge from "../../components/beneficiary/BeneficiaryBadge";
 import {DataTableColumn} from "mantine-datatable";
-import {Show} from "../../components/forkedFromRefine/Show";
+import {PAGE_HEIGHT, PageBar} from "../../components/layout/PageBar";
+import {useGoBack} from "../../hooks/useReturnTo";
 import {useMediaQuery} from "@mantine/hooks";
 
 
 const BeneficiaryShow = () => {
+    const goBack = useGoBack("/beneficiary");
     const theme = useMantineTheme();
     const smallerThanMd = useMediaQuery(`(max-width: ${theme.breakpoints.md})`);
 
@@ -93,9 +95,9 @@ const BeneficiaryShow = () => {
             <EndContractModal {...endModalForm}/>
 
 
-            <Stack style={{height:"100%"}}>
+            <Stack style={smallerThanMd ? {minHeight:PAGE_HEIGHT} : {height:PAGE_HEIGHT}}>
 
-                <Show title={<Title><BeneficiaryBadge beneficiary={beneficiary} noLink/></Title>} wrapperProps={{flex: "none"}} contentProps={{style:{padding:0}}}/>
+                <PageBar title={beneficiary ? <BeneficiaryBadge beneficiary={beneficiary} noLink/> : "Bénéficiaire"} crumbs={[{label: "Bénéficiaires", to: "/beneficiary"}]} onBack={goBack}/>
 
                 <BeneficiaryCard beneficiary={beneficiary} withEdit />
 
@@ -104,7 +106,6 @@ const BeneficiaryShow = () => {
                     <ContractTable
                         searchPlaceHolder={"Rechercher un contrat"}
                         columns={columns}
-                        withReloadIcon
                         /*@ts-ignore*/
                         verticalSpacing="md"
                         style={{flex: "auto", minHeight:0}}

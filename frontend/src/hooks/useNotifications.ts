@@ -27,7 +27,9 @@ export function useUnreadNotifications() {
   const unread = data?.total ?? 0
   const critical = data?.data[0]?.critical ?? false
   const label = unread === 0 ? '' : `${unread} ${unread > 1 ? 'notifications non lues' : 'notification non lue'}${critical ? ', alerte critique' : ''}`
-  return { unread, critical, label }
+  // Au-delà de 99, le nombre déborderait de la pastille
+  const count = unread > 99 ? '99+' : unread
+  return { unread, count, critical, label }
 }
 
 /** Mes notifications qui restent à voir, toutes Actions confondues, les critiques puis les plus récentes en premier. « Afficher plus » agrandit `pageSize`. */

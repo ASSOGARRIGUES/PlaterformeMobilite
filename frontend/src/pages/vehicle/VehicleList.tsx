@@ -1,6 +1,8 @@
 import {List} from "@refinedev/mantine";
 import { Group} from "@mantine/core";
-import {useMemo} from "react";
+import {useMemo, useState} from "react";
+import {plural} from "../../constants";
+import {PAGE_HEIGHT, PageBar} from "../../components/layout/PageBar";
 import SearchableDataTable, {SearchableDataTableColumn} from "../../components/SearchableDataTable";
 import {Vehicle} from "../../types/vehicle";
 import {FuelTypeEnum, TransmissionEnum} from "../../types/schema.d";
@@ -15,16 +17,13 @@ import VehicleSearchTooltip from "../../components/Vehicle/VehicleSearchTooltip"
 import VehicleAvatar from "../../components/Vehicle/VehicleAvatar";
 import {DataTableRowClickHandler} from "mantine-datatable";
 import VehicleBadge from "../../components/Vehicle/VehicleBadge";
-import {useMantineTheme} from "@mantine/core";
-import {useMediaQuery} from "@mantine/hooks";
 import VehicleStatusFilter from "../../components/Vehicle/filters/VehicleStatusFilter";
 import VehicleTypeFilter from "../../components/Vehicle/filters/VehicleTypeFilter";
 
 
 const VehicleList = () => {
+    const [total, setTotal] = useState<number>();
 
-    const theme = useMantineTheme();
-    const smallerThanMd = useMediaQuery(`(max-width: ${theme.breakpoints.md})`);
 
     const go = useGo();
     const getToPath = useGetToPath();
@@ -126,11 +125,13 @@ const VehicleList = () => {
 
     return (
         <>
+            <PageBar title="Véhicules" subtitle={total === undefined ? undefined : `${total} ${plural(total, "véhicule", "véhicules")}`}/>
             <VehicleModal {...createModalForm}/>
             <VehicleModal {...editModalForm}/>
 
-            <List title="" wrapperProps={{children: undefined, style:{height:(smallerThanMd ? "100vh" : "100%"), display:"flex", flexDirection:"column"}}} contentProps={{style:{flex:"auto", minHeight:0}}}>
+            <List title="" wrapperProps={{children: undefined, style:{height:PAGE_HEIGHT, display:"flex", flexDirection:"column"}}} contentProps={{style:{flex:"auto", minHeight:0}}}>
                 <SearchableDataTable
+                    onTotalChange={setTotal}
                     searchPlaceHolder={"Rechercher un véhicule"}
                     columns={columns}
 
@@ -138,7 +139,6 @@ const VehicleList = () => {
                     addCallback={() => {showCreateModal()}}
                     addPermKey={'api.add_vehicle'}
 
-                    withReloadIcon
                     /*@ts-ignore*/
                     verticalSpacing="md"
                     onRowClick={rowClickHandler}

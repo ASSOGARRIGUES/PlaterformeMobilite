@@ -20,7 +20,6 @@ const ContractRenewButton = ({contract}: {contract: Contract | undefined}) => {
             <span style={{flex: "auto"}}>
                 <Button
                     style={{width: "100%"}}
-                    color="blue"
                     variant="outline"
                     leftSection={<IconRefresh size={16}/>}
                     disabled={!isRenewable}
