@@ -1309,15 +1309,33 @@ class AlertTriggerSerializer(serializers.Serializer):
     code = serializers.CharField()
     key = serializers.CharField()
     label = serializers.CharField()
+    # Story 5.2 : ce qu'il faut faire (None pour un « à prévoir ») et l'échéance comparable, en jours (négatif : dépassée,
+    # None : sans échéance), qui ordonne la liste des travaux
+    action = serializers.CharField(allow_null=True)
+    due_in_days = serializers.IntegerField(allow_null=True)
+    # Texte court du tableau de bord : « Vidange » / « en retard de 1 200 km » (le texte complet reste `label`)
+    title = serializers.CharField()
+    detail = serializers.CharField()
 
 
 class DashboardVehicleSerializer(serializers.Serializer):
     """Véhicule du tableau de bord garage (story 5.1) : niveau et déclencheurs de get_fleet_alerts, sans recalcul."""
     id = serializers.IntegerField()
     imat = serializers.CharField()
+    label = serializers.CharField()
+    mad_end_date = serializers.DateField(allow_null=True)
     type = serializers.ChoiceField(choices=Vehicle.VEHICLE_TYPE_CHOICES)
     status = serializers.ChoiceField(choices=Vehicle.STATUS_CHOICES)
     action_name = serializers.CharField()
     level = serializers.ChoiceField(choices=DASHBOARD_ALERT_LEVEL_CHOICES)
     triggers = AlertTriggerSerializer(many=True)
+    to_plan = AlertTriggerSerializer(many=True)
     open_intervention_id = serializers.IntegerField(allow_null=True)
+
+
+class GarageVehicleSerializer(serializers.Serializer):
+    """Statut à jour des véhicules ouverts récemment sur le téléphone (story 5.2)."""
+    id = serializers.IntegerField()
+    imat = serializers.CharField()
+    label = serializers.CharField()
+    status = serializers.ChoiceField(choices=Vehicle.STATUS_CHOICES)

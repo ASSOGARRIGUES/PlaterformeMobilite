@@ -1,9 +1,9 @@
 import {Badge, Tooltip} from "@mantine/core";
 import {VehicleStatusEnum} from "../../types/schema.d";
-import {Vehicle} from "../../types/vehicle";
 import {vehicleStatusLabelMap} from "../../constants";
 
-const VehicleStatusBadge = ({vehicle}: {vehicle: Vehicle}) => {
+// Le statut seul suffit (tableau de bord garage, story 5.2) : pas besoin du véhicule complet
+const VehicleStatusBadge = ({vehicle}: {vehicle: {status?: string; archived?: boolean}}) => {
 
     if(vehicle.archived) return (<Badge color="gray">Archivé</Badge>);
 

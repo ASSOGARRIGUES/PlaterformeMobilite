@@ -31,7 +31,7 @@ from .serializers import (
     MaintenanceConfigSerializer, get_measurable_tasks, check_measurements, VehicleStatusSerializer,
     TechnicalControlSerializer, MutationTechnicalControlSerializer, can_edit_technical_control,
     ValidateSheetSerializer, ValidateInterventionSheetSerializer, MaintenanceConfirmationSerializer,
-    DashboardVehicleSerializer,
+    DashboardVehicleSerializer, GarageVehicleSerializer,
 )
 from .filters import TaskCatalogFilter, InterventionSheetFilter, InspectionSheetFilter
 from .mixins import GarageMultiActionMixin
@@ -766,7 +766,23 @@ class MaintenanceViewSet(viewsets.ViewSet):
         return Response(MaintenanceSummarySerializer(summary, context={'request': request}).data)
 
 
-DASHBOARD_LEVEL_ORDER = {'blocking': 0, 'imminent': 1, 'ongoing': 2}
+DASHBOARD_LEVEL_ORDER = {'blocking': 0, 'imminent': 1, 'ongoing': 2, 'to_plan': 3}
+GARAGE_VEHICLES_MAX_IDS = 20
+VEHICLE_ID_MAX = 2**63 - 1  # bigint
+
+
+def _garage_vehicles(user):
+    """Véhicules non archivés du tableau de bord : toutes ses Actions avec garage.view_vehicle, sinon l'Action courante."""
+    vehicles = Vehicle.objects.filter(archived=False)
+    if user.has_perm('garage.view_vehicle'):
+        return vehicles.filter(action__in=user.get_actions())
+    if user.current_action_id is not None:
+        return vehicles.filter(action_id=user.current_action_id)
+    return vehicles.none()
+
+
+def _vehicle_label(vehicle):
+    return f'{vehicle.brand} {vehicle.modele}'
 
 
 class DashboardView(APIView):
@@ -780,23 +796,49 @@ class DashboardView(APIView):
         user = request.user
         if not user.has_perm('garage.view_dashboard'):
             raise PermissionDenied()
-        vehicles = Vehicle.objects.filter(archived=False).select_related('action')
-        if user.has_perm('garage.view_vehicle'):
-            vehicles = vehicles.filter(action__in=user.get_actions())
-        elif user.current_action_id is not None:
-            vehicles = vehicles.filter(action_id=user.current_action_id)
-        else:
-            vehicles = vehicles.none()
-        vehicles = {vehicle.id: vehicle for vehicle in vehicles}
+        vehicles = {vehicle.id: vehicle for vehicle in _garage_vehicles(user).select_related('action')}
+        # Fin de la mise à disposition en cours (story 5.2), en une requête pour toute la flotte. Contrat en cours ou en
+        # attente d'EDL ; s'il y en a plusieurs, le plus récent (le dernier du tri l'emporte dans le dict)
+        mad_end = dict(
+            Contract.objects.filter(vehicle_id__in=vehicles, status__in=('pending', 'waiting'))
+            .order_by('start_date', 'id').values_list('vehicle_id', 'end_date')
+        )
         items = []
         for alert in get_fleet_alerts(vehicles.values()):
             if alert['level'] == 'none':
                 continue
             vehicle = vehicles[alert['vehicle_id']]
             items.append({
-                'id': vehicle.id, 'imat': vehicle.imat, 'type': vehicle.type, 'status': vehicle.status,
-                'action_name': vehicle.action.name, 'level': alert['level'], 'triggers': alert['triggers'],
+                'id': vehicle.id, 'imat': vehicle.imat, 'label': _vehicle_label(vehicle), 'type': vehicle.type,
+                'status': vehicle.status, 'action_name': vehicle.action.name, 'mad_end_date': mad_end.get(vehicle.id),
+                'level': alert['level'], 'triggers': alert['triggers'], 'to_plan': alert['to_plan'],
                 'open_intervention_id': alert['open_intervention_id'],
             })
         items.sort(key=lambda item: (DASHBOARD_LEVEL_ORDER[item['level']], item['imat']))
         return Response(DashboardVehicleSerializer(items, many=True).data)
+
+
+class GarageVehiclesView(APIView):
+    """Statut à jour des véhicules ouverts récemment sur le téléphone (story 5.2) : GET ?ids=1,2,3 (20 au plus).
+    Même portée que DashboardView ; un véhicule archivé ou hors portée est absent de la réponse."""
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        parameters=[OpenApiParameter('ids', str, description="Ids des véhicules séparés par des virgules (20 au plus).")],
+        responses=GarageVehicleSerializer(many=True),
+    )
+    def get(self, request):
+        if not request.user.has_perm('garage.view_vehicle'):
+            raise PermissionDenied()
+        raw = [part for part in request.query_params.get('ids', '').split(',') if part.strip()]
+        try:
+            ids = [int(part) for part in raw]
+        except ValueError:
+            raise serializers.ValidationError({'ids': "Liste d'identifiants invalide."})
+        if any(not 0 < id_ <= VEHICLE_ID_MAX for id_ in ids):  # hors plage : 400, pas une erreur de la base
+            raise serializers.ValidationError({'ids': "Liste d'identifiants invalide."})
+        if len(ids) > GARAGE_VEHICLES_MAX_IDS:
+            raise serializers.ValidationError({'ids': f"{GARAGE_VEHICLES_MAX_IDS} véhicules au plus."})
+        vehicles = _garage_vehicles(request.user).filter(id__in=ids) if ids else []
+        items = [{'id': v.id, 'imat': v.imat, 'label': _vehicle_label(v), 'status': v.status} for v in vehicles]
+        return Response(GarageVehicleSerializer(items, many=True).data)

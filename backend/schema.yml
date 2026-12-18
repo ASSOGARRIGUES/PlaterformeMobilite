@@ -3408,6 +3408,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/VehicleStatus'
           description: ''
+  /api/garage/vehicles/:
+    get:
+      operationId: api_garage_vehicles_list
+      description: |-
+        Statut à jour des véhicules ouverts récemment sur le téléphone (story 5.2) : GET ?ids=1,2,3 (20 au plus).
+        Même portée que DashboardView ; un véhicule archivé ou hors portée est absent de la réponse.
+      parameters:
+      - in: query
+        name: ids
+        schema:
+          type: string
+        description: Ids des véhicules séparés par des virgules (20 au plus).
+      tags:
+      - api
+      security:
+      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GarageVehicle'
+          description: ''
   /api/notification/:
     get:
       operationId: api_notification_list
@@ -4487,10 +4513,24 @@ components:
           type: string
         label:
           type: string
+        action:
+          type: string
+          nullable: true
+        due_in_days:
+          type: integer
+          nullable: true
+        title:
+          type: string
+        detail:
+          type: string
       required:
+      - action
       - code
+      - detail
+      - due_in_days
       - key
       - label
+      - title
     AuditLog:
       type: object
       properties:
@@ -5060,11 +5100,13 @@ components:
       - blocking
       - imminent
       - ongoing
+      - to_plan
       type: string
       description: |-
         * `blocking` - Bloquant
         * `imminent` - Imminent
         * `ongoing` - En cours
+        * `to_plan` - À prévoir
     DashboardVehicle:
       type: object
       description: 'Véhicule du tableau de bord garage (story 5.1) : niveau et déclencheurs
@@ -5074,6 +5116,12 @@ components:
           type: integer
         imat:
           type: string
+        label:
+          type: string
+        mad_end_date:
+          type: string
+          format: date
+          nullable: true
         type:
           $ref: '#/components/schemas/VehicleTypeEnum'
         status:
@@ -5086,6 +5134,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AlertTrigger'
+        to_plan:
+          type: array
+          items:
+            $ref: '#/components/schemas/AlertTrigger'
         open_intervention_id:
           type: integer
           nullable: true
@@ -5093,9 +5145,12 @@ components:
       - action_name
       - id
       - imat
+      - label
       - level
+      - mad_end_date
       - open_intervention_id
       - status
+      - to_plan
       - triggers
       - type
     DefectSeverityEnum:
@@ -5186,6 +5241,24 @@ components:
       required:
       - id
       - url
+    GarageVehicle:
+      type: object
+      description: Statut à jour des véhicules ouverts récemment sur le téléphone
+        (story 5.2).
+      properties:
+        id:
+          type: integer
+        imat:
+          type: string
+        label:
+          type: string
+        status:
+          $ref: '#/components/schemas/VehicleStatusEnum'
+      required:
+      - id
+      - imat
+      - label
+      - status
     IconEnum:
       enum:
       - tool
