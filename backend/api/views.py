@@ -168,6 +168,11 @@ class VehicleViewSet(ArchivableModelViewSet):
                 to_attr='prefetched_technical_controls',
             ),
         )
+        if self.action in ('retrieve', 'list'):
+            # Story 5.3 : lecture sur toutes ses Actions avec garage.view_all_actions ; modifications, archivage,
+            # transfert et get_archived restent sur l'Action courante
+            from garage.scope import garage_actions
+            return queryset.filter(action__in=garage_actions(self.request.user))
         user_currect_action = self.request.user.current_action
         if user_currect_action:
             return queryset.filter(action=user_currect_action)

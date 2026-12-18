@@ -1,0 +1,135 @@
+"""Story 5.3, partie A : portée multi-Action par garage.view_all_actions (garage/scope.py)."""
+from django.contrib.auth.models import Group, Permission
+
+from core.models import User
+
+from .models import InspectionSheet, InterventionSheet
+from .scope import garage_actions, vehicle_in_garage_scope
+from .test_technical_control import TechnicalControlAPIBase
+
+
+class ScopeBase(TechnicalControlAPIBase):
+    """Garagiste : Actions A (courante) et B. Référent : rattaché aussi à B, Action courante A. Véhicules A, B, C."""
+
+    def setUp(self):
+        super().setUp()
+        self.referent.actions.add(self.action_b)
+        self.superuser = User.objects.create_superuser(username='su@test.com', email='su@test.com', password='pass',
+                                                       phone='0600000199')
+        self.superuser.current_action = self.action_a
+        self.superuser.save()
+
+    def as_user(self, user):
+        self.client.force_authenticate(user=user)
+
+    def ids(self, response):
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        return {item['id'] for item in (data['results'] if isinstance(data, dict) else data)}
+
+
+class ScopeHelpersTestCase(ScopeBase):
+
+    def test_garage_actions(self):
+        self.assertEqual(set(garage_actions(self.garagiste)), {self.action_a, self.action_b})
+        self.assertEqual(set(garage_actions(self.referent)), {self.action_a})
+        self.assertTrue({self.action_a, self.action_b, self.action_c} <= set(garage_actions(self.superuser)))
+
+    def test_no_current_action_is_empty(self):
+        self.referent.current_action = None
+        self.referent.save()
+        self.assertEqual(list(garage_actions(self.referent)), [])
+        self.assertFalse(vehicle_in_garage_scope(self.referent, self.vehicle))
+
+    def test_vehicle_in_garage_scope(self):
+        self.assertTrue(vehicle_in_garage_scope(self.garagiste, self.vehicle_b))
+        self.assertFalse(vehicle_in_garage_scope(self.garagiste, self.vehicle_c))
+        self.assertTrue(vehicle_in_garage_scope(self.referent, self.vehicle))
+        self.assertFalse(vehicle_in_garage_scope(self.referent, self.vehicle_b))
+        self.assertTrue(vehicle_in_garage_scope(self.superuser, self.vehicle_c))
+
+
+class ScopeGroupsTestCase(ScopeBase):
+
+    def test_only_garagiste_has_view_all_actions(self):
+        perm = Permission.objects.get(content_type__app_label='garage', codename='view_all_actions')
+        holders = set(Group.objects.filter(permissions=perm).values_list('name', flat=True))
+        self.assertEqual(holders, {'Garagiste'})
+        self.assertTrue(self.garagiste.has_perm('garage.view_all_actions'))
+        self.assertTrue(self.responsable.has_perm('garage.view_all_actions'))  # par le groupe de base
+        self.assertFalse(self.referent.has_perm('garage.view_all_actions'))
+
+
+class VehicleScopeTestCase(ScopeBase):
+    """VehicleViewSet : lecture (fiche, liste) dans la portée garage, modifications sur l'Action courante."""
+
+    def test_garagiste_reads_vehicle_of_other_action(self):
+        self.as_user(self.garagiste)
+        self.assertEqual(self.client.get(f'/api/vehicle/{self.vehicle_b.id}/').status_code, 200)
+        self.assertEqual(self.client.get(f'/api/vehicle/{self.vehicle_c.id}/').status_code, 404)
+
+    def test_garagiste_list_covers_all_actions(self):
+        self.as_user(self.garagiste)
+        ids = self.ids(self.client.get('/api/vehicle/'))
+        self.assertEqual(ids, {self.vehicle.id, self.vehicle_b.id, self.scooter.id})
+
+    def test_list_filter_on_action(self):
+        self.as_user(self.garagiste)
+        ids = self.ids(self.client.get(f'/api/vehicle/?action={self.action_a.id}'))
+        self.assertEqual(ids, {self.vehicle.id, self.scooter.id})
+
+    def test_garagiste_cannot_change_vehicle_of_other_action(self):
+        self.as_user(self.garagiste)
+        self.garagiste.user_permissions.add(Permission.objects.get(content_type__app_label='api', codename='change_vehicle'))
+        response = self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/', {'color': 'rouge'}, format='json')
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.client.get(f'/api/vehicle/{self.vehicle_b.id}/archive/').status_code, 404)
+
+    def test_referent_stays_on_current_action(self):
+        self.as_user(self.referent)
+        self.assertEqual(self.client.get(f'/api/vehicle/{self.vehicle_b.id}/').status_code, 404)
+        self.assertEqual(self.client.get(f'/api/vehicle/{self.vehicle.id}/').status_code, 200)
+        self.assertEqual(self.ids(self.client.get('/api/vehicle/')), {self.vehicle.id, self.scooter.id})
+
+    def test_superuser_sees_all_actions(self):
+        self.as_user(self.superuser)
+        self.assertEqual(self.client.get(f'/api/vehicle/{self.vehicle_c.id}/').status_code, 200)
+
+
+class GarageEndpointsScopeTestCase(ScopeBase):
+    """Adresses du garage : véhicule B présent pour le garagiste, absent pour le référent ; C absent pour tous."""
+
+    def test_garagiste_sheets_on_other_action(self):
+        self.as_user(self.garagiste)
+        response = self.client.post('/api/garage/intervention/', {'vehicle': self.vehicle_b.id})
+        self.assertEqual(response.status_code, 201, response.content)
+        response = self.client.post('/api/garage/inspection/', {'vehicle': self.vehicle_b.id}, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(self.client.post('/api/garage/intervention/', {'vehicle': self.vehicle_c.id}).status_code, 400)
+
+    def test_referent_cannot_create_ct_on_other_action(self):
+        self.as_user(self.referent)
+        self.referent.user_permissions.add(Permission.objects.get(codename='add_technicalcontrol'))
+        self.assertEqual(self.post(vehicle=self.vehicle_b).status_code, 400)
+
+    def test_garagiste_reads_garage_data_of_other_action(self):
+        self.as_user(self.garagiste)
+        InterventionSheet.objects.create(vehicle=self.vehicle_b, created_by=self.garagiste, status='open')
+        self.assertEqual(self.client.get(f'/api/garage/maintenance/{self.vehicle_b.id}/').status_code, 200)
+        self.assertEqual(self.client.get(f'/api/garage/mileage/{self.vehicle_b.id}/').status_code, 200)
+        self.assertIn(self.vehicle_b.id, {s['vehicle']['id'] for s in self.client.get('/api/garage/intervention/').json()['results']})
+        self.assertIn('BB-402-BB', {item['imat'] for item in self.client.get('/api/garage/dashboard/').json()})
+        self.assertIn(self.vehicle_b.id, self.ids(self.client.get(f'/api/garage/vehicles/?ids={self.vehicle_b.id}')))
+        self.assertEqual(self.client.get(f'/api/garage/maintenance/{self.vehicle_c.id}/').status_code, 403)
+        self.assertEqual(self.client.get(f'/api/garage/mileage/{self.vehicle_c.id}/').status_code, 403)
+
+    def test_referent_only_sees_current_action(self):
+        self.as_user(self.referent)
+        InterventionSheet.objects.create(vehicle=self.vehicle_b, created_by=self.garagiste, status='open')
+        InspectionSheet.objects.create(vehicle=self.vehicle_b, created_by=self.garagiste, status='open')
+        self.assertEqual(self.client.get(f'/api/garage/maintenance/{self.vehicle_b.id}/').status_code, 403)
+        self.assertEqual(self.client.get(f'/api/garage/mileage/{self.vehicle_b.id}/').status_code, 403)
+        self.assertEqual(self.client.get(f'/api/garage/maintenance/{self.vehicle.id}/').status_code, 200)
+        self.assertNotIn('BB-402-BB', {item['imat'] for item in self.client.get('/api/garage/dashboard/').json()})
+        self.assertEqual(self.ids(self.client.get(f'/api/garage/vehicles/?ids={self.vehicle_b.id}')), set())
+        self.assertEqual(self.ids(self.client.get(f'/api/garage/technical-control/?vehicle={self.vehicle_b.id}')), set())

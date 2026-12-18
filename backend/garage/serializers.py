@@ -13,6 +13,7 @@ from .models import (
     TechnicalControl, TechnicalControlDefect, TechnicalControlRule, TechnicalControlSignalement,
 )
 from .fields import Base64ScanField
+from .scope import garage_actions
 from .sheet_rules import (
     check_start_mileage, check_start_date_not_future, sheet_mileage_chain, create_mileage_entry,
     sync_sheet_mileage_date,
@@ -218,11 +219,7 @@ class MutationInterventionSheetSerializer(serializers.ModelSerializer):
         super().__init__(*args, **kwargs)
         request = self.context.get('request')
         if request is not None:
-            user = request.user
-            if user.has_perm('garage.view_vehicle'):
-                self.fields['vehicle'].queryset = Vehicle.objects.filter(action__in=user.actions.all())
-            else:
-                self.fields['vehicle'].queryset = Vehicle.objects.filter(action=user.current_action)
+            self.fields['vehicle'].queryset = Vehicle.objects.filter(action__in=garage_actions(request.user))
 
     def validate(self, attrs):
         if self.instance:
@@ -561,11 +558,7 @@ class MutationInspectionSheetSerializer(serializers.ModelSerializer):
         super().__init__(*args, **kwargs)
         request = self.context.get('request')
         if request is not None and request.user.is_authenticated:  # anonyme : génération du schéma OpenAPI
-            user = request.user
-            if user.has_perm('garage.view_vehicle'):
-                self.fields['vehicle'].queryset = Vehicle.objects.filter(action__in=user.get_actions())
-            else:
-                self.fields['vehicle'].queryset = Vehicle.objects.filter(action=user.current_action)
+            self.fields['vehicle'].queryset = Vehicle.objects.filter(action__in=garage_actions(request.user))
 
     def validate(self, attrs):
         validated = self.instance is not None and self.instance.status == 'validated'
@@ -941,11 +934,7 @@ class MutationTechnicalControlSerializer(serializers.ModelSerializer):
         super().__init__(*args, **kwargs)
         request = self.context.get('request')
         if request is not None and request.user.is_authenticated:  # anonyme : génération du schéma OpenAPI
-            user = request.user
-            if user.has_perm('garage.view_vehicle'):
-                vehicles = Vehicle.objects.filter(action__in=user.get_actions())
-            else:
-                vehicles = Vehicle.objects.filter(action=user.current_action)
+            vehicles = Vehicle.objects.filter(action__in=garage_actions(request.user))
             self.fields['vehicle'].queryset = vehicles
             self.fields['original'].queryset = TechnicalControl.objects.select_related('vehicle').filter(
                 vehicle__in=vehicles,

@@ -647,6 +647,7 @@ class TechnicalControlAPITestCase(TechnicalControlAPIBase):
     def test_vehicle_list_query_count_is_constant(self):
         self.create_ct()
         self.client.force_authenticate(user=self.referent)
+        self.client.get('/api/vehicle/')  # charge le cache des droits de l'utilisateur (story 5.3 : garage_actions)
         with CaptureQueriesContext(connection) as one:
             response = self.client.get('/api/vehicle/', {'limit': 50})
         for i in range(4):

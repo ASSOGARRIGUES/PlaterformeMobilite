@@ -37,6 +37,7 @@ class VehicleFilter(OrFilterSet):
         fields = {
             'id': ["in", "exact"],
             'fleet_id': ["in", "exact"],
+            'action': ["exact"],
             'status': ["in", "exact"],
             'contracts': ["in", "exact"],
             'fuel_type': ["in", "exact"],

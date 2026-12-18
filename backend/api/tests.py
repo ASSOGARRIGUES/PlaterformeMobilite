@@ -254,6 +254,9 @@ class VehicleViewSetTest(BaseAPITest):
         other_parking = make_parking('OtherParking', action=other_action)
         self.new_vehicle()  # belongs to self.action
         make_vehicle(other_action, other_parking, fleet_id=99)
+        # Story 5.3 : le superutilisateur (garage.view_all_actions) voit toutes les Actions ; un compte sans ce droit,
+        # l'Action courante
+        self.client.force_authenticate(user=make_user('plain@test.com', action=self.action))
         r = self.client.get('/api/vehicle/')
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data['count'], 1)
