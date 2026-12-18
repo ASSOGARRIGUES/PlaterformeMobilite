@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useApiUrl, useCustom, useGetIdentity } from '@refinedev/core'
-import { Alert, Anchor, Button, Checkbox, Chip, Group, Paper, Skeleton, Stack, Table, Text, ThemeIcon, VisuallyHidden } from '@mantine/core'
-import {
-  IconAlertTriangle, IconCertificate, IconClipboardList, IconDisc, IconDroplet, IconFlag, IconLock,
-} from '@tabler/icons-react'
+import { Alert, Anchor, Button, Checkbox, Chip, Group, Skeleton, Stack, Text } from '@mantine/core'
+import { IconChevronRight } from '@tabler/icons-react'
+import { DataTable, DataTableColumn } from 'mantine-datatable'
 import dayjs from 'dayjs'
 import { DashboardVehicle } from '../../../types/garage'
 import { WhoAmI } from '../../../types/auth'
 import VehicleStatusBadge from '../../Vehicle/VehicleStatusBadge'
-import { countByFilter, filterRows, flattenDashboard, rowFilter, sortRows, TASK_FILTERS, TaskFilter, TaskRow } from './dashboardUtils'
-
-const ICONS = { ct: IconCertificate, usure: IconDisc, entretien: IconDroplet, fiche: IconClipboardList, to_plan: IconFlag }
+import {
+  countByFilter, filterRows, flattenDashboard, groupByVehicle, isBlockedAway, TASK_FILTERS, TaskFilter, TaskRow, VehicleGroup,
+  vehicleUrl,
+} from './dashboardUtils'
 
 const hideMadKey = (userId: number) => `garage.dashboard.hideMad.${userId}`
 const REFRESH_MS = 5 * 60 * 1000
@@ -44,47 +44,48 @@ function useHideMad() {
   return [hideMad, change] as const
 }
 
-function TaskLine({ row }: { row: TaskRow }) {
-  const { vehicle, item, blocking, isToPlan } = row
-  const filter = rowFilter(row)
-  const Icon = filter && filter !== 'all' ? ICONS[filter] : IconAlertTriangle
-  const color = blocking ? 'red' : isToPlan ? 'gray' : 'orange'
-  const away = vehicle.status === 'rented'
+function TaskLines({ tasks }: { tasks: TaskRow[] }) {
   return (
-    <Table.Tr bg={away ? 'gray.0' : undefined}>
-      <Table.Td>
-        <Group gap="sm" wrap="nowrap" align="flex-start">
-          <ThemeIcon variant="light" color={color} radius="xl" size="md"><Icon size={16} /></ThemeIcon>
-          <Stack gap={0}>
-            <Text size="sm" fw={600}>{item.label}</Text>
-            {item.action && <Text size="xs" c="dimmed">{item.action}</Text>}
-          </Stack>
+    <Stack gap={0}>
+      {tasks.map(({ item, blocking }, index) => (
+        <Group
+          key={item.key} wrap="nowrap" align="flex-start" gap="xs" pt={index ? 4 : 0} pb={4}
+          style={index ? { borderTop: '1px solid var(--mantine-color-gray-4)' } : undefined}
+        >
+          <Text size="sm" w={150} style={{ flexShrink: 0 }}>{item.title}</Text>
+          <Text size="sm" c={blocking ? 'red.9' : 'gray.7'}>{item.detail}</Text>
         </Group>
-      </Table.Td>
-      <Table.Td>
-        <Anchor component={Link} to={`/vehicle/${vehicle.id}`} fw={600} size="sm" className="sentry-mask">{vehicle.imat}</Anchor>
-        <Text size="xs" c="dimmed">{vehicle.label}</Text>
-      </Table.Td>
-      <Table.Td>
-        <VehicleStatusBadge vehicle={vehicle} />
-        {away && vehicle.mad_end_date && (
-          <Text size="xs" c="dimmed">retour le {dayjs(vehicle.mad_end_date).format('DD/MM')}</Text>
-        )}
-      </Table.Td>
-      <Table.Td>
-        {blocking && (
-          <Group gap={4} wrap="nowrap" c="red.8">
-            <IconLock size={16} aria-hidden />
-            <Text size="sm" fw={600} c="red.8" style={{ whiteSpace: 'nowrap' }}>Empêche la MàD</Text>
-          </Group>
-        )}
-      </Table.Td>
-    </Table.Tr>
+      ))}
+    </Stack>
   )
 }
 
-/** PC de l'atelier (story 5.2) : une ligne par chose à faire, la plus grave et la plus en retard d'abord. */
+function VehicleCell({ group }: { group: VehicleGroup }) {
+  const { vehicle } = group
+  return (
+    <Stack gap={4}>
+      <Text size="sm">
+        <Anchor component={Link} to={vehicleUrl(group)} fw={600} className="sentry-mask" onClick={(event) => event.stopPropagation()}>
+          {vehicle.imat}
+        </Anchor>
+        {' '}{vehicle.label}
+      </Text>
+      <Group gap="xs">
+        <VehicleStatusBadge vehicle={vehicle} />
+        {vehicle.status === 'rented' && vehicle.mad_end_date && (
+          <Text size="xs" c="gray.7">retour le {dayjs(vehicle.mad_end_date).format('DD/MM')}</Text>
+        )}
+        {vehicle.level === 'blocking' && (
+          <Text size="xs" c="red.9">{isBlockedAway(vehicle) ? 'En MàD malgré un blocage' : 'Empêche la MàD'}</Text>
+        )}
+      </Group>
+    </Stack>
+  )
+}
+
+/** PC de l'atelier (story 5.2) : une ligne par véhicule, avec ses travaux ; le plus grave et le plus en retard d'abord. */
 export function WorkshopTaskList() {
+  const navigate = useNavigate()
   const apiUrl = useApiUrl()
   const { data, isLoading, isError, refetch } = useCustom<DashboardVehicle[]>({
     url: `${apiUrl}/garage/dashboard/`,
@@ -96,10 +97,26 @@ export function WorkshopTaskList() {
   const [filter, setFilter] = useState<TaskFilter>('all')
   const [hideMad, setHideMad] = useHideMad()
 
-  const rows = useMemo(() => sortRows(flattenDashboard(data?.data ?? [])), [data])
+  const rows = useMemo(() => flattenDashboard(data?.data ?? []), [data])
   const visible = useMemo(() => filterRows(rows, 'all', !!hideMad), [rows, hideMad])
   const counts = countByFilter(visible)
-  const shown = filterRows(visible, filter, false)
+  const groups = groupByVehicle(filterRows(visible, filter, false))
+
+  const columns: DataTableColumn<VehicleGroup>[] = [
+    { accessor: 'vehicle', title: 'Véhicule', width: 260, render: (group) => <VehicleCell group={group} /> },
+    {
+      accessor: 'tasks', title: filter === 'to_plan' ? 'À prévoir' : 'À faire',
+      render: ({ tasks }) => <TaskLines tasks={filter === 'all' ? tasks.filter((task) => !task.isToPlan) : tasks} />,
+    },
+    {
+      accessor: 'to_plan', title: 'À prévoir, à l\'atelier', hidden: filter !== 'all',
+      render: ({ tasks }) => <TaskLines tasks={tasks.filter((task) => task.isToPlan)} />,
+    },
+    {
+      accessor: 'open', title: '', width: 40, textAlign: 'right',
+      render: () => <IconChevronRight size={16} color="var(--mantine-color-gray-6)" aria-hidden />,
+    },
+  ]
 
   if (isError) {
     return (
@@ -128,7 +145,7 @@ export function WorkshopTaskList() {
           onChange={(event) => setHideMad(event.currentTarget.checked)}
         />
       </Group>
-      {shown.length === 0 ? (
+      {groups.length === 0 ? (
         <Text c="dimmed" py="lg" ta="center">
           {filter !== 'all'
             ? 'Rien dans ce filtre.'
@@ -137,21 +154,21 @@ export function WorkshopTaskList() {
               : 'Rien en retard ni proche de l\'échéance. Le détail de chaque véhicule reste sur sa fiche.'}
         </Text>
       ) : (
-        <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
-          <Table verticalSpacing="sm">
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Ce qu'il y a à faire</Table.Th>
-                <Table.Th>Véhicule</Table.Th>
-                <Table.Th>Statut</Table.Th>
-                <Table.Th><VisuallyHidden>Empêche la mise à disposition</VisuallyHidden></Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {shown.map((row) => <TaskLine key={`${row.vehicle.id}-${row.item.key}`} row={row} />)}
-            </Table.Tbody>
-          </Table>
-        </Paper>
+        <DataTable<VehicleGroup>
+          withTableBorder
+          borderRadius="md"
+          verticalSpacing="xs"
+          verticalAlign="top"
+          // Les deux colonnes de travaux, sans largeur, se partagent la place à égalité
+          styles={{ table: { tableLayout: 'fixed' } }}
+          highlightOnHover
+          records={groups}
+          columns={columns}
+          idAccessor="vehicle.id"
+          onRowClick={({ record }) => navigate(vehicleUrl(record))}
+          // Pas `striped` : son gris recouvrirait le rouge une ligne sur deux
+          rowBackgroundColor={({ vehicle }, index) => (isBlockedAway(vehicle) ? 'red.1' : index % 2 === 0 ? 'gray.0' : undefined)}
+        />
       )}
     </Stack>
   )

@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { AlertTrigger, DashboardVehicle } from '../types/garage'
 
 type QueryState = { data?: { data: unknown }; isLoading?: boolean; isError?: boolean; isFetching?: boolean }
@@ -33,7 +33,7 @@ import GarageHome from '../pages/garage/GarageHome'
 import { recentVehiclesKey } from '../hooks/garage/useRecentVehicles'
 
 const trigger = (code: string, label: string, due: number | null = null): AlertTrigger =>
-  ({ code, key: `${code}:${label}`, label, action: `Action ${label}`, due_in_days: due })
+  ({ code, key: `${code}:${label}`, label, title: label, detail: `Détail ${label}`, action: `Action ${label}`, due_in_days: due })
 
 const vehicle = (id: number, imat: string, level: string, triggers: AlertTrigger[], extra: Partial<DashboardVehicle> = {}) =>
   ({ id, imat, label: 'Renault Clio', type: 'voiture', status: 'available', action_name: 'A', mad_end_date: null, level,
@@ -45,19 +45,26 @@ const FLEET = [
     status: 'rented', mad_end_date: '2026-12-20',
   } as Partial<DashboardVehicle>),
   vehicle(3, 'CC-403-CC', 'to_plan', [], {
-    status: 'maintenance', to_plan: [{ code: 'to_plan', key: 'to_plan:9', label: 'Rétroviseur', action: null, due_in_days: null }],
+    status: 'maintenance', to_plan: [{ code: 'to_plan', key: 'to_plan:9', label: 'Rétroviseur', title: 'Rétroviseur', detail: 'noté le 01/12/2026', action: null, due_in_days: null }],
   } as Partial<DashboardVehicle>),
 ]
 
+const Address = () => {
+  const { pathname, search } = useLocation()
+  return <output>{pathname + search}</output>
+}
 const renderPage = () => render(
-  <MantineProvider><MemoryRouter><GarageHome /></MemoryRouter></MantineProvider>,
+  <MantineProvider><MemoryRouter><GarageHome /><Address /></MemoryRouter></MantineProvider>,
 )
 const urls = () => useCustom.mock.calls.map(([args]) => args.url)
 
 beforeAll(() => {
+  // Utilisé par DataTable, absent de jsdom
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
-    value: (query: string) => ({ matches: false, media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }),
+    // Requête vide : vraie comme dans un navigateur (DataTable s'en sert pour afficher ses cellules)
+    value: (query: string) => ({ matches: query === '', media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }),
   })
 })
 
@@ -79,21 +86,36 @@ afterEach(() => {
 })
 
 describe('GarageHome — PC de l\'atelier', () => {
-  it('bandeaux, puis une ligne par chose à faire, la plus grave d\'abord ; lien vers la fiche', () => {
+  it('bandeaux, puis une ligne par véhicule, le plus grave d\'abord ; lien vers la fiche', () => {
     permissions = ['garage.view_vehicle', 'garage.view_inspectionsheet']
     renderPage()
     expect(screen.getByText(/^Tableau de bord — Garage · /)).toBeTruthy()
     expect(screen.getByText('bandeau intervention')).toBeTruthy()
     expect(screen.getByText('bandeau controle')).toBeTruthy()
     const rows = screen.getAllByRole('row').slice(1)
-    expect(rows.map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual([
-      'CT expiréAction CT expiré', 'Pneus : usure 4/10Action Pneus : usure 4/10', 'Rétroviseur',
+    expect(rows.map((row) => within(row).getAllByRole('cell').slice(1, 3).map((cell) => cell.textContent))).toEqual([
+      ['CT expiréDétail CT expiré', ''], ['Pneus : usure 4/10Détail Pneus : usure 4/10', ''], ['', 'Rétroviseurnoté le 01/12/2026'],
     ])
     expect(within(rows[0]).getByText('Empêche la MàD')).toBeTruthy()
     expect(within(rows[1]).queryByText('Empêche la MàD')).toBeNull()
     expect(within(rows[1]).getByText('retour le 20/12')).toBeTruthy()
-    expect(within(rows[0]).getByRole('link', { name: 'AA-401-AA' }).getAttribute('href')).toBe('/vehicle/1')
+    expect(within(rows[0]).getByRole('link', { name: 'AA-401-AA' }).getAttribute('href')).toBe('/vehicle/1?tab=technical-controls')
     expect(screen.queryByRole('button', { name: /Nouvelle intervention|Nouveau contrôle/ })).toBeNull()
+  })
+
+  it('un clic sur la ligne ouvre la fiche', () => {
+    renderPage()
+    fireEvent.click(screen.getByText('Détail Pneus : usure 4/10'))
+    expect(screen.getByText('/vehicle/2?tab=maintenance')).toBeTruthy()
+  })
+
+  it('en MàD malgré un blocage : dit autrement, et en premier', () => {
+    dashboard = { data: { data: [FLEET[0], vehicle(4, 'ZZ-404-ZZ', 'blocking', [trigger('wear_critical', 'Freins')], {
+      status: 'rented' } as Partial<DashboardVehicle>)] } }
+    renderPage()
+    const [first, second] = screen.getAllByRole('row').slice(1)
+    expect(within(first).getByText('En MàD malgré un blocage')).toBeTruthy()
+    expect(within(second).getByText('Empêche la MàD')).toBeTruthy()
   })
 
   it('filtres avec leurs comptes, puce à 0 désactivée, « Rien dans ce filtre. »', () => {

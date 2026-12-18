@@ -1313,6 +1313,9 @@ class AlertTriggerSerializer(serializers.Serializer):
     # None : sans échéance), qui ordonne la liste des travaux
     action = serializers.CharField(allow_null=True)
     due_in_days = serializers.IntegerField(allow_null=True)
+    # Texte court du tableau de bord : « Vidange » / « en retard de 1 200 km » (le texte complet reste `label`)
+    title = serializers.CharField()
+    detail = serializers.CharField()
 
 
 class DashboardVehicleSerializer(serializers.Serializer):

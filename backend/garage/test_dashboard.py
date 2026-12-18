@@ -10,7 +10,7 @@ from api.models import Beneficiary, Contract
 
 from .alerts import (
     _due_in_days, add_months, compute_open_signalements, compute_task_statuses, get_blocking_conditions, get_config,
-    get_vehicle_alert_level, load_alert_data, load_mileage_rates,
+    get_fleet_alerts, get_vehicle_alert_level, load_alert_data, load_mileage_rates,
 )
 from .models import InspectionSheet, InterventionSheet, InterventionTask, MileageEntry, TaskCatalog
 from .test_blocking import BlockingBase, DAY
@@ -284,6 +284,61 @@ class TriggerActionTestCase(DashboardBase52):
         self.assertEqual(trigger['action'], "Réaliser la tâche et valider l'intervention.")
 
 
+class TriggerTextTestCase(DashboardBase52):
+    """Texte court de chaque déclencheur (`title`, `detail`), propre au tableau de bord."""
+
+    def text(self):
+        [alert] = get_fleet_alerts([self.vehicle])
+        [trigger] = alert['triggers']
+        return trigger['title'], trigger['detail']
+
+    def date(self, value):
+        return value.strftime('%d/%m/%Y')
+
+    def test_technical_control(self):
+        control = self.ct(self.today - 800 * DAY)
+        self.assertEqual(self.text(), ('Contrôle technique', f"expiré le {self.date(add_months(control.date, 24) - DAY)}"))
+        control.delete()
+        control = self.ct(add_months(self.today, -24) + 5 * DAY)
+        self.assertEqual(self.text(), ('Contrôle technique', f"avant le {self.date(add_months(control.date, 24) - DAY)}"))
+        control.delete()
+        control = self.ct(self.today - 10 * DAY, result='major_defects')
+        self.assertEqual(self.text(), ('Contre-visite', f"avant le {self.date(add_months(control.date, 2) - DAY)}"))
+        control.delete()
+        control = self.ct(self.today - 100 * DAY, result='major_defects')
+        self.assertEqual(self.text(), ('Contrôle technique complet',
+                                       f"contre-visite non faite avant le {self.date(add_months(control.date, 2) - DAY)}"))
+        control.delete()
+        control = self.ct(self.today - 3 * DAY, result='critical_defects')
+        self.assertEqual(self.text(), ('Contre-visite', f"défaillances critiques le {self.date(control.date)}"))
+
+    def test_wear(self):
+        self.measure(self.today - 3 * DAY, 4)
+        self.assertEqual(self.text(), ('Plaquettes', 'usure 4/10'))
+        self.measure(self.today - 2 * DAY, 1)
+        self.assertEqual(self.text(), ('Plaquettes', 'usure 1/10'))
+
+    def test_task_overdue(self):
+        self.overdue_oil(km=10200)
+        self.assertEqual(self.text(), ('Vidange', 'en retard de 1\u202f200 km'))
+
+    def test_task_exactly_due(self):
+        self.overdue_oil(km=9000)
+        self.assertEqual(self.text(), ('Vidange', "à l'échéance"))
+
+    def test_km_without_intervention(self):
+        self.intervention(self.today - 30 * DAY, 1500, [self.pads])
+        self.assertIn(("Intervention d'entretien", 'dernière il y a 8\u202f500 km'),
+                      [(t['title'], t['detail']) for t in get_fleet_alerts([self.vehicle])[0]['triggers']])
+
+    def test_open_sheet_then_stale(self):
+        sheet = self.intervention(None, None, status='open')
+        self.assertEqual(self.text(), ("Fiche d'intervention", 'en cours'))
+        created = timezone.now() - datetime.timedelta(days=30)
+        InterventionSheet.objects.filter(pk=sheet.pk).update(created_at=created)
+        self.assertEqual(self.text(), ("Fiche d'intervention", f"ouverte depuis le {self.date(timezone.localtime(created).date())}"))
+
+
 class ToPlanTestCase(DashboardBase52):
     """« À prévoir » des véhicules en maintenance : même calcul que l'onglet Entretien."""
 
@@ -308,14 +363,16 @@ class ToPlanTestCase(DashboardBase52):
         pads_date = (self.today - 10 * DAY).strftime('%d/%m/%Y')
         self.assertEqual(by_key, {
             f'to_plan:{self.oil.id}': {'code': 'to_plan', 'key': f'to_plan:{self.oil.id}',
-                                       'label': 'Vidange : à faire dans 500 km.', 'action': None, 'due_in_days': None},
+                                       'label': 'Vidange : à faire dans 500 km.', 'action': None, 'due_in_days': None,
+                                       'title': 'Vidange', 'detail': 'dans 500 km'},
             f'to_plan:{self.pads.id}': {'code': 'to_plan', 'key': f'to_plan:{self.pads.id}',
                                         'label': f'Plaquettes : usure 4/10 mesurée le {pads_date}.', 'action': None,
-                                        'due_in_days': None},
+                                        'due_in_days': None, 'title': 'Plaquettes', 'detail': 'usure 4/10'},
             f'to_plan_note:intervention:{self.note.id}': {
                 'code': 'to_plan', 'key': f'to_plan_note:intervention:{self.note.id}',
                 'label': f"Rétroviseur fissuré : noté « À prévoir » le {self.sheet_date.strftime('%d/%m/%Y')}.",
-                'action': None, 'due_in_days': None},
+                'action': None, 'due_in_days': None, 'title': 'Rétroviseur fissuré',
+                'detail': f"noté le {self.sheet_date.strftime('%d/%m/%Y')}"},
         })
 
     def test_available_or_rented_vehicle_has_no_to_plan(self):

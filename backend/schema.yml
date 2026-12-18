@@ -4519,12 +4519,18 @@ components:
         due_in_days:
           type: integer
           nullable: true
+        title:
+          type: string
+        detail:
+          type: string
       required:
       - action
       - code
+      - detail
       - due_in_days
       - key
       - label
+      - title
     AuditLog:
       type: object
       properties:

@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { AlertTrigger, DashboardVehicle } from '../types/garage'
-import { countByFilter, filterRows, flattenDashboard, rowFilter, sortRows } from '../components/garage/dashboard/dashboardUtils'
+import { countByFilter, filterRows, flattenDashboard, groupByVehicle, rowFilter, sortRows, vehicleUrl } from '../components/garage/dashboard/dashboardUtils'
 
 const trigger = (code: string, due: number | null = null, key = code): AlertTrigger =>
-  ({ code, key, label: key, action: 'Faire', due_in_days: due })
+  ({ code, key, label: key, title: key, detail: '', action: 'Faire', due_in_days: due })
 
 // Les enums du schéma se comparent à leurs valeurs : des chaînes suffisent pour décrire les cas
 const vehicle = (imat: string, level: string, triggers: AlertTrigger[], to_plan: AlertTrigger[] = [],
@@ -40,6 +40,33 @@ describe('sortRows', () => {
       'BB/ct_expiring_soon', 'AA/wear_alert', 'AA/task_overdue', 'CC/task_overdue', 'FF/open_sheet',
       'ZZ/to_plan:9',
     ])
+  })
+})
+
+describe('groupByVehicle', () => {
+  const rows = flattenDashboard([
+    vehicle('A', 'to_plan', [], [trigger('to_plan', null, 'to_plan:1')], 'maintenance'),
+    vehicle('BB', 'imminent', [trigger('wear_alert'), trigger('ct_expiring_soon', 4)]),
+    vehicle('CCC', 'blocking', [trigger('wear_critical'), trigger('critical_task_overdue', -50)],
+      [trigger('to_plan', -90, 'to_plan:2')], 'maintenance'),
+    vehicle('DDDD', 'blocking', [trigger('ct_immobilized', 3)], [], 'rented'),
+    vehicle('EEEEE', 'imminent', [trigger('task_overdue', -200)], [], 'rented'),
+  ])
+
+  it('en MàD malgré un blocage d\'abord, puis le rang du travail le plus grave et le plus en retard', () => {
+    expect(groupByVehicle(rows).map(({ vehicle: { imat }, tasks }) => [imat, tasks.map((task) => task.item.key)])).toEqual([
+      ['DDDD', ['ct_immobilized']],
+      ['CCC', ['critical_task_overdue', 'wear_critical', 'to_plan:2']],
+      ['EEEEE', ['task_overdue']],
+      ['BB', ['ct_expiring_soon', 'wear_alert']],
+      ['A', ['to_plan:1']],
+    ])
+  })
+
+  it('ouvre la fiche sur l\'onglet du premier travail', () => {
+    const urls = groupByVehicle(rows).map(vehicleUrl)
+    expect(urls[0]).toMatch(/^\/vehicle\/\d+\?tab=technical-controls$/)
+    expect(urls[1]).toMatch(/\?tab=maintenance$/)
   })
 })
 

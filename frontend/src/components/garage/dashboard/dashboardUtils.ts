@@ -67,3 +67,26 @@ export function countByFilter(rows: TaskRow[]): Record<TaskFilter, number> {
   }
   return counts
 }
+
+/** Les travaux d'un véhicule : une ligne du tableau de l'atelier. */
+export type VehicleGroup = { vehicle: DashboardVehicle; tasks: TaskRow[] }
+
+/** En MàD alors qu'un blocage est actif : ce que le tableau montre en rouge et en premier. */
+export const isBlockedAway = (vehicle: DashboardVehicle) => vehicle.status === 'rented' && vehicle.level === 'blocking'
+
+/** Lignes regroupées par véhicule. Les véhicules en MàD malgré un blocage d'abord, puis chaque véhicule prend le rang
+ * de son travail le plus grave et le plus en retard. */
+export function groupByVehicle(rows: TaskRow[]): VehicleGroup[] {
+  const groups = new Map<number, VehicleGroup>()
+  for (const row of sortRows(rows)) {
+    const group = groups.get(row.vehicle.id)
+    if (group) group.tasks.push(row)
+    else groups.set(row.vehicle.id, { vehicle: row.vehicle, tasks: [row] })
+  }
+  return [...groups.values()].sort((a, b) => Number(isBlockedAway(b.vehicle)) - Number(isBlockedAway(a.vehicle)))
+}
+
+/** Fiche du véhicule, sur l'onglet de son premier travail affiché. */
+export function vehicleUrl({ vehicle, tasks }: VehicleGroup): string {
+  return `/vehicle/${vehicle.id}?tab=${rowFilter(tasks[0]) === 'ct' ? 'technical-controls' : 'maintenance'}`
+}

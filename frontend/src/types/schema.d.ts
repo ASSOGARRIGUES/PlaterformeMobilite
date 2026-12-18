@@ -1490,6 +1490,8 @@ export interface components {
             label: string;
             action: string | null;
             due_in_days: number | null;
+            title: string;
+            detail: string;
         };
         AuditLog: {
             readonly id: number;

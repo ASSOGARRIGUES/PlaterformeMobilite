@@ -9,30 +9,37 @@ Si une fiche d'intervention ou de contrôle que j'ai commencée est encore ouver
 
 ## Sur le PC de l'atelier
 
-![Tableau de bord sur ordinateur : des filtres (Tout 137, Contrôle technique 6, Usure 5, Entretien 57, Fiches ouvertes 0 en gris, À prévoir à l'atelier 69), la case « Masquer les véhicules en MàD », puis un tableau. Chaque ligne donne ce qu'il y a à faire et l'action en dessous, l'immatriculation et le modèle, le statut du véhicule et, en rouge, « Empêche la MàD ». La première ligne, grisée, concerne un véhicule à disposition qui revient le 18/12.](img/tableau-de-bord-garagiste-pc.png)
+![Tableau de bord sur ordinateur : des filtres (Tout 137, Contrôle technique 6, Usure 5, Entretien 57, Fiches ouvertes 0 en gris, À prévoir à l'atelier 69), la case « Masquer les véhicules en MàD », puis un tableau avec une ligne par véhicule. À gauche l'immatriculation, le modèle et le statut, au milieu les travaux à faire, à droite les travaux à prévoir. Les trois premières lignes, sur fond rouge, sont des véhicules en MàD malgré un blocage.](img/tableau-de-bord-garagiste-pc.png)
 
-Une ligne par chose à faire. Dans chaque ligne :
+Une ligne par véhicule. Dans chaque ligne :
 
-- **Ce qu'il y a à faire**, en gras, et en dessous ce qu'il faut faire pour le régler ;
-- le **véhicule** : son immatriculation ouvre sa fiche ;
-- son **statut** : *Maintenance*, *Disponible* ou *A disposition*, avec la date de retour prévue s'il est prêté ;
-- 🔒 **Empêche la MàD** : tant que ce point n'est pas réglé, le véhicule ne peut pas être mis à disposition (voir [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md)).
+- le **véhicule** : immatriculation, modèle et **statut** (*Maintenance*, *Disponible* ou *A disposition*, avec la date de retour prévue s'il est prêté) ;
+- **À faire** : ses travaux en retard ou proches de l'échéance, avec l'essentiel à côté (« en retard de 11 124 km », « usure 2/10 »). Le détail est sur la fiche ;
+- **À prévoir, à l'atelier** : ce que je peux faire en plus tant que le véhicule est là.
+
+**Empêche la MàD**, sous le véhicule : tant que les travaux en rouge ne sont pas réglés, le véhicule ne peut pas être mis à disposition (voir [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md)).
+
+**Fond rouge, « En MàD malgré un blocage »** : le véhicule est prêté alors qu'il ne devrait pas l'être. Ces véhicules sont toujours en haut.
+
+Un clic n'importe où sur la ligne ouvre la fiche du véhicule : sur l'onglet **Contrôle technique** si c'est le premier travail affiché, sinon sur l'onglet **Entretien**.
 
 ### Dans quel ordre ?
 
-1. D'abord ce qui **empêche la MàD**, puis les autres alertes, puis les travaux **à prévoir**.
-2. Dans chaque groupe, **le plus en retard** en premier. Pour une échéance en kilomètres, l'application estime le nombre de jours avec les kilomètres parcourus par le véhicule ces 90 derniers jours. Sans relevés récents, la ligne passe après celles qui ont une date.
+1. Les véhicules **en MàD malgré un blocage**, puis ceux qu'un point **empêche** d'être mis à disposition, puis les autres alertes, puis ceux qui n'ont que des travaux **à prévoir**.
+2. Dans chaque groupe, le véhicule qui a le travail **le plus en retard** en premier. Pour une échéance en kilomètres, l'application estime le nombre de jours avec les kilomètres parcourus par le véhicule ces 90 derniers jours. Sans relevés récents, le travail passe après ceux qui ont une date.
 3. Puis par immatriculation.
+
+Les travaux d'un même véhicule suivent le même ordre.
 
 ### Filtrer
 
-Les filtres en haut donnent le nombre de lignes de chaque type : **Contrôle technique**, **Usure**, **Entretien**, **Fiches ouvertes** et **À prévoir (à l'atelier)**. Un filtre à 0 est grisé. **Tout** remet la liste complète.
+Les filtres en haut donnent le nombre de travaux de chaque type : **Contrôle technique**, **Usure**, **Entretien**, **Fiches ouvertes** et **À prévoir (à l'atelier)**. Un filtre à 0 est grisé. **Tout** remet la liste complète.
 
-La case **Masquer les véhicules en MàD** retire les véhicules prêtés : je ne peux pas y toucher tout de suite. Leurs lignes sont grisées quand elles restent affichées. L'application se souvient de mon choix sur ce PC.
+La case **Masquer les véhicules en MàD** retire les véhicules prêtés : je ne peux pas y toucher tout de suite. L'application se souvient de mon choix sur ce PC.
 
 ### À prévoir, seulement à l'atelier
 
-![Le filtre « À prévoir (à l'atelier) » choisi : des lignes avec un drapeau gris, comme « Biellettes : noté « À prévoir » le 08/02/2023. » ou « Plaquettes de frein : usure 3/10 mesurée le 17/04/2025. », toutes sur des véhicules en maintenance.](img/tableau-de-bord-garagiste-a-prevoir.png)
+![Le filtre « À prévoir (à l'atelier) » choisi : une ligne par véhicule en maintenance, avec ses travaux à prévoir, comme « Biellettes, noté le 08/02/2023 » ou « Plaquettes de frein, usure 3/10 ».](img/tableau-de-bord-garagiste-a-prevoir.png)
 
 Quand un véhicule est **en maintenance**, il est à l'atelier : c'est le moment de tout faire. La liste reprend alors aussi la section « À prévoir » de son onglet **Entretien** : travaux notés « À prévoir » dans une fiche, usure proche du seuil, échéance proche. Pour les véhicules au parc ou prêtés, ces travaux restent sur leur fiche.
 
