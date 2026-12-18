@@ -56,7 +56,7 @@ export const dataProvider = (
 
       return {
         data: data.results,
-        total: total || data.length,
+        total: total ?? data.length,
       };
     },
 

@@ -186,6 +186,7 @@ const VehicleList = () => {
                     <SearchableDataTable
                         onTotalChange={setTotal}
                         searchPlaceHolder={"Rechercher un véhicule"}
+                        noResultText={(search) => `Aucun véhicule ne correspond à « ${search} ».`}
                         columns={columns}
                         defaultSortedColumn={defaultSort as keyof Vehicle}
 

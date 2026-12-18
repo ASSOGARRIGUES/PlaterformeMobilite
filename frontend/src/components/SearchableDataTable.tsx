@@ -5,6 +5,7 @@ import {
     Group,
     ActionIcon,
     Tooltip,
+    Text,
     useMantineTheme, Switch
 } from "@mantine/core";
 import {IconCirclePlus, IconInfoCircle, IconSearch} from "@tabler/icons-react";
@@ -66,6 +67,8 @@ type SearchableDataTableProps<T> = {
     syncWithLocation?: boolean;
     /** Nombre total de lignes, pour le sous-titre de la barre. */
     onTotalChange?: (total: number) => void;
+    /** Texte affiché, sans illustration, quand la recherche ne trouve rien (par défaut : celui de mantine-datatable). */
+    noResultText?: (search: string) => string;
 } & Omit<DataTableProps<T>, "columns" | "groups" | "withTableBorder" | "customLoader">
 
 function SearchableDataTable<T extends BaseRecord>({
@@ -93,6 +96,7 @@ function SearchableDataTable<T extends BaseRecord>({
                                                        addPermKey,
                                                        syncWithLocation = true,
                                                        onTotalChange,
+                                                       noResultText,
                                                        ...othersProps
                                                    }: SearchableDataTableProps<T>)
 {
@@ -324,6 +328,7 @@ function SearchableDataTable<T extends BaseRecord>({
                     style = {styles?.datatable}
 
                     withTableBorder={withTableBorder}
+                    {...(noResultText && debouncedSearch ? {emptyState: <Text size="sm" c="dimmed">{noResultText(debouncedSearch)}</Text>, noRecordsText: ""} : {})}
                     {...othersProps}
                 />
 

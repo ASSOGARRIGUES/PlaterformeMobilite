@@ -3,7 +3,7 @@
 **Pour qui ?** Tout le monde : garagistes et référents.
 **À quoi ça sert ?** Retrouver un véhicule et ouvrir sa fiche. Sur le PC, chacun choisit les colonnes qu'il veut voir.
 
-Je l'ouvre avec **Véhicules** dans le menu, ou avec **Véhicules** en bas de l'écran du téléphone. Un clic sur une ligne ouvre la **fiche du véhicule**.
+Je l'ouvre avec **Véhicules** dans le menu (référents), ou avec **Véhicules** en bas de l'écran du téléphone. Un clic sur une ligne ouvre la **fiche du véhicule**.
 
 ## Quels véhicules ?
 
