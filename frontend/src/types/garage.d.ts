@@ -124,3 +124,4 @@ type TechnicalControlSaveResponse = TechnicalControl & { warnings: InterventionV
 type DashboardVehicle = components["schemas"]["DashboardVehicle"];
 type AlertTrigger = components["schemas"]["AlertTrigger"];
 type GarageVehicle = components["schemas"]["GarageVehicle"];
+type GarageVehiclePage = components["schemas"]["GarageVehiclePage"];

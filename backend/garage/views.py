@@ -9,6 +9,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied, NotFound
 from rest_framework.filters import SearchFilter
+from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django_filters.rest_framework import DjangoFilterBackend
@@ -31,7 +32,7 @@ from .serializers import (
     MaintenanceConfigSerializer, get_measurable_tasks, check_measurements, VehicleStatusSerializer,
     TechnicalControlSerializer, MutationTechnicalControlSerializer, can_edit_technical_control,
     ValidateSheetSerializer, ValidateInterventionSheetSerializer, MaintenanceConfirmationSerializer,
-    DashboardVehicleSerializer, GarageVehicleSerializer,
+    DashboardVehicleSerializer, GarageVehicleSerializer, GarageVehiclePageSerializer,
 )
 from .filters import TaskCatalogFilter, InterventionSheetFilter, InspectionSheetFilter
 from .mixins import GarageMultiActionMixin
@@ -803,6 +804,11 @@ class DashboardView(APIView):
         return Response(DashboardVehicleSerializer(items, many=True).data)
 
 
+class GarageVehiclesPagination(LimitOffsetPagination):
+    default_limit = GARAGE_VEHICLES_MAX_IDS
+    max_limit = GARAGE_VEHICLES_MAX_IDS
+
+
 class GarageVehiclesView(APIView):
     """Statut à jour des véhicules ouverts récemment sur le téléphone (story 5.2) : GET ?ids=1,2,3 (20 au plus).
     Même portée que DashboardView ; un véhicule archivé ou hors portée est absent de la réponse."""
@@ -810,7 +816,7 @@ class GarageVehiclesView(APIView):
 
     @extend_schema(
         parameters=[OpenApiParameter('ids', str, description="Ids des véhicules séparés par des virgules (20 au plus).")],
-        responses=GarageVehicleSerializer(many=True),
+        responses=GarageVehiclePageSerializer,
     )
     def get(self, request):
         if not request.user.has_perm('garage.view_vehicle'):
@@ -824,6 +830,9 @@ class GarageVehiclesView(APIView):
             raise serializers.ValidationError({'ids': "Liste d'identifiants invalide."})
         if len(ids) > GARAGE_VEHICLES_MAX_IDS:
             raise serializers.ValidationError({'ids': f"{GARAGE_VEHICLES_MAX_IDS} véhicules au plus."})
-        vehicles = _garage_vehicles(request.user).filter(id__in=ids) if ids else []
-        items = [{'id': v.id, 'imat': v.imat, 'label': _vehicle_label(v), 'status': v.status} for v in vehicles]
-        return Response(GarageVehicleSerializer(items, many=True).data)
+        vehicles = _garage_vehicles(request.user).filter(id__in=ids) if ids else Vehicle.objects.none()
+        # Réponse paginée (story 5.3, D5), une seule page : 20 ids au plus
+        paginator = GarageVehiclesPagination()
+        page = paginator.paginate_queryset(vehicles.order_by('id'), request, view=self)
+        items = [{'id': v.id, 'imat': v.imat, 'label': _vehicle_label(v), 'status': v.status} for v in page]
+        return paginator.get_paginated_response(GarageVehicleSerializer(items, many=True).data)

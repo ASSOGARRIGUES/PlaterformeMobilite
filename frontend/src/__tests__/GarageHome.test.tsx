@@ -204,10 +204,10 @@ describe('GarageHome — téléphone', () => {
       { id: 1, imat: 'AA-401-AA', label: 'Renault Clio', openedAt: new Date().toISOString() },
       { id: 9, imat: 'ZZ-999-ZZ', label: 'Archivé', openedAt: new Date().toISOString() },
     ]))
-    vehiclesState = { data: { data: [
+    vehiclesState = { data: { data: { count: 2, next: null, previous: null, results: [
       { id: 1, imat: 'AA-401-AA', label: 'Renault Clio', status: 'maintenance' },
       { id: 2, imat: 'BB-402-BB', label: 'Peugeot 208', status: 'available' },
-    ] } }
+    ] } } }
     renderPage()
     expect(urls()).not.toContain('/api/garage/dashboard/')
     expect(useCustom.mock.calls.at(-1)?.[0].config.query.ids).toBe('2,1')

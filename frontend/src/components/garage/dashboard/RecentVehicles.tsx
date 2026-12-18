@@ -6,7 +6,7 @@ import { IconChevronRight, IconHistory } from '@tabler/icons-react'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/fr'
-import { GarageVehicle } from '../../../types/garage'
+import { GarageVehiclePage } from '../../../types/garage'
 import useAccessControl from '../../../hooks/useAccessControl'
 import { useRecentVehicles } from '../../../hooks/garage/useRecentVehicles'
 import { useIsStandalone } from '../../../hooks/useMobileLayout'
@@ -24,14 +24,14 @@ export function RecentVehicles() {
   const ids = vehicles.map((vehicle) => vehicle.id)
 
   // Hors ligne ou en erreur : lignes sans badge, sans message
-  const { data, isFetching } = useCustom<GarageVehicle[]>({
+  const { data, isFetching } = useCustom<GarageVehiclePage>({
     url: `${apiUrl}/garage/vehicles/`,
     method: 'get',
     config: { query: { ids: ids.join(',') } },
     queryOptions: { enabled: ids.length > 0 && !!isAuthorized('garage.view_vehicle') },
     errorNotification: false,
   })
-  const statuses = data?.data
+  const statuses = data?.data.results
 
   // Un véhicule demandé mais absent de la réponse (archivé, hors portée) ne s'ouvre plus : retiré de la mémoire.
   // Seulement sur une réponse fraîche : jamais sur des données en cache pendant qu'elles sont relues

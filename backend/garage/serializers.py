@@ -1328,3 +1328,11 @@ class GarageVehicleSerializer(serializers.Serializer):
     imat = serializers.CharField()
     label = serializers.CharField()
     status = serializers.ChoiceField(choices=Vehicle.STATUS_CHOICES)
+
+
+class GarageVehiclePageSerializer(serializers.Serializer):
+    """Réponse paginée de garage/vehicles/ (story 5.3, D5)."""
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = GarageVehicleSerializer(many=True)

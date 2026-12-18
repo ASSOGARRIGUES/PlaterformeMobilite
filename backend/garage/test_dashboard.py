@@ -605,7 +605,7 @@ class GarageVehiclesTestCase(DashboardBase52):
         self.maintenance(self.vehicle_b)
         response = self.fetch([self.vehicle.id, self.vehicle_b.id, self.vehicle_c.id])
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(sorted(response.json(), key=lambda v: v['id']), [
+        self.assertEqual(sorted(response.json()['results'], key=lambda v: v['id']), [
             {'id': self.vehicle.id, 'imat': 'AA-401-AA', 'label': 'Renault Clio', 'status': 'available'},
             {'id': self.vehicle_b.id, 'imat': 'BB-402-BB', 'label': 'Renault Clio', 'status': 'maintenance'},
         ])  # véhicule C : Action dont le garagiste n'est pas membre
@@ -613,10 +613,10 @@ class GarageVehiclesTestCase(DashboardBase52):
     def test_archived_absent(self):
         self.vehicle.archived = True
         self.vehicle.save(update_fields=['archived'])
-        self.assertEqual(self.fetch([self.vehicle.id]).json(), [])
+        self.assertEqual(self.fetch([self.vehicle.id]).json()['results'], [])
 
     def test_empty_and_invalid_ids(self):
-        self.assertEqual(self.client.get(VEHICLES_URL).json(), [])
+        self.assertEqual(self.client.get(VEHICLES_URL).json()['results'], [])
         self.assertEqual(self.client.get(VEHICLES_URL, {'ids': 'a,1'}).status_code, 400)
         self.assertEqual(self.client.get(VEHICLES_URL, {'ids': '99999999999999999999'}).status_code, 400)
         self.assertEqual(self.client.get(VEHICLES_URL, {'ids': '-1'}).status_code, 400)
