@@ -162,6 +162,9 @@ DB_SETTINGS = {
     "USER": getenv("DB_USERNAME", ""),
     "PASSWORD": getenv("DB_PASSWORD", ""),
     "HOST": getenv("DB_ADDR", ""),
+    # Each gunicorn worker keeps its connection (opening one costs about 30 ms per request); 0 to disable
+    "CONN_MAX_AGE": 60 if PROD else 0,
+    "CONN_HEALTH_CHECKS": True,
 }
 
 DATABASES = {

@@ -1,8 +1,18 @@
 import django_filters
 from django.db.models import Q
 from django_filters.rest_framework import FilterSet
+from rest_framework.filters import OrderingFilter
 
 from .models import Vehicle
+
+
+class StableOrderingFilter(OrderingFilter):
+    """Ends every ordering with the id: without it, PostgreSQL may skip or repeat ties between pages."""
+
+    def get_ordering(self, request, queryset, view):
+        ordering = list(super().get_ordering(request, queryset, view) or [])
+        descending = bool(ordering) and ordering[-1].startswith('-')
+        return [*ordering, '-id' if descending else 'id']
 
 
 class OrFilterSet(FilterSet):
