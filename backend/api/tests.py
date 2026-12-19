@@ -822,6 +822,23 @@ class ContractViewSetTest(BaseAPITest):
             self.assertEqual(row, expected)
             self.assertEqual(self.client.get(f"/api/contract/{row['id']}/").data, expected)
 
+    def test_ties_are_ordered_by_id_in_the_direction_of_the_sort(self):
+        self._make_contracts(0, 4)
+        ids = sorted(Contract.objects.filter(action=self.action).values_list('id', flat=True))
+        for ordering, expected in (('start_date', ids), ('-start_date', ids[::-1]), ('', ids)):
+            r = self.client.get(f'/api/contract/?limit=50&ordering={ordering}')
+            self.assertEqual([c['id'] for c in r.data['results']], expected, ordering)
+
+    def test_pagination_returns_each_row_once_when_the_sort_has_ties(self):
+        self._make_contracts(0, 10)
+        for url in ('contract/?ordering=-start_date', 'beneficiary/?ordering=first_name', 'vehicle/?ordering=brand'):
+            total = self.client.get(f'/api/{url}&limit=1').data['count']
+            ids = []
+            for offset in range(0, total, 3):
+                ids += [row['id'] for row in self.client.get(f'/api/{url}&limit=3&offset={offset}').data['results']]
+            self.assertEqual(sorted(ids), sorted(set(ids)), url)
+            self.assertEqual(len(ids), total, url)
+
 
 class CancelEndContractTest(BaseAPITest):
     """Annulation d'une clôture pendant 15 minutes (story 8.2)."""

@@ -14,7 +14,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.filters import SearchFilter, OrderingFilter
 from rest_framework.response import Response
 
-from .filters import VehicleFilter
+from .filters import StableOrderingFilter, VehicleFilter
 from .models import Vehicle, Beneficiary, Contract, Parking, Payment
 from .serializers import VehicleSerializer, BeneficiarySerializer, ContractSerializer, UserSerializer, \
     EndContractSerializer, CancelEndContractSerializer, CancelEndRefusalSerializer, ParkingSerializer, MutationContractSerializer, MutationVehicleSerializer, PaymentSerializer, \
@@ -109,7 +109,7 @@ class VehicleViewSet(ArchivableModelViewSet):
     serializer_class = VehicleSerializer
     permission_classes = (permissions.DjangoModelPermissions,)
 
-    filter_backends = [SearchFilter, OrderingFilter, DjangoFilterBackend]
+    filter_backends = [SearchFilter, StableOrderingFilter, DjangoFilterBackend]
     search_fields = ['brand', 'fleet_id', 'fuel_type', 'imat', 'kilometer', 'modele', 'status', 'transmission', 'type', 'year', 'color']
     filterset_class = VehicleFilter
 
@@ -189,7 +189,7 @@ class BeneficiaryViewSet(ArchivableModelViewSet):
     serializer_class = BeneficiarySerializer
     permission_classes = (permissions.DjangoModelPermissions,)
 
-    filter_backends = [SearchFilter, OrderingFilter, DjangoFilterBackend]
+    filter_backends = [SearchFilter, StableOrderingFilter, DjangoFilterBackend]
     search_fields = ['first_name', 'last_name', 'email', 'phone', 'address', 'city', 'postal_code']
     filterset_fields = {
         'id': ['in', 'exact'],
@@ -240,7 +240,7 @@ class ContractViewSet(ArchivableModelViewSet):
     serializer_class = ContractSerializer
     permission_classes = (permissions.DjangoModelPermissions,)
 
-    filter_backends = [SearchFilter, OrderingFilter,DjangoFilterBackend]
+    filter_backends = [SearchFilter, StableOrderingFilter,DjangoFilterBackend]
     search_fields = ['id', 'vehicle__brand', 'vehicle__modele', 'vehicle__fleet_id', 'beneficiary__first_name',
                      'beneficiary__last_name', 'start_date', 'end_date', 'referent__first_name', 'referent__last_name']
     filterset_fields = {
