@@ -2,13 +2,16 @@ from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from core.models import Action
 from api.models import Beneficiary, Contract, Parking, Payment, PaymentMode, Vehicle
+from api.serializers import ContractSerializer
 
 User = get_user_model()
 
@@ -787,6 +790,54 @@ class ContractViewSetTest(BaseAPITest):
         self.assertEqual(r.status_code, 200)
         # r.data keeps the raw Python dict — integer key 1, not string '1'
         self.assertEqual(r.data[1], 2)
+
+    def _make_contracts(self, start, count):
+        for i in range(start, start + count):
+            user = make_user(f'ref{i}@test.com', action=self.action)
+            parking = make_parking(f'Parking{i}', action=self.action)
+            contract = make_contract(
+                make_vehicle(self.action, parking, fleet_id=1000 + i),
+                make_beneficiary(self.action, email=f'benef{i}@test.com'), user, self.action)
+            contract.created_by = contract.ended_by = user
+            contract.save()
+
+    def _count_list_queries(self):
+        with CaptureQueriesContext(connection) as queries:
+            r = self.client.get('/api/contract/?limit=50')
+        self.assertEqual(r.status_code, 200)
+        return len(queries), r.data['count']
+
+    def test_list_costs_at_most_one_query_per_contract(self):
+        self._make_contracts(0, 2)
+        queries_before, count_before = self._count_list_queries()
+        self._make_contracts(2, 10)
+        queries_after, count_after = self._count_list_queries()
+        self.assertEqual(count_after, count_before + 10)
+        self.assertLessEqual(queries_after - queries_before, 10)
+
+    def test_list_and_retrieve_return_the_same_data_as_without_joins(self):
+        self._make_contracts(0, 3)
+        for row in self.client.get('/api/contract/?limit=50').data['results']:
+            expected = ContractSerializer(Contract.objects.get(pk=row['id'])).data
+            self.assertEqual(row, expected)
+            self.assertEqual(self.client.get(f"/api/contract/{row['id']}/").data, expected)
+
+    def test_ties_are_ordered_by_id_in_the_direction_of_the_sort(self):
+        self._make_contracts(0, 4)
+        ids = sorted(Contract.objects.filter(action=self.action).values_list('id', flat=True))
+        for ordering, expected in (('start_date', ids), ('-start_date', ids[::-1]), ('', ids)):
+            r = self.client.get(f'/api/contract/?limit=50&ordering={ordering}')
+            self.assertEqual([c['id'] for c in r.data['results']], expected, ordering)
+
+    def test_pagination_returns_each_row_once_when_the_sort_has_ties(self):
+        self._make_contracts(0, 10)
+        for url in ('contract/?ordering=-start_date', 'beneficiary/?ordering=first_name', 'vehicle/?ordering=brand'):
+            total = self.client.get(f'/api/{url}&limit=1').data['count']
+            ids = []
+            for offset in range(0, total, 3):
+                ids += [row['id'] for row in self.client.get(f'/api/{url}&limit=3&offset={offset}').data['results']]
+            self.assertEqual(sorted(ids), sorted(set(ids)), url)
+            self.assertEqual(len(ids), total, url)
 
 
 class CancelEndContractTest(BaseAPITest):
