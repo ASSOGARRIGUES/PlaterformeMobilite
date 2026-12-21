@@ -227,8 +227,7 @@ class VehicleViewSet(ArchivableModelViewSet):
         # a, avant la liste des contrats impayés (pas de données de contrat pour qui ne les voit pas)
         if not self.request.user.has_perm('api.change_contract') and instance.contracts.filter(archived=False).exists():
             return False, {"error": "contracts_permission", "details": [],
-                           "message": "Ce véhicule a des contrats : seul un référent peut l'archiver, car ses contrats "
-                                      "seraient archivés avec lui."}
+                           "message": "Ce véhicule est encore enregistré sur des contrats non archivés."}
 
         # retrieve related contracts
         error = []
