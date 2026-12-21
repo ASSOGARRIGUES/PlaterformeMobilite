@@ -224,7 +224,7 @@ describe('GarageHome — téléphone', () => {
       { id: 2, imat: 'BB-402-BB', label: 'Peugeot 208', openedAt: new Date().toISOString() },
     ]))
     // Données en cache relues : le véhicule 2 n'y est pas, mais la réponse n'est pas fraîche
-    vehiclesState = { data: { data: [{ id: 1, imat: 'AA-401-AA', label: 'Renault Clio', status: 'available' }] }, isFetching: true }
+    vehiclesState = { data: { data: { count: 1, next: null, previous: null, results: [{ id: 1, imat: 'AA-401-AA', label: 'Renault Clio', status: 'available' }] } }, isFetching: true }
     renderPage()
     expect(screen.getByText('AA-401-AA')).toBeTruthy()
     expect(screen.queryByText('AA-401-AX')).toBeNull()
