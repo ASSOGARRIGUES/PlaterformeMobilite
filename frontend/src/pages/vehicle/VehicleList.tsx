@@ -166,7 +166,10 @@ const VehicleList = () => {
     // Sous md (tablette comprise), Marque, Modèle et IMMAT sont aussi fusionnées : elles y étaient déjà masquées
     const showLines = isMobile && isWorkshopUser(isAuthorized);
     const tableKeys = isNarrow ? mobileTableColumns(visible) : visible;
-    const columns = tableKeys.flatMap((key) => columnsByKey[key]);
+    // Le badge « 101 - Renault Clio » redirait « Plaque et modèle » : le numéro seul
+    const idOnly: SearchableDataTableColumn<Vehicle>[] = [{accessor: 'fleet_id', title: 'ID', sortable: true}];
+    const columns = tableKeys.flatMap((key) =>
+        key === 'fleet_id' && isNarrow && tableKeys.includes('plate_model') ? idOnly : columnsByKey[key]);
     // Largeurs fixes à partir de md : 150 px au moins par colonne sans largeur, sinon le tableau défile
     const minWidth = isNarrow ? undefined
         : tableKeys.reduce((sum, key) => sum + (typeof columnsByKey[key][0].width === 'number' ? columnsByKey[key][0].width as number : 150), 0);
