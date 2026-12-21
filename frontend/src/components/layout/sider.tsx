@@ -1,6 +1,5 @@
 import {IconList, IconPower, IconDashboard, IconBug, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand} from "@tabler/icons-react";
 import React, { CSSProperties } from "react";
-import { queryClient } from "../../providers/queryClient";
 import {
     ITreeMenu,
     useIsExistAuthentication,
@@ -51,10 +50,6 @@ const NavBar: React.FC<RefineThemedLayoutV2SiderProps> = ({
     const { warnWhen, setWarnWhen } = useWarnAboutChange();
     const { mutate: mutateLogout } = useLogout({
         v3LegacyAuthProviderCompatible: Boolean(authProvider?.isLegacy),
-        // Clic sur « Déconnexion » seulement : droits et données du compte qui part ne passent pas au suivant. Jamais
-        // dans authProvider.logout, aussi appelé sur un 401 : le cache vidé relance les requêtes, d'où une boucle.
-        // onSettled (pas onSuccess, qui porte la redirection de Refine) : exécuté même une fois le menu démonté
-        mutationOptions: { onSettled: () => queryClient.clear() },
     });
 
 
