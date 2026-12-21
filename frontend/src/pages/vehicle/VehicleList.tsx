@@ -19,6 +19,7 @@ import {DataTableRowClickHandler} from "mantine-datatable";
 import VehicleBadge from "../../components/Vehicle/VehicleBadge";
 import VehicleStatusFilter from "../../components/Vehicle/filters/VehicleStatusFilter";
 import VehicleTypeFilter from "../../components/Vehicle/filters/VehicleTypeFilter";
+import VehicleActionFilter from "../../components/Vehicle/filters/VehicleActionFilter";
 import VehicleTodo, {isBlockedAway} from "../../components/Vehicle/VehicleTodo";
 import VehicleColumnsMenu from "../../components/Vehicle/VehicleColumnsMenu";
 import VehicleMobileList from "../../components/Vehicle/VehicleMobileList";
@@ -85,6 +86,7 @@ const VehicleList = () => {
                 render: (car) => (<VehicleCaracteristics car={car}/>),
                 filter: VehicleTypeFilter,
                 filteredKeys: ["fuel_type", "transmission"],
+                width: 110,
             }],
             brand: [{
                 accessor: 'brand',
@@ -121,19 +123,23 @@ const VehicleList = () => {
                 accessor: 'action',
                 title: 'Action',
                 render: (v) => v.action?.name,
+                filter: VehicleActionFilter,
+                width: 160,
             }],
             status: [{
                 accessor: 'status',
                 title: 'Statut',
                 sortable: true,
                 render:(vehicle) => (<VehicleStatusBadge vehicle={vehicle}/>),
-                filter: VehicleStatusFilter
+                filter: VehicleStatusFilter,
+                width: 170,
             }],
             kilometer: [{
                 accessor: 'kilometer',
                 title: 'Kilométrage',
                 sortable: true,
                 textAlign: 'right',
+                width: 140,
                 render: (v) => <Text size="sm" style={{whiteSpace: 'nowrap'}}>{humanizeNumber(v.kilometer)} km</Text>,
             }],
             todo: [{
@@ -145,6 +151,7 @@ const VehicleList = () => {
                 accessor: "actions",
                 title:"Actions",
                 textAlign: "center",
+                width: 90,
                 render: (car) => (<EditButton record={car} showEditModal={showEditModal} permKey={'api.change_vehicle'}/>),
                 visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.md})`
             }],
@@ -202,7 +209,7 @@ const VehicleList = () => {
                         onRowClick={rowClickHandler}
                         // Rayures calculées ici : celles de Mantine l'emporteraient sur le rouge (comme au tableau de bord)
                         striped={false}
-                        rowBackgroundColor={(vehicle: Vehicle, index: number) => (isBlockedAway(vehicle) ? 'red.1' : index % 2 === 0 ? 'gray.0' : undefined)}
+                        rowBackgroundColor={(vehicle: Vehicle, index: number) => (visible.includes('todo') && isBlockedAway(vehicle) ? 'red.1' : index % 2 === 0 ? 'gray.0' : undefined)}
                         searchInfoTooltip={VehicleSearchTooltip}
                     />
                 </List>

@@ -78,6 +78,9 @@ class VehicleScopeTestCase(ScopeBase):
         self.as_user(self.garagiste)
         ids = self.ids(self.client.get(f'/api/vehicle/?action={self.action_a.id}'))
         self.assertEqual(ids, {self.vehicle.id, self.scooter.id})
+        # Filtre de la colonne Action : plusieurs Actions, jamais au-delà des siennes
+        ids = self.ids(self.client.get(f'/api/vehicle/?action__in={self.action_b.id},{self.action_c.id}'))
+        self.assertEqual(ids, {self.vehicle_b.id})
 
     def test_garagiste_changes_and_archives_vehicle_of_other_action(self):
         self.as_user(self.garagiste)
