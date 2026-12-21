@@ -223,6 +223,13 @@ class VehicleViewSet(ArchivableModelViewSet):
         if instance.status == "rented":
             return False, {"error": "bad_status", "message": "Le véhicule est actuellement à dispo", "details": []}
 
+        # Story 5.3 : l'archivage archive aussi ses contrats. Sans api.change_contract (garagistes), refusé dès qu'il en
+        # a, avant la liste des contrats impayés (pas de données de contrat pour qui ne les voit pas)
+        if not self.request.user.has_perm('api.change_contract') and instance.contracts.filter(archived=False).exists():
+            return False, {"error": "contracts_permission", "details": [],
+                           "message": "Ce véhicule a des contrats : seul un référent peut l'archiver, car ses contrats "
+                                      "seraient archivés avec lui."}
+
         # retrieve related contracts
         error = []
         for contract in instance.contracts.filter(archived=False):
@@ -240,6 +247,14 @@ class VehicleViewSet(ArchivableModelViewSet):
         from garage.notifications import schedule_refresh
         schedule_refresh(pk)
         return response
+
+    @action(detail=True, methods=['patch'])
+    def unarchive(self, request, pk=None):
+        # Story 5.3 : le désarchivage désarchive aussi ses contrats, même règle que l'archivage
+        if not request.user.has_perm('api.change_contract') and self.get_object().contracts.exists():
+            return Response({'details': "Ce véhicule a des contrats : seul un référent peut le désarchiver."},
+                            status=403)
+        return super().unarchive(request, pk)
 
     @action(detail=False, methods=['get'])
     def get_all_ids(self, request):

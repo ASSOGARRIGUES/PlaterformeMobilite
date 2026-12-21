@@ -97,6 +97,44 @@ class VehicleScopeTestCase(ScopeBase):
         self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle_c.id}/archive/').status_code, 404)
         self.assertEqual(self.client.delete(f'/api/vehicle/{self.vehicle_b.id}/').status_code, 403)
 
+    def test_garagiste_cannot_archive_vehicle_with_contracts(self):
+        from api.tests import make_beneficiary, make_contract
+        contract = make_contract(self.vehicle_b, make_beneficiary(self.action_b), self.referent, self.action_b,
+                                 contract_status='payed')
+        self.as_user(self.garagiste)
+        check = self.client.get(f'/api/vehicle/{self.vehicle_b.id}/archive/').json()
+        self.assertFalse(check['can_archive'])
+        self.assertEqual((check['error'], check['details']), ('contracts_permission', []))
+        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/archive/').status_code, 400)
+        contract.refresh_from_db()
+        self.vehicle_b.refresh_from_db()
+        self.assertFalse(contract.archived or self.vehicle_b.archived)
+        # Aucune donnée de contrat, même impayé
+        contract.status = 'pending'
+        contract.save()
+        self.assertEqual(self.client.get(f'/api/vehicle/{self.vehicle_b.id}/archive/').json()['details'], [])
+
+    def test_garagiste_cannot_unarchive_vehicle_with_contracts(self):
+        from api.tests import make_beneficiary, make_contract
+        make_contract(self.vehicle_b, make_beneficiary(self.action_b), self.referent, self.action_b,
+                      contract_status='payed')
+        self.vehicle_b.archived = True
+        self.vehicle_b.save()
+        self.as_user(self.garagiste)
+        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/unarchive/').status_code, 403)
+        self.vehicle_b.refresh_from_db()
+        self.assertTrue(self.vehicle_b.archived)
+
+    def test_referent_archives_vehicle_with_paid_contracts(self):
+        from api.tests import make_beneficiary, make_contract
+        contract = make_contract(self.vehicle, make_beneficiary(self.action_a), self.referent, self.action_a,
+                                 contract_status='payed')
+        self.as_user(self.referent)
+        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle.id}/archive/').status_code, 200)
+        contract.refresh_from_db()
+        self.assertTrue(contract.archived)
+        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle.id}/unarchive/').status_code, 200)
+
     def test_referent_changes_only_current_action(self):
         self.as_user(self.referent)
         self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/', {'color': 'rouge'}, format='json').status_code, 404)

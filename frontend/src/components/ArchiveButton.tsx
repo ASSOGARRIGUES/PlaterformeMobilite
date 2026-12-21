@@ -21,10 +21,12 @@ const ArchiveButton = ({ id, ressource, modalContent, ...otherProps }: { id: Bas
             <div>
                 <p>Vous ne pouvez pas archiver cet élément</p>
                 <p>{validation_data.message}</p>
-                <p>Details:</p>
-                <div>
-                    {detailsNode}
-                </div>
+                {detailsNode.length > 0 && (<>
+                    <p>Details:</p>
+                    <div>
+                        {detailsNode}
+                    </div>
+                </>)}
 
                 <Button fullWidth onClick={()=>closeAllModals()} mt="md">
                     Fermer
