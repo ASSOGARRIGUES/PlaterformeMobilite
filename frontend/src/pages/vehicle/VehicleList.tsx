@@ -104,6 +104,7 @@ const VehicleList = () => {
                 accessor: 'plate_model',
                 title: 'Plaque et modèle',
                 sortable: true,
+                width: 220,
                 sortKey: 'imat',
                 render: (v) => (
                     <>
@@ -209,6 +210,7 @@ const VehicleList = () => {
                         onRowClick={rowClickHandler}
                         // Rayures calculées ici : celles de Mantine l'emporteraient sur le rouge (comme au tableau de bord)
                         striped={false}
+                        fixedLayout
                         rowBackgroundColor={(vehicle: Vehicle, index: number) => (visible.includes('todo') && isBlockedAway(vehicle) ? 'red.1' : index % 2 === 0 ? 'gray.0' : undefined)}
                         searchInfoTooltip={VehicleSearchTooltip}
                     />

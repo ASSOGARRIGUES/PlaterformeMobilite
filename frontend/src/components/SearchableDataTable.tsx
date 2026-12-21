@@ -69,6 +69,9 @@ type SearchableDataTableProps<T> = {
     onTotalChange?: (total: number) => void;
     /** Texte affiché, sans illustration, quand la recherche ne trouve rien (par défaut : celui de mantine-datatable). */
     noResultText?: (search: string) => string;
+    /** Largeurs indépendantes des lignes affichées (table-layout: fixed) : la mise en page ne bouge pas à chaque filtre.
+     * Les colonnes sans largeur se partagent la place restante. */
+    fixedLayout?: boolean;
 } & Omit<DataTableProps<T>, "columns" | "groups" | "withTableBorder" | "customLoader">
 
 function SearchableDataTable<T extends BaseRecord>({
@@ -76,6 +79,7 @@ function SearchableDataTable<T extends BaseRecord>({
                                                        columns ,
                                                        defaultSortedColumn,
                                                        styles,
+                                                       fixedLayout,
                                                        elementSpacing="xs",
                                                        searchBarPosition = "space-between",
                                                        withAddIcon,
@@ -326,6 +330,7 @@ function SearchableDataTable<T extends BaseRecord>({
                     paginationSize={smallerThanMd ? "xs" : undefined}
 
                     style = {styles?.datatable}
+                    styles={fixedLayout ? {table: {tableLayout: "fixed"}} : undefined}
 
                     withTableBorder={withTableBorder}
                     {...(noResultText && debouncedSearch ? {emptyState: <Text size="sm" c="dimmed">{noResultText(debouncedSearch)}</Text>, noRecordsText: ""} : {})}

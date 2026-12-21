@@ -25,7 +25,8 @@ const VehicleTodo = ({ todo, compact, rented }: { todo?: Todo | null; compact?: 
         {compact
           // Téléphone : un libellé long (« Filtre à huile : dépassée de… ») tient sur deux lignes au plus
           ? <Text size="xs" fw={600} c={color} lineClamp={2}>{title}</Text>
-          : <Text size="sm" fw={600} c={color} style={{ whiteSpace: 'nowrap' }}>{title}</Text>}
+          // PC : largeurs fixes du tableau, un libellé long passe sur deux lignes au plus
+          : <Text size="sm" fw={600} c={color} lineClamp={2} title={title}>{title}</Text>}
       </Group>
       {todo.kind === 'stop' && !compact && <Text size="xs" c="dimmed">{todo.label}</Text>}
     </Stack>
