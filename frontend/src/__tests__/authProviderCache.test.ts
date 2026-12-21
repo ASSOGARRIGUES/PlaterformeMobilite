@@ -8,27 +8,21 @@ vi.mock('@sentry/react', () => ({ setUser: vi.fn() }))
 
 const whoamiKey = ['default', 'custom', 'get', '/api/whoami/']
 
-describe("changement de compte : le cache ne passe pas d'un compte à l'autre", () => {
+// Le cache n'est vidé qu'au clic sur « Déconnexion » (menu). authProvider.logout est aussi appelé sur un 401 : y vider
+// le cache relance les requêtes, qui renvoient un 401, et la page de connexion boucle.
+describe("authProvider ne vide jamais le cache", () => {
   afterEach(() => { vi.restoreAllMocks(); queryClient.clear() })
 
-  it('vidé à la déconnexion', async () => {
-    queryClient.setQueryData(whoamiKey, { data: { permissions: ['api.view_contract'] } })
-    await authProvider.logout({})
-    expect(queryClient.getQueryData(whoamiKey)).toBeUndefined()
-  })
-
-  it('vidé à la connexion, même sans déconnexion avant', async () => {
-    queryClient.setQueryData(whoamiKey, { data: { permissions: ['api.view_contract'] } })
-    vi.spyOn(axios, 'post').mockResolvedValue({ data: { access: 'a', refresh: 'r' } })
-    const result = await authProvider.login({ email: 'garagiste@example.com', password: 'x' })
-    expect(result.success).toBe(true)
-    expect(queryClient.getQueryData(whoamiKey)).toBeUndefined()
-  })
-
-  it("pas vidé si la connexion échoue (l'écran reste celui du compte en place)", async () => {
+  it('déconnexion (aussi appelée sur un 401)', async () => {
     queryClient.setQueryData(whoamiKey, { data: { permissions: [] } })
-    vi.spyOn(axios, 'post').mockRejectedValue({ response: { status: 401, data: {} } })
-    await authProvider.login({ email: 'x@example.com', password: 'faux' })
+    await authProvider.logout({})
+    expect(queryClient.getQueryData(whoamiKey)).toBeDefined()
+  })
+
+  it('connexion', async () => {
+    queryClient.setQueryData(whoamiKey, { data: { permissions: [] } })
+    vi.spyOn(axios, 'post').mockResolvedValue({ data: { access: 'a', refresh: 'r' } })
+    expect((await authProvider.login({ email: 'g@example.com', password: 'x' })).success).toBe(true)
     expect(queryClient.getQueryData(whoamiKey)).toBeDefined()
   })
 })
