@@ -59,6 +59,15 @@ export function visibleVehicleColumns(
   return availableKeys.filter((key) => keys.includes(key))
 }
 
+/** Colonnes fusionnées dans « Plaque et modèle » sur téléphone (pas la place pour trois colonnes de texte). */
+const PLATE_PARTS: VehicleColumnKey[] = ['brand', 'modele', 'imat']
+
+/** Tableau du téléphone (référents) : ses colonnes, Marque, Modèle et IMMAT remplacées par « Plaque et modèle ». */
+export function mobileTableColumns(keys: VehicleColumnKey[]): VehicleColumnKey[] {
+  const merged = keys.map((key) => (PLATE_PARTS.includes(key) ? 'plate_model' : key))
+  return merged.filter((key, index) => merged.indexOf(key) === index)
+}
+
 /** Tri par défaut : celui d'avant la 5.3 pour les référents (numéro de flotte), la plaque pour le garagiste. */
 export const defaultVehicleSort = (isAuthorized: IsAuthorized): 'plate_model' | 'fleet_id' =>
   isWorkshopUser(isAuthorized) ? 'plate_model' : 'fleet_id'

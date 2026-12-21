@@ -1,5 +1,6 @@
 import {List} from "@refinedev/mantine";
-import {Group, Skeleton, Text} from "@mantine/core";
+import {Group, Skeleton, Text, useMantineTheme} from "@mantine/core";
+import {useMediaQuery} from "@mantine/hooks";
 import {useMemo, useState} from "react";
 import {humanizeNumber, plural} from "../../constants";
 import {PAGE_HEIGHT, PageBar} from "../../components/layout/PageBar";
@@ -26,7 +27,7 @@ import VehicleMobileList from "../../components/Vehicle/VehicleMobileList";
 import {useVehicleColumns} from "../../hooks/vehicle/useVehicleColumns";
 import useAccessControl from "../../hooks/useAccessControl";
 import {useIsMobileLayout} from "../../hooks/useMobileLayout";
-import {VehicleColumnKey} from "../../vehicleColumns";
+import {VehicleColumnKey, isWorkshopUser, mobileTableColumns} from "../../vehicleColumns";
 
 
 const VehicleList = () => {
@@ -54,6 +55,8 @@ const VehicleList = () => {
     const {ready, available, visible, toggle, reset, isDefault, defaultSort} = useVehicleColumns();
     const {isAuthorized} = useAccessControl();
     const isMobile = useIsMobileLayout();
+    const theme = useMantineTheme();
+    const isNarrow = !!useMediaQuery(`(max-width: ${theme.breakpoints.md})`, false, { getInitialValueInEffect: false });
 
     // Colonnes déclarables (story 5.3) : l'ordre et le choix viennent de vehicleColumns.ts
     const columnsByKey = useMemo<Record<VehicleColumnKey, SearchableDataTableColumn<Vehicle>[]>>(
@@ -159,7 +162,14 @@ const VehicleList = () => {
         }),
         [],
     );
-    const columns = visible.flatMap((key) => columnsByKey[key]);
+    // Téléphone : lignes pour le garagiste ; pour les autres, leur tableau, Marque, Modèle et IMMAT fusionnées
+    // Sous md (tablette comprise), Marque, Modèle et IMMAT sont aussi fusionnées : elles y étaient déjà masquées
+    const showLines = isMobile && isWorkshopUser(isAuthorized);
+    const tableKeys = isNarrow ? mobileTableColumns(visible) : visible;
+    const columns = tableKeys.flatMap((key) => columnsByKey[key]);
+    // Largeurs fixes à partir de md : 150 px au moins par colonne sans largeur, sinon le tableau défile
+    const minWidth = isNarrow ? undefined
+        : tableKeys.reduce((sum, key) => sum + (typeof columnsByKey[key][0].width === 'number' ? columnsByKey[key][0].width as number : 150), 0);
 
     const rowClickHandler: DataTableRowClickHandler<Vehicle> = ({record : vehicle, index, event}) => {
         const path = getToPath({
@@ -183,7 +193,7 @@ const VehicleList = () => {
 
             {!ready || defaultSort === null ? (
                 <Skeleton height={320} radius="md" m="md"/>
-            ) : isMobile ? (
+            ) : showLines ? (
                 <VehicleMobileList
                     sortField={defaultSort === 'plate_model' ? 'imat' : defaultSort}
                     withTodo={!!isAuthorized('garage.view_vehicle')}
@@ -210,7 +220,7 @@ const VehicleList = () => {
                         onRowClick={rowClickHandler}
                         // Rayures calculées ici : celles de Mantine l'emporteraient sur le rouge (comme au tableau de bord)
                         striped={false}
-                        fixedLayout
+                        fixedLayoutMinWidth={minWidth}
                         rowBackgroundColor={(vehicle: Vehicle, index: number) => (visible.includes('todo') && isBlockedAway(vehicle) ? 'red.1' : index % 2 === 0 ? 'gray.0' : undefined)}
                         searchInfoTooltip={VehicleSearchTooltip}
                     />

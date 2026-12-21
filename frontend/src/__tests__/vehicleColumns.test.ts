@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  availableVehicleColumns, defaultVehicleColumns, defaultVehicleSort, visibleVehicleColumns,
+  availableVehicleColumns, defaultVehicleColumns, defaultVehicleSort, mobileTableColumns, visibleVehicleColumns,
 } from '../vehicleColumns'
 
 const GARAGISTE = ['garage.manage_intervention', 'garage.view_vehicle']
@@ -35,5 +35,15 @@ describe('colonnes de la page Véhicules (story 5.3)', () => {
     expect(visibleVehicleColumns(['status', 'inconnue' as never], available, defaults)).toEqual(['imat', 'status'])
     const sansTodo = availableVehicleColumns(can([]))
     expect(visibleVehicleColumns(['plate_model', 'todo'], sansTodo, ['imat'])).toEqual(['plate_model'])
+  })
+})
+
+describe('mobileTableColumns', () => {
+  it('Marque, Modèle et IMMAT remplacées par une seule « Plaque et modèle », à la place de la première', () => {
+    expect(mobileTableColumns(['fleet_id', 'photo', 'type-icon', 'brand', 'modele', 'imat', 'status', 'actions']))
+      .toEqual(['fleet_id', 'photo', 'type-icon', 'plate_model', 'status', 'actions'])
+    expect(mobileTableColumns(['imat', 'status'])).toEqual(['plate_model', 'status'])
+    expect(mobileTableColumns(['plate_model', 'brand', 'status'])).toEqual(['plate_model', 'status'])
+    expect(mobileTableColumns(['fleet_id', 'status'])).toEqual(['fleet_id', 'status'])
   })
 })
