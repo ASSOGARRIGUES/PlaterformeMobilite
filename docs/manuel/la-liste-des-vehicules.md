@@ -19,6 +19,7 @@ Je l'ouvre avec **Véhicules** dans le menu, ou avec **Véhicules** en bas de l'
 Elle reprend, en un mot, ce que dit le [tableau de bord du garagiste](garage-le-tableau-de-bord.md) :
 
 - 🔒 **Empêche la MàD**, en rouge : le véhicule ne peut pas être mis à disposition tant que ce point n'est pas réglé. Dessous : le point en question, ou le nombre de travaux s'il y en a plusieurs (voir [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md)).
+- 🔒 **En MàD malgré un blocage**, en rouge : le même point bloquant, sur un véhicule déjà mis à disposition. Le véhicule est prêté alors qu'il ne devrait pas l'être, comme au [tableau de bord](garage-le-tableau-de-bord.md).
 - ⚠️ en **orange** : un travail en retard ou bientôt dû, ou le nombre de travaux.
 - **Fiche ouverte**, en bleu : une fiche d'intervention est en cours sur ce véhicule.
 - **—** : rien à faire.

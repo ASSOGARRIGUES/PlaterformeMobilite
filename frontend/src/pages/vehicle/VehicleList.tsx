@@ -139,7 +139,7 @@ const VehicleList = () => {
             todo: [{
                 accessor: 'todo',
                 title: 'À faire',
-                render: (v) => <VehicleTodo todo={v.todo}/>,
+                render: (v) => <VehicleTodo todo={v.todo} rented={v.status === 'rented'}/>,
             }],
             actions: [{
                 accessor: "actions",

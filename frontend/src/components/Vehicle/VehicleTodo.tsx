@@ -9,11 +9,11 @@ const STYLE = {
 }
 
 /** « À faire » de la liste des véhicules (story 5.3), repris du tableau de bord. `compact` : la marque du téléphone,
- * une seule ligne sous le statut. */
-const VehicleTodo = ({ todo, compact }: { todo?: Todo | null; compact?: boolean }) => {
+ * une seule ligne sous le statut. `rented` : véhicule en MàD, « En MàD malgré un blocage » comme au tableau de bord. */
+const VehicleTodo = ({ todo, compact, rented }: { todo?: Todo | null; compact?: boolean; rented?: boolean }) => {
   if (!todo) return compact ? null : <Text size="sm" c="dimmed" aria-label="Rien à faire">—</Text>
   const { color, Icon } = STYLE[todo.kind]
-  const title = todo.kind === 'stop' ? 'Empêche la MàD' : todo.label
+  const title = todo.kind !== 'stop' ? todo.label : rented ? 'En MàD malgré un blocage' : 'Empêche la MàD'
   return (
     <Stack gap={0}>
       <Group gap={4} wrap="nowrap" c={color} align={compact ? 'flex-start' : 'center'}>

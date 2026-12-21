@@ -87,7 +87,7 @@ const VehicleMobileList = ({ sortField, withTodo, onTotalChange }: Props) => {
                 </Box>
                 <Stack gap={4} align="flex-end" maw="45%">
                   <VehicleStatusBadge vehicle={vehicle} />
-                  {withTodo && <VehicleTodo todo={vehicle.todo} compact />}
+                  {withTodo && <VehicleTodo todo={vehicle.todo} compact rented={vehicle.status === 'rented'} />}
                 </Stack>
                 <IconChevronRight size={18} color="var(--mantine-color-gray-5)" aria-hidden />
               </Group>
