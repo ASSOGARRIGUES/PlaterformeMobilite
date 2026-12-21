@@ -118,6 +118,25 @@ describe('GarageHome — PC de l\'atelier', () => {
     expect(within(second).getByText('Empêche la MàD')).toBeTruthy()
   })
 
+  it('« Empêche la MàD » seulement à côté d\'un travail qui bloque', () => {
+    dashboard = { data: { data: [vehicle(5, 'EE-405-EE', 'blocking', [trigger('wear_critical', 'Freins')], {
+      status: 'maintenance', to_plan: [trigger('to_plan', 'Biellettes')] } as Partial<DashboardVehicle>)] } }
+    renderPage()
+    expect(screen.getByText('Empêche la MàD')).toBeTruthy()
+    fireEvent.click(screen.getByRole('radio', { name: /À prévoir/ }))
+    expect(screen.getByText('Biellettes')).toBeTruthy()
+    expect(screen.queryByText('Empêche la MàD')).toBeNull()
+  })
+
+  it('la plaque est un lien au clavier, qui ouvre la fiche une seule fois', () => {
+    renderPage()
+    const link = screen.getByRole('link', { name: 'AA-401-AA' })
+    link.focus()
+    expect(document.activeElement).toBe(link)
+    fireEvent.click(link)
+    expect(screen.getByText('/vehicle/1?tab=technical-controls')).toBeTruthy()
+  })
+
   it('filtres avec leurs comptes, puce à 0 désactivée, « Rien dans ce filtre. »', () => {
     renderPage()
     expect(screen.getByRole('radio', { name: /Tout 3/ })).toBeTruthy()

@@ -14,10 +14,10 @@ Si une fiche d'intervention ou de contrôle que j'ai commencée est encore ouver
 Une ligne par véhicule. Dans chaque ligne :
 
 - le **véhicule** : immatriculation, modèle et **statut** (*Maintenance*, *Disponible* ou *A disposition*, avec la date de retour prévue s'il est prêté) ;
-- **À faire** : ses travaux en retard ou proches de l'échéance, avec l'essentiel à côté (« en retard de 11 124 km », « usure 2/10 »). Le détail est sur la fiche ;
+- **À faire** : ses travaux en retard ou proches de l'échéance, avec l'essentiel à côté (« en retard de 97 km, depuis le 24/11/2023 », « usure 2/10 »). Le détail est sur la fiche ;
 - **À prévoir, à l'atelier** : ce que je peux faire en plus tant que le véhicule est là.
 
-**Empêche la MàD**, sous le véhicule : tant que les travaux en rouge ne sont pas réglés, le véhicule ne peut pas être mis à disposition (voir [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md)).
+**Empêche la MàD**, sous le véhicule : tant que les travaux en rouge ne sont pas réglés, le véhicule ne peut pas être mis à disposition (voir [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md)). Avec le filtre **À prévoir**, la mention disparaît : ces travaux-là ne bloquent rien.
 
 **Fond rouge, « En MàD malgré un blocage »** : le véhicule est prêté alors qu'il ne devrait pas l'être. Ces véhicules sont toujours en haut.
 

@@ -1040,7 +1040,7 @@ def _trigger_text(trigger, rows_by_task, ct, vehicle, data, today):
                                               f"contre-visite non faite avant le {_d(_counter_visit_deadline(reference))}"),
         }[reason]()
     if code == 'ct_expiring_soon':
-        return 'Contrôle technique', f"avant le {_d(effective_ct_expiry(reference, rule))}"
+        return 'Contrôle technique', f"valable jusqu'au {_d(effective_ct_expiry(reference, rule))}"
     if code == 'ct_counter_visit_pending':
         return 'Contre-visite', f"avant le {_d(_counter_visit_deadline(reference))}"
     if code == 'km_since_last_intervention':
@@ -1058,11 +1058,12 @@ def _trigger_text(trigger, rows_by_task, ct, vehicle, data, today):
         measure = row['critical_measurement'] if code == 'wear_critical' else row['last_measurement']
         return row['name'], f"usure {measure['level']}/10"
     km_axis, months_axis = row.get('km'), row.get('months')  # task_overdue, critical_task_overdue
+    parts = []
     if km_axis and km_axis['remaining'] < 0:
-        return row['name'], f"en retard de {_km(-km_axis['remaining'])}"
+        parts.append(f"en retard de {_km(-km_axis['remaining'])}")
     if months_axis and months_axis['due'] < today:
-        return row['name'], f"depuis le {_d(months_axis['due'])}"
-    return row['name'], "à l'échéance"
+        parts.append(f"depuis le {_d(months_axis['due'])}")
+    return row['name'], ', '.join(parts) or "à l'échéance"
 
 
 def _to_plan_item(key, label, title, detail, due_in_days=None):

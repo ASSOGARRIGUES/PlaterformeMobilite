@@ -300,7 +300,7 @@ class TriggerTextTestCase(DashboardBase52):
         self.assertEqual(self.text(), ('Contrôle technique', f"expiré le {self.date(add_months(control.date, 24) - DAY)}"))
         control.delete()
         control = self.ct(add_months(self.today, -24) + 5 * DAY)
-        self.assertEqual(self.text(), ('Contrôle technique', f"avant le {self.date(add_months(control.date, 24) - DAY)}"))
+        self.assertEqual(self.text(), ('Contrôle technique', f"valable jusqu'au {self.date(add_months(control.date, 24) - DAY)}"))
         control.delete()
         control = self.ct(self.today - 10 * DAY, result='major_defects')
         self.assertEqual(self.text(), ('Contre-visite', f"avant le {self.date(add_months(control.date, 2) - DAY)}"))
@@ -325,6 +325,33 @@ class TriggerTextTestCase(DashboardBase52):
     def test_task_exactly_due(self):
         self.overdue_oil(km=9000)
         self.assertEqual(self.text(), ('Vidange', "à l'échéance"))
+
+    def test_task_overdue_by_date(self):
+        task = TaskCatalog.objects.create(name='Climatisation', vehicle_types=['voiture'], month_periodicity=1)
+        self.intervention(self.today - 60 * DAY, 9000, [task])
+        self.assertEqual(self.text(), ('Climatisation', f"depuis le {self.date(add_months(self.today - 60 * DAY, 1))}"))
+
+    def test_task_overdue_on_both_axes(self):
+        """Les deux retards : celui qui donne son rang à la tâche n'est jamais caché."""
+        task = TaskCatalog.objects.create(name='Filtre', vehicle_types=['voiture'], km_periodicity=500, month_periodicity=1)
+        self.intervention(self.today - 60 * DAY, 9000, [task])
+        self.assertEqual(self.text(), ('Filtre', f"en retard de 500 km, depuis le {self.date(add_months(self.today - 60 * DAY, 1))}"))
+
+    def test_critical_task_overdue(self):
+        self.vehicle.kilometer = 10300
+        self.vehicle.save(update_fields=['kilometer'])
+        self.intervention(self.today - 30 * DAY, 4000, [self.belt])
+        self.assertEqual(self.text(), ('Courroie', 'en retard de 1\u202f300 km'))
+
+    def test_technical_control_last_valid_day(self):
+        self.ct(datetime.date(2024, 12, 20))
+        [alert] = get_fleet_alerts([self.vehicle], datetime.date(2026, 12, 19))
+        [trigger] = alert['triggers']
+        self.assertEqual((trigger['detail'], trigger['due_in_days']), ("valable jusqu'au 19/12/2026", 0))
+
+    def test_km_without_any_intervention(self):
+        self.entry(1000, self.today - 100 * DAY, source='creation')
+        self.assertEqual(self.text(), ("Intervention d'entretien", 'aucune depuis 9\u202f000 km'))
 
     def test_km_without_intervention(self):
         self.intervention(self.today - 30 * DAY, 1500, [self.pads])
@@ -403,9 +430,20 @@ class ToPlanTestCase(DashboardBase52):
         self.maintenance()
         sheet = self.intervention(self.today - 5 * DAY, 9800)
         InterventionTask.objects.create(sheet=sheet, type='planned', catalog_task=self.belt)
-        labels = {element['key']: element['label'] for element in self.item()['to_plan']}
-        self.assertEqual(labels[f'to_plan:{self.belt.id}'],
-                         f"Courroie : noté « À prévoir » le {(self.today - 5 * DAY).strftime('%d/%m/%Y')}.")
+        element = {element['key']: element for element in self.item()['to_plan']}[f'to_plan:{self.belt.id}']
+        noted = (self.today - 5 * DAY).strftime('%d/%m/%Y')
+        self.assertEqual(element['label'], f"Courroie : noté « À prévoir » le {noted}.")
+        self.assertEqual((element['title'], element['detail']), ('Courroie', f"noté le {noted}"))
+
+    def test_detail_with_km_and_date(self):
+        self.maintenance()
+        task = TaskCatalog.objects.create(name='Filtre', vehicle_types=['voiture'], km_periodicity=5000, soon_km=1000,
+                                          month_periodicity=2, soon_months=1)
+        self.intervention(self.today - 40 * DAY, 5800, [task])  # échéance à 10 800 km, véhicule à 10 000
+        element = {element['key']: element for element in self.item()['to_plan']}[f'to_plan:{task.id}']
+        due = add_months(self.today - 40 * DAY, 2).strftime('%d/%m/%Y')
+        self.assertEqual(element['detail'], f'dans 800 km, avant le {due}')
+        self.assertEqual(element['label'], f'Filtre : à faire dans 800 km, avant le {due}.')
 
 
 class DueInDaysTestCase(DashboardBase52):

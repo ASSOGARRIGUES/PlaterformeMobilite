@@ -49,11 +49,12 @@ function TaskLines({ tasks }: { tasks: TaskRow[] }) {
     <Stack gap={0}>
       {tasks.map(({ item, blocking }, index) => (
         <Group
-          key={item.key} wrap="nowrap" align="flex-start" gap="xs" pt={index ? 4 : 0} pb={4}
-          style={index ? { borderTop: '1px solid var(--mantine-color-gray-4)' } : undefined}
+          key={item.key} align="flex-start" gap="xs" pt={index ? 4 : 0} pb={4}
+          // Colonne trop étroite pour les deux : le détail passe sous le titre, sans écart
+          style={{ rowGap: 0, borderTop: index ? '1px solid var(--mantine-color-gray-4)' : undefined }}
         >
           <Text size="sm" w={150} style={{ flexShrink: 0 }}>{item.title}</Text>
-          <Text size="sm" c={blocking ? 'red.9' : 'gray.7'}>{item.detail}</Text>
+          <Text size="sm" c={blocking ? 'red.9' : 'gray.7'} style={{ flex: '1 1 130px' }}>{item.detail}</Text>
         </Group>
       ))}
     </Stack>
@@ -61,7 +62,7 @@ function TaskLines({ tasks }: { tasks: TaskRow[] }) {
 }
 
 function VehicleCell({ group }: { group: VehicleGroup }) {
-  const { vehicle } = group
+  const { vehicle, tasks } = group
   return (
     <Stack gap={4}>
       <Text size="sm">
@@ -75,7 +76,7 @@ function VehicleCell({ group }: { group: VehicleGroup }) {
         {vehicle.status === 'rented' && vehicle.mad_end_date && (
           <Text size="xs" c="gray.7">retour le {dayjs(vehicle.mad_end_date).format('DD/MM')}</Text>
         )}
-        {vehicle.level === 'blocking' && (
+        {tasks.some(({ blocking }) => blocking) && (
           <Text size="xs" c="red.9">{isBlockedAway(vehicle) ? 'En MàD malgré un blocage' : 'Empêche la MàD'}</Text>
         )}
       </Group>

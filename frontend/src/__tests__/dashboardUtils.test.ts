@@ -63,6 +63,21 @@ describe('groupByVehicle', () => {
     ])
   })
 
+  it('avec un filtre : le rang et l\'onglet suivent les seuls travaux affichés', () => {
+    const fleet = flattenDashboard([
+      vehicle('A', 'imminent', [trigger('task_overdue', -100), trigger('ct_expiring_soon', 20)]),
+      vehicle('BB', 'imminent', [trigger('ct_expiring_soon', 5)]),
+    ])
+    const order = (filter: 'all' | 'ct') => groupByVehicle(filterRows(fleet, filter, false))
+      .map((group) => [group.vehicle.imat, vehicleUrl(group).split('tab=')[1]])
+    expect(order('all')).toEqual([['A', 'maintenance'], ['BB', 'technical-controls']])
+    expect(order('ct')).toEqual([['BB', 'technical-controls'], ['A', 'technical-controls']])
+  })
+
+  it('véhicules en MàD masqués : l\'ordre des autres ne change pas', () => {
+    expect(groupByVehicle(filterRows(rows, 'all', true)).map((group) => group.vehicle.imat)).toEqual(['CCC', 'BB', 'A'])
+  })
+
   it('ouvre la fiche sur l\'onglet du premier travail', () => {
     const urls = groupByVehicle(rows).map(vehicleUrl)
     expect(urls[0]).toMatch(/^\/vehicle\/\d+\?tab=technical-controls$/)
