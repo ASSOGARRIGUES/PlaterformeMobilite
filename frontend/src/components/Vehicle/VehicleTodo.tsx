@@ -2,6 +2,10 @@ import { Group, Stack, Text } from '@mantine/core'
 import { IconAlertTriangle, IconClipboardList, IconLock } from '@tabler/icons-react'
 import { VehicleTodo as Todo } from '../../types/vehicle'
 
+/** En MàD alors qu'un point empêche la MàD : fond rouge de la ligne, comme au tableau de bord (story 5.2). */
+export const isBlockedAway = (vehicle: { status?: string | null; todo?: Todo | null }) =>
+  vehicle.status === 'rented' && vehicle.todo?.kind === 'stop'
+
 const STYLE = {
   stop: { color: 'red.8', Icon: IconLock },
   soon: { color: 'orange.8', Icon: IconAlertTriangle },

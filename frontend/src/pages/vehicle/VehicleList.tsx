@@ -19,7 +19,7 @@ import {DataTableRowClickHandler} from "mantine-datatable";
 import VehicleBadge from "../../components/Vehicle/VehicleBadge";
 import VehicleStatusFilter from "../../components/Vehicle/filters/VehicleStatusFilter";
 import VehicleTypeFilter from "../../components/Vehicle/filters/VehicleTypeFilter";
-import VehicleTodo from "../../components/Vehicle/VehicleTodo";
+import VehicleTodo, {isBlockedAway} from "../../components/Vehicle/VehicleTodo";
 import VehicleColumnsMenu from "../../components/Vehicle/VehicleColumnsMenu";
 import VehicleMobileList from "../../components/Vehicle/VehicleMobileList";
 import {useVehicleColumns} from "../../hooks/vehicle/useVehicleColumns";
@@ -200,6 +200,9 @@ const VehicleList = () => {
                         /*@ts-ignore*/
                         verticalSpacing="md"
                         onRowClick={rowClickHandler}
+                        // Rayures calculées ici : celles de Mantine l'emporteraient sur le rouge (comme au tableau de bord)
+                        striped={false}
+                        rowBackgroundColor={(vehicle: Vehicle, index: number) => (isBlockedAway(vehicle) ? 'red.1' : index % 2 === 0 ? 'gray.0' : undefined)}
                         searchInfoTooltip={VehicleSearchTooltip}
                     />
                 </List>

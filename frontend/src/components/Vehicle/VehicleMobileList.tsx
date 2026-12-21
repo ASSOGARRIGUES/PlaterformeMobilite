@@ -7,7 +7,7 @@ import { IconChevronRight, IconSearch } from '@tabler/icons-react'
 import { Vehicle } from '../../types/vehicle'
 import { PAGE_SIZE } from '../../constants'
 import VehicleStatusBadge from './VehicleStatusBadge'
-import VehicleTodo from './VehicleTodo'
+import VehicleTodo, { isBlockedAway } from './VehicleTodo'
 
 type Props = {
   /** Tri par défaut (champ de l'API), comme sur PC. */
@@ -67,13 +67,14 @@ const VehicleMobileList = ({ sortField, withTodo, onTotalChange }: Props) => {
   } else {
     content = (
       <Stack gap="sm">
-        <Paper withBorder radius="md">
+        <Paper withBorder radius="md" style={{ overflow: 'hidden' }}>
           {vehicles.map((vehicle, index) => (
             <UnstyledButton
               key={vehicle.id}
               component={Link}
               to={`/vehicle/${vehicle.id}`}
               display="block"
+              bg={withTodo && isBlockedAway(vehicle) ? 'red.1' : undefined}
               px="sm"
               py={8}
               style={{ minHeight: 56, borderTop: index ? '1px solid var(--mantine-color-gray-3)' : undefined }}

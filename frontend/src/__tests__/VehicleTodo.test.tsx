@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, beforeAll } from 'vitest'
 import { render, screen, cleanup } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
-import VehicleTodo from '../components/Vehicle/VehicleTodo'
+import VehicleTodo, { isBlockedAway } from '../components/Vehicle/VehicleTodo'
 import { VehicleTodoKindEnum } from '../types/schema.d'
 
 const show = (todo: Parameters<typeof VehicleTodo>[0]['todo'], compact = false, rented = false) =>
@@ -38,6 +38,14 @@ describe('VehicleTodo (story 5.3)', () => {
     cleanup()
     show({ kind: VehicleTodoKindEnum.soon, label: '2 travaux' }, false, true)
     expect(screen.getByText('2 travaux')).toBeTruthy()
+  })
+
+  it('fond rouge : en MàD et un point qui empêche la MàD, seulement', () => {
+    const stop = { kind: VehicleTodoKindEnum.stop, label: 'x' }
+    expect(isBlockedAway({ status: 'rented', todo: stop })).toBe(true)
+    expect(isBlockedAway({ status: 'maintenance', todo: stop })).toBe(false)
+    expect(isBlockedAway({ status: 'rented', todo: { kind: VehicleTodoKindEnum.soon, label: 'x' } })).toBe(false)
+    expect(isBlockedAway({ status: 'rented', todo: null })).toBe(false)
   })
 
   it('soon et open : le libellé', () => {
