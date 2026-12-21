@@ -231,6 +231,12 @@ class GaragePermissionsTestCase(TestCase):
         self.assertNotIn('correct_mileage', perms)
         self.assertNotIn('override_maintenance_block', perms)
 
+    def test_garagiste_sees_the_intervention_list(self):
+        """Story 5.2 : l'entrée « Interventions » du menu demande view_interventionsheet ; c'était le seul accès d'un
+        garagiste à la liste, depuis que /garage affiche le tableau de bord."""
+        self.assertIn('view_interventionsheet', self._perm_qs('Garagiste'))
+        self.assertNotIn('view_interventionsheet', self._perm_qs('Référents'))
+
     def test_referent_lacks_manage_intervention(self):
         perms = self._perm_qs('Référents')
         self.assertNotIn('manage_intervention', perms)

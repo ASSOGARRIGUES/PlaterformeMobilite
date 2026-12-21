@@ -21,8 +21,7 @@ import ContractList from "./pages/contract/ContractList";
 import BeneficiaryShow from "./pages/beneficiary/BeneficiaryShow";
 import VehicleShow from "./pages/vehicle/VehicleShow";
 import { ModalsProvider } from "@mantine/modals";
-import Dashboard from "./pages/dashboard/Dashboard";
-import {IconAddressBook, IconCar, IconClipboardList, IconDashboard, IconTool} from "@tabler/icons-react";
+import {IconAddressBook, IconCar, IconClipboardList, IconDashboard} from "@tabler/icons-react";
 import ContractIcon from "./assets/contract.svg";
 import ContractShow from "./pages/contract/ContractShow";
 import ContractForm from "./pages/contract/ContractForm";
@@ -50,7 +49,8 @@ import {ActionFromLink} from "./components/actions/ActionFromLink";
 import VehicleTransfer from "./pages/vehicle/VehicleTransfer";
 import {ErrorComponent} from "./components/ErrorComponent";
 import VehicleReview from "./pages/VehicleReview";
-import GarageDashboard from "./pages/garage/GarageDashboard";
+import GarageHome from "./pages/garage/GarageHome";
+import HomeDashboard from "./pages/dashboard/HomeDashboard";
 import InterventionCreate from "./pages/garage/intervention/InterventionCreate";
 import InterventionStepper from "./pages/garage/intervention/InterventionStepper";
 import InspectionCreate from "./pages/garage/inspection/InspectionCreate";
@@ -155,15 +155,6 @@ function App() {
                                 },
                             },
                             {
-                                name: "garage",
-                                list: "garage/",
-                                meta: {
-                                    label: "Garage",
-                                    icon: <IconTool />,
-                                    permKey: true,
-                                },
-                            },
-                            {
                                 name: "garage_intervention",
                                 list: "garage/intervention/",
                                 show: "garage/intervention/:id",
@@ -244,7 +235,7 @@ function App() {
                                 >
                                     <Route
                                         index
-                                        element={<Dashboard/>}
+                                        element={<HomeDashboard/>}
                                     />
                                     <Route path="/beneficiary" element={<RequirePermission permKey="api.view_beneficiary"><Outlet /></RequirePermission>}>
                                         <Route index element={<BeneficiaryList />} />
@@ -271,7 +262,7 @@ function App() {
                                         <Route index element={<VehicleReview />} />
                                     </Route>
                                     <Route path="/garage">
-                                        <Route index element={<GarageDashboard />} />
+                                        <Route index element={<RequirePermission permKey="garage.view_dashboard"><GarageHome /></RequirePermission>} />
                                         <Route path="intervention" element={<InterventionList />} />
                                         <Route path="intervention/create" element={<InterventionCreate />} />
                                         <Route path="intervention/:id" element={<InterventionStepper />} />

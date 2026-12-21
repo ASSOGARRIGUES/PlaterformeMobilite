@@ -29,6 +29,7 @@ Les permissions s'attribuent par **groupe**. Quatre groupes existent. Ils sont r
 | `manage_intervention` | ✅ | — | — | — |
 | `manage_inspection` | ✅ | — | — | — |
 | `change_vehicle_status` | ✅ | — | — | — |
+| `view_interventionsheet` | ✅ | — | — | — |
 | `correct_mileage` | — | ✅ | — | ✅ |
 | `override_maintenance_block` | — | ✅ | — | ✅ |
 | `edit_validated_inspection` | — | ✅ | — | — |
@@ -50,7 +51,8 @@ Les garagistes n'ont **aucune** permission `api.*` : ils n'ouvrent ni les pages 
 | Permission | Effet |
 |---|---|
 | `garage.view_vehicle` | Voir les véhicules de **toutes ses Actions** (et non de la seule Action courante), et l'onglet **Entretien**, **Contrôles** et **Historique kilométrique** de la fiche véhicule ; l'onglet **Contrôles** d'un contrat. |
-| `garage.view_dashboard` | Accéder au tableau de bord du Garage : la liste des véhicules qui demandent de l'attention (bloquant, imminent, en cours), `GET /api/garage/dashboard/`. Avec `garage.view_vehicle`, véhicules de toutes ses Actions ; sinon, de l'Action courante. |
+| `garage.view_dashboard` | Ouvrir le [tableau de bord du garagiste](garage-le-tableau-de-bord.md) (`/garage`) : la liste des travaux sur PC (`GET /api/garage/dashboard/` ; avec `garage.view_vehicle`, véhicules de toutes ses Actions, sinon de l'Action courante), les véhicules ouverts récemment sur téléphone. Le statut de ces véhicules récents est relu par `GET /api/garage/vehicles/`, qui demande `garage.view_vehicle` : sans ce droit, la liste s'affiche sans badge de statut. **Tableau d'accueil** (`/`) : celui du garagiste pour qui a `garage.manage_intervention` (groupe « Garagiste »), celui des contrats pour les autres, référents compris, en attendant la page Paramètres où chacun choisira le sien. |
+| `garage.view_interventionsheet` | Entrée **Interventions** du menu : la liste des fiches d'intervention (`/garage/intervention`). |
 | `garage.manage_intervention` | Créer, modifier et valider une **fiche d'intervention** ; bouton **Continuer l'intervention** sur la fiche véhicule. |
 | `garage.manage_inspection` | Créer et modifier une **fiche de contrôle** ; bouton **Nouveau contrôle** et le **+** de la barre du bas sur mobile. |
 | `garage.edit_validated_inspection` | Modifier une fiche de contrôle **validée depuis plus de 3 jours**. Avant 3 jours, tout garagiste peut la corriger. |
@@ -92,7 +94,7 @@ La même fiche véhicule, selon les permissions `api.view_contract` / `api.view_
 
 | Référent (permissions accordées) | Garagiste (permissions absentes) |
 |---|---|
-| ![Fiche véhicule d'un référent : menu avec Bénéficiaires, Véhicules et Contrats ; onglets Entretien, Contrôles, Contrats et Historique kilométrique.](img/vehicule-referent-avec-contrats.png) | ![La même fiche pour un garagiste : menu réduit à Tableau de bord et Garage ; onglets Entretien, Contrôles et Historique kilométrique, sans Contrats.](img/vehicule-garagiste-sans-contrats.png) |
+| ![Fiche véhicule d'un référent : menu avec Bénéficiaires, Véhicules et Contrats ; onglets Entretien, Contrôles, Contrats et Historique kilométrique.](img/vehicule-referent-avec-contrats.png) | ![La même fiche pour un garagiste : menu réduit à Tableau de bord et Interventions ; onglets Entretien, Contrôles et Historique kilométrique, sans Contrats.](img/vehicule-garagiste-sans-contrats.png) |
 | Menu complet, onglet **Contrats**. | Ni pages Contrats et Bénéficiaires dans le menu, ni onglet **Contrats**. Une adresse `/contract/…` ou `/beneficiary/…` affiche « Vous n'avez pas accès à cette page ». |
 
 ## 7. Exemple : l'onglet « CT »

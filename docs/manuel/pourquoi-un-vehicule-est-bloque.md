@@ -47,7 +47,7 @@ Je n'ai pas à remplir tout le formulaire pour découvrir un blocage. L'applicat
 
 Si le véhicule est bloqué, la fenêtre s'ouvre et je **reste à l'étape** : je peux choisir un autre véhicule, corriger le kilométrage ou raccourcir le contrat.
 
-![Formulaire « Créer un contrat » à l'étape 1 : la fenêtre « Création du contrat impossible » liste une vidange en retard et 12 215 km sans intervention, avec le seul bouton « Fermer ».](img/blocage-contrat-etape1.png)
+![Formulaire « Créer un contrat » à l'étape 1 : la fenêtre « Création du contrat impossible » liste six problèmes sur AA125VV, dont « Vidange (tâche critique) : dépassée de 25 000 km. » et 40 000 km sans intervention, chacun avec l'action à faire.](img/blocage-contrat-etape1.png)
 *Un référent apprend le blocage dès l'étape 1.*
 
 Si le message « Vérification du véhicule impossible » s'affiche (connexion coupée par exemple), ma saisie est gardée : j'appuie de nouveau sur **Étape suivante**.

@@ -1,4 +1,5 @@
 import calendar
+import math
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -665,8 +666,19 @@ ALERT_LEVEL_CHOICES = [
     ('ongoing', 'En cours'),
     ('none', 'Aucune'),
 ]
-# Niveaux affichés par le tableau de bord (story 5.1) : un véhicule « none » n'y figure pas
-DASHBOARD_ALERT_LEVEL_CHOICES = [choice for choice in ALERT_LEVEL_CHOICES if choice[0] != 'none']
+# Niveaux affichés par le tableau de bord (story 5.1) : un véhicule « none » n'y figure pas. `to_plan` (story 5.2) : un
+# véhicule en maintenance sans alerte mais avec des « à prévoir » ; propre au tableau de bord, jamais dans ALERT_LEVEL_CHOICES.
+DASHBOARD_ALERT_LEVEL_CHOICES = [choice for choice in ALERT_LEVEL_CHOICES if choice[0] != 'none'] + [('to_plan', 'À prévoir')]
+# Action à faire des déclencheurs non bloquants (story 5.2) ; celle d'un bloquant vient de sa condition
+TRIGGER_ACTIONS = {
+    'ct_expiring_soon': "Prendre rendez-vous au centre de contrôle.",
+    'ct_counter_visit_pending': "Réparer les défaillances puis faire la contre-visite.",
+    'wear_alert': "Prévoir le remplacement à la prochaine intervention.",
+    'task_overdue': "Réaliser la tâche et valider l'intervention.",
+    'open_sheet_stale': "Finir et valider la fiche, ou l'abandonner.",
+    'open_sheet': "Reprendre la fiche depuis la fiche véhicule.",
+}
+MILEAGE_RATE_DAYS = 90  # relevés pris pour la moyenne km/jour de l'échéance comparable (story 5.2)
 OVERRIDE_CONTEXT_SET_AVAILABLE = 'set_available'
 OVERRIDE_CONTEXT_CONTRACT = 'contract_create'
 KM_REFERENCE_SOURCES = ('contract', 'migration')  # dernier kilométrage connu à l'activation du module
@@ -841,7 +853,7 @@ def compute_alert_level(data, vehicle, today, config, conditions=None, rows=None
     if conditions is None:
         conditions = compute_blocking_conditions(data, vehicle, today, config, rows)
     if conditions:
-        return {'level': 'blocking', 'triggers': [{k: c[k] for k in ('code', 'key', 'label')} for c in conditions]}
+        return {'level': 'blocking', 'triggers': [{k: c[k] for k in ('code', 'key', 'label', 'action')} for c in conditions]}
 
     triggers = []
     reference, rule, ct_status, _ = _ct_context(data, vehicle, today, config)
@@ -870,10 +882,11 @@ def compute_alert_level(data, vehicle, today, config, conditions=None, rows=None
             triggers.append({'code': 'open_sheet_stale', 'key': f'open_sheet_stale:{sheet.id}',
                              'label': f"Fiche d'intervention ouverte depuis le {_d(created)}."})
     if triggers:
-        return {'level': 'imminent', 'triggers': triggers}
+        return {'level': 'imminent', 'triggers': [{**t, 'action': TRIGGER_ACTIONS[t['code']]} for t in triggers]}
     if open_sheets:
         return {'level': 'ongoing', 'triggers': [{'code': 'open_sheet', 'key': f'open_sheet:{open_sheets[0].id}',
-                                                  'label': "Fiche d'intervention en cours."}]}
+                                                  'label': "Fiche d'intervention en cours.",
+                                                  'action': TRIGGER_ACTIONS['open_sheet']}]}
     return {'level': 'none', 'triggers': []}
 
 
@@ -942,20 +955,211 @@ def get_vehicle_alert_level(vehicle, today=None) -> dict:
     return compute_alert_level(load_alert_data([vehicle]), vehicle, today or _today(), get_config())
 
 
+def _due_in_days(today, due_date, remaining_km, km_per_day):
+    """Échéance comparable (story 5.2) : jours jusqu'à l'échéance, négatif si dépassée, None sans échéance.
+
+    Les km restants sont convertis avec la moyenne km/jour du véhicule (None : moyenne inconnue, l'axe km est ignoré).
+    Avec les deux axes, le plus proche."""
+    candidates = []
+    if due_date is not None:
+        candidates.append((due_date - today).days)
+    if remaining_km is not None and km_per_day:
+        candidates.append(math.floor(remaining_km / km_per_day))
+    return min(candidates) if candidates else None
+
+
+def load_mileage_rates(vehicle_ids, today) -> dict:
+    """Moyenne km/jour de chaque véhicule sur ses relevés des MILEAGE_RATE_DAYS derniers jours, en une requête.
+
+    Valeur en vigueur après corrections (comme load_alert_data). Absent : moins de deux relevés, une seule date, ou
+    aucune distance."""
+    from .models import MileageEntry
+    entries = list(
+        MileageEntry.objects
+        .filter(vehicle_id__in=vehicle_ids)
+        .filter(Q(date__gte=today - timedelta(days=MILEAGE_RATE_DAYS), date__lte=today) | Q(source='correction'))
+        .values('id', 'vehicle_id', 'source', 'value', 'date', 'corrects_id', 'is_corrected')
+    )
+    corrected_by = {entry['corrects_id']: entry for entry in entries if entry['corrects_id']}
+    readings = {}
+    for entry in entries:
+        if entry['source'] == 'correction' or entry['date'] < today - timedelta(days=MILEAGE_RATE_DAYS):
+            continue
+        current = entry
+        while current['is_corrected'] and current['id'] in corrected_by:
+            current = corrected_by[current['id']]
+        readings.setdefault(entry['vehicle_id'], []).append((entry['date'], entry['id'], current['value']))
+    rates = {}
+    for vehicle_id, values in readings.items():
+        first, last = min(values), max(values)
+        days, distance = (last[0] - first[0]).days, last[2] - first[2]
+        if days > 0 and distance > 0:
+            rates[vehicle_id] = distance / days
+    return rates
+
+
+def _row_due(row, today, km_per_day):
+    """Échéance comparable d'une ligne de compute_task_statuses (date de l'axe mois, km restants de l'axe km)."""
+    return _due_in_days(
+        today, row['months']['due'] if row.get('months') else None,
+        row['km']['remaining'] if row.get('km') else None, km_per_day,
+    )
+
+
+def _trigger_due(trigger, rows_by_task, ct, vehicle, data, today, config, km_per_day):
+    """Échéance comparable d'un déclencheur (story 5.2). Usure mesurée et fiche ouverte : None."""
+    code = trigger['code']
+    reference, rule, ct_status, reason = ct
+    if code == 'ct_immobilized':
+        limits = {'expired': lambda: effective_ct_expiry(reference, rule), 'critical_defects': lambda: reference.date,
+                  'counter_visit_overdue': lambda: _counter_visit_deadline(reference)}
+        return _due_in_days(today, limits[reason](), None, None)
+    if code == 'ct_expiring_soon':
+        return _due_in_days(today, effective_ct_expiry(reference, rule), None, None)
+    if code == 'ct_counter_visit_pending':
+        return _due_in_days(today, _counter_visit_deadline(reference), None, None)
+    if code in ('task_overdue', 'critical_task_overdue'):
+        row = rows_by_task.get(int(trigger['key'].split(':')[1]))
+        return _row_due(row, today, km_per_day) if row else None
+    if code == 'km_since_last_intervention':
+        _, value, _ = _km_reference(data, vehicle)
+        return _due_in_days(today, None, config.km_max_without_intervention - (vehicle.kilometer - value), km_per_day)
+    return None
+
+
+def _trigger_text(trigger, rows_by_task, ct, vehicle, data, today):
+    """(titre, détail) courts d'un déclencheur, pour le tableau de bord seulement : `label` reste le texte complet des
+    notifications et des blocages."""
+    code = trigger['code']
+    reference, rule, _, reason = ct
+    if code == 'ct_immobilized':
+        return {
+            'expired': lambda: ('Contrôle technique', f"expiré le {_d(effective_ct_expiry(reference, rule))}"),
+            'critical_defects': lambda: ('Contre-visite', f"défaillances critiques le {_d(reference.date)}"),
+            'counter_visit_overdue': lambda: ('Contrôle technique complet',
+                                              f"contre-visite non faite avant le {_d(_counter_visit_deadline(reference))}"),
+        }[reason]()
+    if code == 'ct_expiring_soon':
+        return 'Contrôle technique', f"valable jusqu'au {_d(effective_ct_expiry(reference, rule))}"
+    if code == 'ct_counter_visit_pending':
+        return 'Contre-visite', f"avant le {_d(_counter_visit_deadline(reference))}"
+    if code == 'km_since_last_intervention':
+        key, value, _ = _km_reference(data, vehicle)
+        driven = _km(vehicle.kilometer - value)
+        return "Intervention d'entretien", f"dernière il y a {driven}" if key.startswith('sheet-') else f"aucune depuis {driven}"
+    if code == 'open_sheet':
+        return "Fiche d'intervention", 'en cours'
+    if code == 'open_sheet_stale':
+        from django.utils import timezone
+        sheet = next(s for s in data['sheets_by_vehicle'][vehicle.id] if s.id == int(trigger['key'].split(':')[1]))
+        return "Fiche d'intervention", f"ouverte depuis le {_d(timezone.localtime(sheet.created_at).date())}"
+    row = rows_by_task[int(trigger['key'].split(':')[1])]
+    if code in ('wear_critical', 'wear_alert'):
+        measure = row['critical_measurement'] if code == 'wear_critical' else row['last_measurement']
+        return row['name'], f"usure {measure['level']}/10"
+    km_axis, months_axis = row.get('km'), row.get('months')  # task_overdue, critical_task_overdue
+    parts = []
+    if km_axis and km_axis['remaining'] < 0:
+        parts.append(f"en retard de {_km(-km_axis['remaining'])}")
+    if months_axis and months_axis['due'] < today:
+        parts.append(f"depuis le {_d(months_axis['due'])}")
+    return row['name'], ', '.join(parts) or "à l'échéance"
+
+
+def _to_plan_item(key, label, title, detail, due_in_days=None):
+    return {'code': 'to_plan', 'key': key, 'label': label, 'action': None, 'title': title, 'detail': detail,
+            'due_in_days': due_in_days}
+
+
+def _soon_parts(row, today):
+    """Axes proches de l'échéance d'une tâche « à prévoir » : (km restants ou None, date ou None)."""
+    km_axis, months_axis = row.get('km'), row.get('months')
+    km = (_km(km_axis['remaining'])
+          if km_axis and km_axis['soon'] is not None and km_axis['remaining'] <= km_axis['soon'] else None)
+    date = (_d(months_axis['due']) if months_axis and months_axis['soon'] is not None
+            and today >= add_months(months_axis['due'], -months_axis['soon']) else None)
+    return km, date
+
+
+def _to_plan_detail(row, today):
+    """Détail court d'une tâche « à prévoir » (tableau de bord), selon sa source."""
+    if row['source'] == 'echeance':
+        km, date = _soon_parts(row, today)
+        return ', '.join([*([f"dans {km}"] if km else []), *([f"avant le {date}"] if date else [])]) or 'échéance proche'
+    if row['source'] == 'mesure':
+        return f"usure {row['last_measurement']['level']}/10"
+    if row['source'] == 'usure':
+        return f"usure {row['last_realization']['wear_level']}/10"
+    return f"noté le {_d(min(s['sheet_date'] for s in row['signalements']))}"
+
+
+def _to_plan_label(row, today):
+    """Libellé d'une tâche « à prévoir » de l'onglet Entretien, selon sa source."""
+    name = row['name']
+    if row['source'] == 'echeance':
+        km, date = _soon_parts(row, today)
+        parts = [*([f"à faire dans {km}"] if km else []), *([f"avant le {date}"] if date else [])]
+        return f"{name} : {', '.join(parts) or 'échéance proche'}."
+    if row['source'] == 'mesure':
+        measure = row['last_measurement']
+        return f"{name} : usure {measure['level']}/10 mesurée le {_d(measure['date'])}."
+    if row['source'] == 'usure':
+        done = row['last_realization']
+        return f"{name} : usure {done['wear_level']}/10 mesurée le {_d(done['date'])}."
+    first = min(row['signalements'], key=lambda s: s['sheet_date'])
+    return f"{name} : noté « À prévoir » le {_d(first['sheet_date'])}."
+
+
+def compute_to_plan(rows, signalements, triggers, today, km_per_day) -> list:
+    """« À prévoir » d'un véhicule en maintenance (story 5.2) : ce que la section « À prévoir » de l'onglet Entretien
+    affiche (tâches au statut to_plan et signalements hors ligne cyclique, comme compute_maintenance_summary). Une tâche
+    qui a déjà un déclencheur (usure mesurée au seuil d'alerte : wear_alert) n'est pas répétée."""
+    alerted = {trigger['key'].split(':')[1] for trigger in triggers if trigger['code'] == 'wear_alert'}
+    items = [
+        _to_plan_item(f"to_plan:{row['catalog_task_id']}", _to_plan_label(row, today), row['name'], _to_plan_detail(row, today),
+                      _row_due(row, today, km_per_day) if row['source'] == 'echeance' else None)
+        for row in rows if row['status'] == 'to_plan' and str(row['catalog_task_id']) not in alerted
+    ]
+    items += [
+        _to_plan_item(f"to_plan_note:{s['sheet_kind']}:{s['task_id']}",
+                      f"{s['name']} : noté « À prévoir » le {_d(s['sheet_date'])}.", s['name'], f"noté le {_d(s['sheet_date'])}")
+        for s in signalements['standalone']
+    ]
+    return items
+
+
 def get_fleet_alerts(vehicles, today=None) -> list:
     """Alertes de la flotte, en un nombre constant de requêtes :
-    [{vehicle_id, level, triggers, blocking_conditions, open_intervention_id}] (fiche d'intervention ouverte ou None)."""
+    [{vehicle_id, level, triggers, to_plan, blocking_conditions, open_intervention_id}] (fiche d'intervention ouverte
+    ou None). Chaque déclencheur et élément « à prévoir » porte son échéance comparable `due_in_days` et son texte court
+    `title` / `detail` (story 5.2).
+    `to_plan` : seulement pour un véhicule en maintenance ; un tel véhicule sans alerte prend le niveau `to_plan`."""
     vehicles = list(vehicles)
     today = today or _today()
     config = get_config()
     data = load_alert_data(vehicles)
+    rates = load_mileage_rates([vehicle.id for vehicle in vehicles], today)
     result = []
     for vehicle in vehicles:
-        rows = compute_task_statuses(data, vehicle, today, config)
+        signalements = compute_open_signalements(data, vehicle)
+        rows = compute_task_statuses(data, vehicle, today, config, signalements)
         conditions = compute_blocking_conditions(data, vehicle, today, config, rows)
         level = compute_alert_level(data, vehicle, today, config, conditions, rows)
+        km_per_day = rates.get(vehicle.id)
+        ct = _ct_context(data, vehicle, today, config)
+        rows_by_task = {row['catalog_task_id']: row for row in rows}
+        triggers = []
+        for trigger in level['triggers']:
+            title, detail = _trigger_text(trigger, rows_by_task, ct, vehicle, data, today)
+            triggers.append({
+                **trigger, 'title': title, 'detail': detail,
+                'due_in_days': _trigger_due(trigger, rows_by_task, ct, vehicle, data, today, config, km_per_day),
+            })
+        to_plan = (compute_to_plan(rows, signalements, triggers, today, km_per_day)
+                   if vehicle.status == 'maintenance' else [])
         open_sheet = next((sheet for sheet in data['sheets_by_vehicle'].get(vehicle.id, []) if sheet.status == 'open'), None)
-        result.append({'vehicle_id': vehicle.id, **level, 'blocking_conditions': conditions,
+        result.append({'vehicle_id': vehicle.id, 'level': 'to_plan' if level['level'] == 'none' and to_plan else level['level'],
+                       'triggers': triggers, 'to_plan': to_plan, 'blocking_conditions': conditions,
                        'open_intervention_id': open_sheet.id if open_sheet else None})
     return result
 
