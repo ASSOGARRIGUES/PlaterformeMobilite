@@ -186,7 +186,9 @@ class VehicleViewSet(ArchivableModelViewSet):
         context = self.get_serializer_context()
         if request.user.has_perm('garage.view_vehicle'):
             from garage.alerts import get_fleet_alerts
-            context['vehicle_alerts'] = {alert['vehicle_id']: alert for alert in get_fleet_alerts(records)}
+            # Véhicules archivés : rien « À faire », comme au tableau de bord
+            active = [record for record in records if not record.archived]
+            context['vehicle_alerts'] = {alert['vehicle_id']: alert for alert in get_fleet_alerts(active)}
         serializer = self.get_serializer_class()(records, many=True, context=context)
         if page is not None:
             return self.get_paginated_response(serializer.data)
@@ -251,8 +253,10 @@ class VehicleViewSet(ArchivableModelViewSet):
     def unarchive(self, request, pk=None):
         # Story 5.3 : le désarchivage désarchive aussi ses contrats, même règle que l'archivage
         if not request.user.has_perm('api.change_contract') and self.get_object().contracts.exists():
-            return Response({'details': "Ce véhicule a des contrats : seul un référent peut le désarchiver."},
-                            status=403)
+            # Même forme que le refus d'archivage (validate_archived)
+            return Response({'error': 'contracts_permission', 'details': [],
+                             'message': "Ce véhicule a des contrats : seul un référent peut le désarchiver."},
+                            status=400)
         return super().unarchive(request, pk)
 
     @action(detail=False, methods=['get'])

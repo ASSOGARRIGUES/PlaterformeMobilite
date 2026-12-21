@@ -51,6 +51,8 @@ Je tape la plaque comme elle me vient : majuscules ou minuscules, avec ou sans t
 
 ![Liste des véhicules sur le téléphone : un grand champ « Plaque, marque ou modèle », puis une ligne par véhicule avec la plaque en gras, « marque modèle · Action » dessous, le statut à droite et, sous le statut, « Empêche la MàD » en rouge si besoin. En bas : Accueil, le bouton +, Véhicules (actif) et Compte.](img/vehicules-telephone.png)
 
-Une ligne par véhicule : la plaque, la marque, le modèle et l'Action, le statut, et sous le statut **une seule** marque, la plus grave (« Empêche la MàD », un travail en retard, ou « Fiche ouverte »). Je touche une ligne pour ouvrir la fiche. **Voir plus**, en bas, charge la suite.
+**Garagiste** : une ligne par véhicule : la plaque, la marque, le modèle et l'Action, le statut, et sous le statut **une seule** marque, la plus grave (« Empêche la MàD », un travail en retard, ou « Fiche ouverte »). Je touche une ligne pour ouvrir la fiche. **Voir plus**, en bas, charge la suite. Ici, pas de choix des colonnes.
 
-Sur le téléphone, il n'y a pas de choix des colonnes.
+**Référent** : je garde mon tableau et mes colonnes, avec le bouton **+** pour ajouter un véhicule. Faute de place, la marque, le modèle et l'immatriculation sont réunis dans « Plaque et modèle ». Le tableau défile de côté pour voir les autres colonnes.
+
+![Liste des véhicules d'un référent sur le téléphone : la recherche, le bouton des colonnes et le bouton +, puis le tableau avec ID, Photo, Type et « Plaque et modèle » (la plaque en gras, la marque et le modèle dessous).](img/vehicules-telephone-referent.png)

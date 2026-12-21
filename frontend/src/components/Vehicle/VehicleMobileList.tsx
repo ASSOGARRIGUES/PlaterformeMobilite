@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useInfiniteList } from '@refinedev/core'
-import { Alert, Box, Button, Group, Paper, Skeleton, Stack, Text, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Alert, Box, Button, Group, Paper, Skeleton, Stack, Text, TextInput, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
-import { IconChevronRight, IconSearch } from '@tabler/icons-react'
+import { IconChevronRight, IconCirclePlus, IconSearch } from '@tabler/icons-react'
 import { Vehicle } from '../../types/vehicle'
 import { PAGE_SIZE } from '../../constants'
 import VehicleStatusBadge from './VehicleStatusBadge'
 import VehicleTodo, { isBlockedAway } from './VehicleTodo'
+import CanAccess from '../CanAccess'
 
 type Props = {
   /** Tri par défaut (champ de l'API), comme sur PC. */
@@ -15,10 +16,12 @@ type Props = {
   /** Colonne « À faire » : seulement avec garage.view_vehicle. */
   withTodo: boolean
   onTotalChange?: (total: number) => void
+  /** « + » pour qui a api.add_vehicle (un utilisateur d'atelier qui est aussi référent, ou un superutilisateur). */
+  onAdd?: () => void
 }
 
 /** Page Véhicules sur téléphone (story 5.3, écrans B3 à B5 et C2) : des lignes, pour tout le monde. */
-const VehicleMobileList = ({ sortField, withTodo, onTotalChange }: Props) => {
+const VehicleMobileList = ({ sortField, withTodo, onTotalChange, onAdd }: Props) => {
   // La recherche est dans l'adresse (?q=) : on la retrouve en revenant d'une fiche
   const [searchParams, setSearchParams] = useSearchParams()
   const [search, setSearch] = useState(searchParams.get('q') ?? '')
@@ -43,6 +46,9 @@ const VehicleMobileList = ({ sortField, withTodo, onTotalChange }: Props) => {
     errorNotification: false,
   })
   const vehicles = data?.pages.flatMap((page) => page.data) ?? []
+  // « Voir plus » en échec (react-query v4 ne le distingue pas d'une actualisation en échec)
+  const [nextPageFailed, setNextPageFailed] = useState(false)
+  const loadMore = () => void fetchNextPage().then((result) => setNextPageFailed(result.isError))
   const total = data?.pages[0]?.total
 
   useEffect(() => {
@@ -50,7 +56,8 @@ const VehicleMobileList = ({ sortField, withTodo, onTotalChange }: Props) => {
   }, [total, onTotalChange])
 
   let content
-  if (isError) {
+  // Un échec de « Voir plus » garde les véhicules déjà chargés (voir sous la liste)
+  if (isError && vehicles.length === 0) {
     content = (
       <Alert color="red" title="La liste des véhicules n'a pas pu être chargée.">
         <Button variant="light" color="red" onClick={() => void refetch()}>Réessayer</Button>
@@ -95,8 +102,16 @@ const VehicleMobileList = ({ sortField, withTodo, onTotalChange }: Props) => {
             </UnstyledButton>
           ))}
         </Paper>
-        {hasNextPage && (
-          <Button variant="light" onClick={() => void fetchNextPage()} loading={isFetchingNextPage}>Voir plus</Button>
+        {isError && nextPageFailed ? (
+          <Alert color="red" title="La suite de la liste n'a pas pu être chargée.">
+            <Button variant="light" color="red" onClick={loadMore} loading={isFetchingNextPage}>Réessayer</Button>
+          </Alert>
+        ) : isError ? (
+          <Alert color="red" title="La liste n'a pas pu être actualisée.">
+            <Button variant="light" color="red" onClick={() => void refetch()}>Réessayer</Button>
+          </Alert>
+        ) : hasNextPage && (
+          <Button variant="light" onClick={loadMore} loading={isFetchingNextPage}>Voir plus</Button>
         )}
       </Stack>
     )
@@ -104,14 +119,24 @@ const VehicleMobileList = ({ sortField, withTodo, onTotalChange }: Props) => {
 
   return (
     <Stack gap="sm" p="sm">
-      <TextInput
-        size="md"
-        label={<VisuallyHidden>Rechercher un véhicule</VisuallyHidden>}
-        placeholder="Plaque, marque ou modèle"
-        leftSection={<IconSearch size={18} stroke={1.5} />}
-        value={search}
-        onChange={(event) => setSearch(event.currentTarget.value)}
-      />
+      <Group gap="xs" wrap="nowrap">
+        <TextInput
+          size="md"
+          style={{ flex: 1 }}
+          label={<VisuallyHidden>Rechercher un véhicule</VisuallyHidden>}
+          placeholder="Plaque, marque ou modèle"
+          leftSection={<IconSearch size={18} stroke={1.5} />}
+          value={search}
+          onChange={(event) => setSearch(event.currentTarget.value)}
+        />
+        {onAdd && (
+          <CanAccess permKey="api.add_vehicle">
+            <ActionIcon size={42} variant="subtle" radius="lg" color="green" aria-label="Nouveau véhicule" onClick={onAdd}>
+              <IconCirclePlus size={36} />
+            </ActionIcon>
+          </CanAccess>
+        )}
+      </Group>
       {content}
     </Stack>
   )

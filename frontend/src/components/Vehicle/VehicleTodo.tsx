@@ -1,4 +1,4 @@
-import { Group, Stack, Text } from '@mantine/core'
+import { Group, Stack, Text, VisuallyHidden } from '@mantine/core'
 import { IconAlertTriangle, IconClipboardList, IconLock } from '@tabler/icons-react'
 import { VehicleTodo as Todo } from '../../types/vehicle'
 
@@ -15,7 +15,7 @@ const STYLE = {
 /** « À faire » de la liste des véhicules (story 5.3), repris du tableau de bord. `compact` : la marque du téléphone,
  * une seule ligne sous le statut. `rented` : véhicule en MàD, « En MàD malgré un blocage » comme au tableau de bord. */
 const VehicleTodo = ({ todo, compact, rented }: { todo?: Todo | null; compact?: boolean; rented?: boolean }) => {
-  if (!todo) return compact ? null : <Text size="sm" c="dimmed" aria-label="Rien à faire">—</Text>
+  if (!todo) return compact ? null : <Text size="sm" c="dimmed"><span aria-hidden>—</span><VisuallyHidden>Rien à faire</VisuallyHidden></Text>
   const { color, Icon } = STYLE[todo.kind]
   const title = todo.kind !== 'stop' ? todo.label : rented ? 'En MàD malgré un blocage' : 'Empêche la MàD'
   return (

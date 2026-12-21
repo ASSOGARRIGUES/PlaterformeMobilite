@@ -3,7 +3,7 @@ from django.contrib.auth.models import Group, Permission
 
 from core.models import User
 
-from .models import InspectionSheet, InterventionSheet
+from .models import InspectionSheet, InterventionSheet, TechnicalControl
 from .scope import garage_actions, vehicle_in_garage_scope
 from .test_technical_control import TechnicalControlAPIBase
 
@@ -124,9 +124,37 @@ class VehicleScopeTestCase(ScopeBase):
         self.vehicle_b.archived = True
         self.vehicle_b.save()
         self.as_user(self.garagiste)
-        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/unarchive/').status_code, 403)
+        response = self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/unarchive/')
+        # Même forme que le refus d'archivage
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual((response.json()['error'], response.json()['details']), ('contracts_permission', []))
         self.vehicle_b.refresh_from_db()
         self.assertTrue(self.vehicle_b.archived)
+
+    def test_patch_cannot_archive_nor_rent(self):
+        # L'archivage passe par archive/unarchive ; « loué » vient d'un contrat
+        self.as_user(self.garagiste)
+        response = self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/', {'archived': True}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.vehicle_b.refresh_from_db()
+        self.assertFalse(self.vehicle_b.archived)
+        response = self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/', {'status': 'rented'}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('status', response.json())
+
+    def test_patch_parking_of_vehicle_action_only(self):
+        from api.models import Parking
+        parking_a = Parking.objects.create(name='Dépôt A')
+        parking_a.actions.add(self.action_a)
+        parking_b = Parking.objects.create(name='Dépôt B')
+        parking_b.actions.add(self.action_b)
+        self.as_user(self.garagiste)
+        # Véhicule de B, Action courante A : un parking de A est refusé, un de B accepté
+        response = self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/', {'parking': parking_a.id}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('parking', response.json())
+        response = self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/', {'parking': parking_b.id}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
 
     def test_referent_archives_vehicle_with_paid_contracts(self):
         from api.tests import make_beneficiary, make_contract
@@ -179,6 +207,11 @@ class GarageEndpointsScopeTestCase(ScopeBase):
         self.assertIn(self.vehicle_b.id, {s['vehicle']['id'] for s in self.client.get('/api/garage/intervention/').json()['results']})
         self.assertIn('BB-402-BB', {item['imat'] for item in self.client.get('/api/garage/dashboard/').json()})
         self.assertIn(self.vehicle_b.id, self.ids(self.client.get(f'/api/garage/vehicles/?ids={self.vehicle_b.id}')))
+        control = TechnicalControl.objects.create(
+            vehicle=self.vehicle_b, created_by=self.garagiste, date=self.today, result='favorable', mileage=1000,
+            scan='garage/technical_control/x.pdf',
+        )
+        self.assertIn(control.id, self.ids(self.client.get(f'/api/garage/technical-control/?vehicle={self.vehicle_b.id}')))
         self.assertEqual(self.client.get(f'/api/garage/maintenance/{self.vehicle_c.id}/').status_code, 403)
         self.assertEqual(self.client.get(f'/api/garage/mileage/{self.vehicle_c.id}/').status_code, 403)
 

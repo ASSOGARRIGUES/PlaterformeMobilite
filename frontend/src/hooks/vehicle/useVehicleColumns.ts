@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useGetIdentity } from '@refinedev/core'
 import useAccessControl from '../useAccessControl'
 import { useUserActions } from '../../context/UserActionsProvider'
@@ -29,8 +29,10 @@ export function useVehicleColumns() {
   const key = identity?.id != null ? vehicleColumnsKey(identity.id) : null
   const ready = !isLoading && key !== null && !(isFetching && actions.length === 0)
 
-  const [chosen, setChosen] = useState<VehicleColumnKey[] | null>(null)
-  useEffect(() => setChosen(readChoice(key)), [key])
+  // Choix lu pendant le rendu où la clé apparaît : jamais un rendu avec les colonnes par défaut avant le choix gardé
+  const [stored, setStored] = useState<{ key: string | null; chosen: VehicleColumnKey[] | null }>(() => ({ key, chosen: readChoice(key) }))
+  if (stored.key !== key) setStored({ key, chosen: readChoice(key) })
+  const chosen = stored.key === key ? stored.chosen : readChoice(key)
 
   // Calculs légers, refaits à chaque rendu (isAuthorized change à chaque rendu)
   const available = ready ? availableVehicleColumns(isAuthorized) : []
@@ -38,10 +40,14 @@ export function useVehicleColumns() {
   const visible = visibleVehicleColumns(chosen, available, defaults)
 
   const save = (keys: VehicleColumnKey[] | null) => {
-    setChosen(keys)
+    setStored({ key, chosen: keys })
     if (!key) return
-    if (keys === null) localStorage.removeItem(key)
-    else localStorage.setItem(key, JSON.stringify(keys))
+    try {
+      if (keys === null) localStorage.removeItem(key)
+      else localStorage.setItem(key, JSON.stringify(keys))
+    } catch {
+      // Stockage plein ou bloqué : le choix vaut pour cette visite seulement
+    }
   }
 
   /** Affiche ou masque une colonne ; la dernière colonne de plaque ne se masque pas. */

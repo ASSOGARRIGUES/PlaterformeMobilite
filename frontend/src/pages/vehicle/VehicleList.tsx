@@ -57,6 +57,8 @@ const VehicleList = () => {
     const isMobile = useIsMobileLayout();
     const theme = useMantineTheme();
     const isNarrow = !!useMediaQuery(`(max-width: ${theme.breakpoints.md})`, false, { getInitialValueInEffect: false });
+    // Filtre par Action seulement pour qui voit plusieurs Actions : un référent ne voit que l'Action courante
+    const canFilterActions = !!isAuthorized('garage.view_all_actions');
 
     // Colonnes déclarables (story 5.3) : l'ordre et le choix viennent de vehicleColumns.ts
     const columnsByKey = useMemo<Record<VehicleColumnKey, SearchableDataTableColumn<Vehicle>[]>>(
@@ -127,7 +129,7 @@ const VehicleList = () => {
                 accessor: 'action',
                 title: 'Action',
                 render: (v) => v.action?.name,
-                filter: VehicleActionFilter,
+                filter: canFilterActions ? VehicleActionFilter : undefined,
                 width: 160,
             }],
             status: [{
@@ -160,7 +162,7 @@ const VehicleList = () => {
                 visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.md})`
             }],
         }),
-        [],
+        [canFilterActions],
     );
     // Téléphone : lignes pour le garagiste ; pour les autres, leur tableau, Marque, Modèle et IMMAT fusionnées
     // Sous md (tablette comprise), Marque, Modèle et IMMAT sont aussi fusionnées : elles y étaient déjà masquées
@@ -205,6 +207,7 @@ const VehicleList = () => {
                     sortField={defaultSort === 'plate_model' ? 'imat' : defaultSort}
                     withTodo={!!isAuthorized('garage.view_vehicle')}
                     onTotalChange={setTotal}
+                    onAdd={() => {showCreateModal()}}
                 />
             ) : (
                 <List title="" wrapperProps={{children: undefined, style:{height:PAGE_HEIGHT, display:"flex", flexDirection:"column"}}} contentProps={{style:{flex:"auto", minHeight:0}}}>
@@ -213,7 +216,8 @@ const VehicleList = () => {
                         searchPlaceHolder={"Rechercher un véhicule"}
                         noResultText={(search) => `Aucun véhicule ne correspond à « ${search} ».`}
                         columns={columns}
-                        defaultSortedColumn={defaultSort as keyof Vehicle}
+                        // « Plaque et modèle » masquée : trier sur imat, que l'API connaît (plate_model serait ignoré, pages sans ordre)
+                        defaultSortedColumn={(defaultSort === 'plate_model' && !tableKeys.includes('plate_model') ? 'imat' : defaultSort) as keyof Vehicle}
 
                         withAddIcon={true}
                         addCallback={() => {showCreateModal()}}

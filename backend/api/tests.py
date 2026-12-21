@@ -583,6 +583,16 @@ class ContractViewSetTest(BaseAPITest):
         v.refresh_from_db()
         self.assertEqual(v.status, 'rented')
 
+    def test_create_refuses_vehicle_of_other_action(self):
+        # Story 5.3 : la liste des véhicules couvre toutes les Actions d'un superutilisateur ou d'un garagiste
+        other = make_action('AutreAction')
+        self.user.actions.add(other)
+        v = make_vehicle(other, make_parking('AutreParking', action=other))
+        r = self.client.post('/api/contract/', self._payload(v, self.new_beneficiary()))
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('vehicle', r.data)
+        self.assertFalse(Contract.objects.filter(vehicle=v).exists())
+
     def test_create_sets_start_kilometer_from_vehicle(self):
         v = self.new_vehicle(kilometer=12345)
         b = self.new_beneficiary()
