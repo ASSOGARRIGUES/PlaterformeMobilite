@@ -532,13 +532,14 @@ class VehicleStatusAPITestCase(GuardsBase):
         vehicle.refresh_from_db()
         return vehicle.status
 
-    def test_garagiste_changes_status_but_not_the_vehicle(self):
+    def test_garagiste_changes_status_and_the_vehicle(self):
         self.assertEqual(self.post_status(self.garagiste, 'maintenance').status_code, 200)
         self.assertEqual(self.status_of(), 'maintenance')
         self.assertEqual(self.post_status(self.garagiste).status_code, 200)
         self.assertEqual(self.status_of(), 'available')
+        # Story 5.3 : le groupe « Garagiste » a aussi api.change_vehicle
         response = self.client.patch(f'/api/vehicle/{self.vehicle.id}/', {'color': 'rouge'}, format='json')
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 200)
 
     def test_scope_and_permission(self):
         self.assertEqual(self.post_status(self.garagiste, 'maintenance', vehicle=self.vehicle_b).status_code, 200)  # autre Action du garagiste

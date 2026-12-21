@@ -61,7 +61,8 @@ class ScopeGroupsTestCase(ScopeBase):
 
 
 class VehicleScopeTestCase(ScopeBase):
-    """VehicleViewSet : lecture (fiche, liste) dans la portée garage, modifications sur l'Action courante."""
+    """VehicleViewSet : lecture, modification et archivage dans la portée garage ; transfert et suppression sur
+    l'Action courante."""
 
     def test_garagiste_reads_vehicle_of_other_action(self):
         self.as_user(self.garagiste)
@@ -78,12 +79,29 @@ class VehicleScopeTestCase(ScopeBase):
         ids = self.ids(self.client.get(f'/api/vehicle/?action={self.action_a.id}'))
         self.assertEqual(ids, {self.vehicle.id, self.scooter.id})
 
-    def test_garagiste_cannot_change_vehicle_of_other_action(self):
+    def test_garagiste_changes_and_archives_vehicle_of_other_action(self):
         self.as_user(self.garagiste)
-        self.garagiste.user_permissions.add(Permission.objects.get(content_type__app_label='api', codename='change_vehicle'))
         response = self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/', {'color': 'rouge'}, format='json')
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(self.client.get(f'/api/vehicle/{self.vehicle_b.id}/archive/').status_code, 404)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.vehicle_b.refresh_from_db()
+        self.assertEqual(self.vehicle_b.color, 'rouge')
+        self.assertEqual(self.client.get(f'/api/vehicle/{self.vehicle_b.id}/archive/').status_code, 200)
+        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/archive/').status_code, 200)
+        self.vehicle_b.refresh_from_db()
+        self.assertTrue(self.vehicle_b.archived)
+        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/unarchive/').status_code, 200)
+
+    def test_garagiste_outside_his_actions_and_without_delete(self):
+        self.as_user(self.garagiste)
+        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle_c.id}/', {'color': 'rouge'}, format='json').status_code, 404)
+        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle_c.id}/archive/').status_code, 404)
+        self.assertEqual(self.client.delete(f'/api/vehicle/{self.vehicle_b.id}/').status_code, 403)
+
+    def test_referent_changes_only_current_action(self):
+        self.as_user(self.referent)
+        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/', {'color': 'rouge'}, format='json').status_code, 404)
+        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle_b.id}/archive/').status_code, 404)
+        self.assertEqual(self.client.patch(f'/api/vehicle/{self.vehicle.id}/', {'color': 'rouge'}, format='json').status_code, 200)
 
     def test_referent_stays_on_current_action(self):
         self.as_user(self.referent)

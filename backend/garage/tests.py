@@ -265,8 +265,8 @@ class GaragePermissionsTestCase(TestCase):
         self.assertEqual(self._app_perms('Responsable référents'), set())
 
     def test_garagistes_get_no_contract_or_beneficiary_permission(self):
-        # Story 5.3 : seulement la lecture des véhicules, pour l'entrée « Véhicules » du menu
-        self.assertEqual(self._app_perms('Garagiste'), {'api.view_vehicle'})
+        # Story 5.3 : seulement la lecture et la modification des véhicules
+        self.assertEqual(self._app_perms('Garagiste'), {'api.view_vehicle', 'api.change_vehicle'})
         self.assertEqual(self._app_perms('Responsable garagiste'), set())
 
     def test_setup_keeps_permissions_added_by_hand(self):

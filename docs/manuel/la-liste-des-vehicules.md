@@ -7,7 +7,7 @@ Je l'ouvre avec **Véhicules** dans le menu, ou avec **Véhicules** en bas de l'
 
 ## Quels véhicules ?
 
-- **Garagiste** : les véhicules de **toutes mes Actions**. Je n'ai jamais besoin de changer d'Action pour ouvrir un véhicule : sa fiche s'ouvre directement, avec ses onglets Entretien, Contrôles et CT.
+- **Garagiste** : les véhicules de **toutes mes Actions**. Je n'ai jamais besoin de changer d'Action pour ouvrir un véhicule : sa fiche s'ouvre directement, avec ses onglets Entretien, Contrôles et CT. Je n'ai d'ailleurs pas de sélecteur d'Action.
 - **Référent** : les véhicules de mon **Action courante**, comme avant. Pour voir ceux d'une autre Action, je change d'Action en haut à droite.
 
 ## Sur le PC
