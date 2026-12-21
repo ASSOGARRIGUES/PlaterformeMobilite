@@ -169,7 +169,11 @@ const VehicleList = () => {
     // Le badge « 101 - Renault Clio » redirait « Plaque et modèle » : le numéro seul
     const idOnly: SearchableDataTableColumn<Vehicle>[] = [{accessor: 'fleet_id', title: 'ID', sortable: true}];
     const columns = tableKeys.flatMap((key) =>
-        key === 'fleet_id' && isNarrow && tableKeys.includes('plate_model') ? idOnly : columnsByKey[key]);
+        key === 'fleet_id' && isNarrow && tableKeys.includes('plate_model') ? idOnly
+            // Largeurs du PC inutiles sous md : chaque colonne prend celle de son contenu (sauf la photo, et Type,
+            // dont les icônes passeraient l'une sous l'autre)
+            : isNarrow && key !== 'photo' && key !== 'type-icon' ? columnsByKey[key].map((column) => ({...column, width: undefined}))
+            : columnsByKey[key]);
     // Largeurs fixes à partir de md : 150 px au moins par colonne sans largeur, sinon le tableau défile
     const minWidth = isNarrow ? undefined
         : tableKeys.reduce((sum, key) => sum + (typeof columnsByKey[key][0].width === 'number' ? columnsByKey[key][0].width as number : 150), 0);
