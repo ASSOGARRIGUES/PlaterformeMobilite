@@ -5,6 +5,7 @@ import {TokenCreate} from "../types/auth";
 import {ACCESS_TOKEN_KEY, API_URL, REFRESH_TOKEN_KEY} from "../constants";
 import {AuthActionResponse} from "@refinedev/core/dist/contexts/auth/types";
 import {axiosInstance} from "./rest-data-provider/utils";
+import {queryClient} from "./queryClient";
 
 
 /** Page de connexion qui garde la page demandée (`?to=`), session expirée comprise. Déjà sur /login (la fenêtre des
@@ -22,6 +23,8 @@ export const authProvider: AuthProvider = {
       // Save the token to the local storage
       localStorage.setItem(ACCESS_TOKEN_KEY, data.access);
       localStorage.setItem(REFRESH_TOKEN_KEY, data.refresh);
+      // Même sans déconnexion (session expirée, jetons effacés), le nouveau compte part d'un cache vide
+      queryClient.clear();
 
       return {
         success: true, // or false if the login is not successful
@@ -68,6 +71,8 @@ export const authProvider: AuthProvider = {
   logout: async (props) => {
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
+    // Droits et données du compte qui part : jamais montrés au suivant
+    queryClient.clear();
 
     Sentry.setUser(null);
 
