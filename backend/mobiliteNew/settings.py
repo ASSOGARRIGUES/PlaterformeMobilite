@@ -159,7 +159,8 @@ elif DB_TYPE == "mysql":
     DB_NAME = getenv("DB_NAME", "mysql")
 else:
     DB_ENGINE = "django.db.backends.sqlite3"
-    DB_NAME = str(BASE_DIR / "db.sqlite3")
+    # Préprod ou démo en local : une base à part, pour que preprod_reset ne touche jamais la base de dev
+    DB_NAME = str(BASE_DIR / ("db_preprod.sqlite3" if PREPROD else "db.sqlite3"))
 
 DB_SETTINGS = {
     "NAME": DB_NAME,

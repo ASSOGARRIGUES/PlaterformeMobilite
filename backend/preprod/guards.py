@@ -10,3 +10,5 @@ def assert_preprod():
         raise CommandError(
             f"Base « {settings.DB_NAME} » refusée : en préprod son nom doit se terminer par « _preprod »."
         )
+    if settings.DB_TYPE == 'sqlite' and not str(settings.DB_NAME).endswith('db_preprod.sqlite3'):
+        raise CommandError(f"Base « {settings.DB_NAME} » refusée : en local, la préprod utilise db_preprod.sqlite3.")

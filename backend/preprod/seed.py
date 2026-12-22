@@ -12,8 +12,9 @@ from django.utils import timezone
 from api.models import Beneficiary, Contract, Parking, Payment, PaymentMode, Vehicle
 from core.models import Action
 from garage.management.commands.seed_intervention_history import Command as InterventionHistory
+from preprod.scenarios import apply_scenarios
 from garage.models import (
-    InspectionDamage, InspectionSheet, InspectionWearMeasurement, InterventionSheet, InterventionTask,
+    InspectionDamage, InspectionSheet, InspectionWearMeasurement,
     MileageEntry, TaskCatalog,
 )
 
@@ -55,10 +56,16 @@ VEHICLES = [
     (EN_CHEMIN, 'voiture', 'Citroën', 'Berlingo', 'Gris', 2016, 'diesel', 'manuelle', 'ST-012-UV', 139700),
     (EN_CHEMIN, 'voiture', 'Fiat', 'Panda', 'Vert', 2013, 'essence', 'manuelle', 'UV-123-WX', 117200),
     (EN_CHEMIN, 'scouter', 'Yamaha', 'Neo\'s', 'Noir', 2018, 'essence', 'automatique', 'WX-234-YZ', 9800),
+    (GARRIGUES, 'voiture', 'Peugeot', '2008', 'Bleu', 2021, 'essence', 'manuelle', 'YZ-345-AB', 38200),
+    (GARRIGUES, 'voiture', 'Renault', 'Kangoo', 'Blanc', 2015, 'diesel', 'manuelle', 'BA-456-CD', 142600),
+    (EN_CHEMIN, 'voiture', 'Dacia', 'Logan', 'Gris', 2017, 'essence', 'manuelle', 'DC-567-EF', 103400),
+    (EN_CHEMIN, 'scouter', 'Peugeot', 'Kisbee', 'Blanc', 2020, 'essence', 'automatique', 'FE-678-GH', 7600),
 ]
 # Index dans VEHICLES : état courant de chaque véhicule
 CURRENTLY_RENTED = {0, 1, 3, 4, 7, 8, 10}
-IN_MAINTENANCE = {2, 9}
+IN_MAINTENANCE = {2}
+# MàD en cours dont la date de retour est passée de 3 jours
+LATE_RETURN = {3}
 # Véhicules disponibles ayant déjà un contrat à venir (en attente d'état des lieux)
 UPCOMING_CONTRACT = {5, 11}
 
@@ -97,9 +104,12 @@ def seed_all(stdout=None):
         vehicles = seed_vehicles(actions, parkings)
         beneficiaries = seed_beneficiaries(actions, rng)
         seed_garage_history(vehicles, users)
-        seed_maintenance_sheets(vehicles, users)
         contracts = seed_contracts(vehicles, beneficiaries, users, rng)
         seed_inspections(contracts, users, rng)
+        apply_scenarios(vehicles, users)
+        for vehicle in vehicles:
+            if vehicles.index(vehicle) in IN_MAINTENANCE:
+                Vehicle.objects.filter(pk=vehicle.pk).update(status='maintenance')
     return {
         'vehicles': len(vehicles),
         'beneficiaries': sum(len(v) for v in beneficiaries.values()),
@@ -208,23 +218,6 @@ def seed_garage_history(vehicles, users):
         vehicle.refresh_from_db()
 
 
-def seed_maintenance_sheets(vehicles, users):
-    """Un véhicule en maintenance a une fiche d'intervention ouverte avec du travail à prévoir."""
-    catalog = {t.name: t for t in TaskCatalog.objects.filter(archived=False)}
-    today = timezone.localdate()
-    for i in IN_MAINTENANCE:
-        vehicle = vehicles[i]
-        sheet = InterventionSheet.objects.create(
-            vehicle=vehicle, created_by=users['garagiste1'], current_step=2, status='open',
-            start_mileage=vehicle.kilometer, start_date=today - timedelta(days=2),
-        )
-        for name in ('Pneus', 'Plaquettes de frein'):
-            if name in catalog:
-                InterventionTask.objects.create(sheet=sheet, type='planned', catalog_task=catalog[name], description='')
-        Vehicle.objects.filter(pk=vehicle.pk).update(status='maintenance')
-        vehicle.status = 'maintenance'
-
-
 def _km_curve(vehicle):
     return sorted(vehicle.mileage_entries.values_list('date', 'value'))
 
@@ -245,7 +238,10 @@ def _km_at(curve, day):
 def _plan_contracts(index, rng, today):
     """Périodes (début, fin) de contrats d'un véhicule, de la plus récente à la plus ancienne."""
     periods = []
-    if index in CURRENTLY_RENTED:
+    if index in LATE_RETURN:
+        end = today - timedelta(days=3)
+        start = end - timedelta(days=45)
+    elif index in CURRENTLY_RENTED:
         start = today - timedelta(days=rng.randint(4, 30))
         end = max(start + timedelta(days=rng.choice([30, 45, 60])), today + timedelta(days=3))
     elif index in UPCOMING_CONTRACT:
@@ -287,18 +283,21 @@ def seed_contracts(vehicles, beneficiaries, users, rng):
                 beneficiary = pool[cursor[vehicle.action.name] % len(pool)]
                 cursor[vehicle.action.name] += 1
             contract = _create_contract(vehicle, beneficiary, referent, start, end, curve, rng, today,
+                                        late=index in LATE_RETURN and end >= today - timedelta(days=3),
                                         renewed_from=previous if previous and previous.beneficiary_id == beneficiary.pk else None)
             created.append(contract)
             previous = contract
     return created
 
 
-def _create_contract(vehicle, beneficiary, referent, start, end, curve, rng, today, renewed_from):
+def _create_contract(vehicle, beneficiary, referent, start, end, curve, rng, today, renewed_from, late=False):
     days = (end - start).days
     price = days * DAILY_RATE[vehicle.type]
     discount = rng.choice([10, 20, 30]) if rng.random() < 0.2 else 0
     mode = rng.choice(list(PaymentMode.values))
-    if end < today:
+    if late:
+        status = 'pending'  # retour en retard : pas encore rendu
+    elif end < today:
         status = 'over'
     elif start > today:
         status = 'waiting'
@@ -388,7 +387,7 @@ def seed_inspections(contracts, users, rng):
         InspectionSheet.objects.filter(pk=sheet.pk).update(created_at=stamp, updated_at=stamp)
         for task in measured:
             if contract.vehicle.type in task.vehicle_types:
-                InspectionWearMeasurement.objects.create(sheet=sheet, catalog_task=task, level=rng.randint(3, 10))
+                InspectionWearMeasurement.objects.create(sheet=sheet, catalog_task=task, level=rng.randint(7, 10))
         if rng.random() < 0.15:
             InspectionDamage.objects.create(sheet=sheet, description='Rayure légère sur la portière arrière gauche.')
 

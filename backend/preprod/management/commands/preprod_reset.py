@@ -3,6 +3,7 @@ from django.core.management import BaseCommand, CommandError, call_command
 from django.db import transaction
 
 from api.models import Beneficiary, Parking, Vehicle
+from garage.models import AuditLog, GaragePhoto, TechnicalControl
 from preprod.guards import assert_preprod
 from preprod.management.commands.preprod_seed import Command as SeedCommand
 
@@ -19,6 +20,14 @@ class Command(BaseCommand):
         if not options['yes'] and input("Effacer toutes les données de la préprod ? [oui/N] ").strip().lower() != 'oui':
             raise CommandError("Annulé.")
         with transaction.atomic():
+            # Les fichiers d'abord : la suppression en cascade ne les retire pas du disque
+            for control in TechnicalControl.objects.exclude(scan=''):
+                control.scan.delete(save=False)
+            for photo in GaragePhoto.objects.all():
+                photo.image.delete(save=False)
+            # Clés génériques : pas de cascade depuis le véhicule
+            GaragePhoto.objects.all().delete()
+            AuditLog.objects.all().delete()
             # Les véhicules emportent contrats, paiements, relevés km, fiches d'intervention et de contrôle
             Vehicle.objects.all().delete()
             Beneficiary.objects.all().delete()

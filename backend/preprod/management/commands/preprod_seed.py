@@ -1,4 +1,4 @@
-from django.core.management import BaseCommand, CommandError
+from django.core.management import BaseCommand, CommandError, call_command
 
 from api.models import Vehicle
 from preprod.guards import assert_preprod
@@ -13,6 +13,8 @@ class Command(BaseCommand):
         if Vehicle.objects.exists():
             raise CommandError("Des véhicules existent déjà : utiliser preprod_reset pour repartir de zéro.")
         counts = seed_all()
+        # Comme la nuit en production : notifications (et e-mails), véhicules bloqués non loués mis en maintenance
+        call_command('garage_daily_check', stdout=self.stdout)
         self.stdout.write(self.style.SUCCESS(
             f"Jeu de données créé : {counts['vehicles']} véhicules, {counts['beneficiaries']} bénéficiaires, "
             f"{counts['contracts']} contrats, {counts['users']} comptes de test (mot de passe : {TEST_PASSWORD})."
