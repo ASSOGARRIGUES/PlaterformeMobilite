@@ -58,8 +58,8 @@ Les garagistes n'ont que **deux** permissions `api.*`, `api.view_vehicle` et `ap
 | `garage.view_all_actions` | Voir les véhicules et les fiches de **toutes ses Actions**, et ouvrir leur fiche sans changer d'Action (liste des véhicules, tableau de bord, interventions, contrôles, CT). Sans ce droit : l'Action courante. Avec `api.change_vehicle`, modifier et archiver ces véhicules aussi. Le transfert, la suppression et le choix du véhicule d'un contrat restent sur l'Action courante. Le **sélecteur d'Action** est masqué pour qui a ce droit sans `api.view_contract` (garagistes) : il n'aurait rien à changer. |
 | `garage.view_dashboard` | Ouvrir le [tableau de bord du garagiste](garage-le-tableau-de-bord.md) (`/garage`) : la liste des travaux sur PC (`GET /api/garage/dashboard/` ; avec `garage.view_all_actions`, véhicules de toutes ses Actions, sinon de l'Action courante), les véhicules ouverts récemment sur téléphone. Le statut de ces véhicules récents est relu par `GET /api/garage/vehicles/`, qui demande `garage.view_vehicle` : sans ce droit, la liste s'affiche sans badge de statut. **Tableau d'accueil** (`/`) : celui du garagiste pour qui a `garage.manage_intervention` (groupe « Garagiste »), celui des contrats pour les autres, référents compris, en attendant la page Paramètres où chacun choisira le sien. |
 | `garage.view_interventionsheet` | Entrée **Interventions** du menu : la liste des fiches d'intervention (`/garage/intervention`). |
-| `garage.manage_intervention` | Créer, modifier et valider une **fiche d'intervention** ; bouton **Continuer l'intervention** sur la fiche véhicule. |
-| `garage.manage_inspection` | Créer et modifier une **fiche de contrôle** ; bouton **Nouveau contrôle** et le **+** de la barre du bas sur mobile. |
+| `garage.manage_intervention` | Créer, modifier et valider une **fiche d'intervention** ; bouton **Continuer l'intervention** sur la fiche véhicule ; tuile **Intervention** du **+** de la barre du bas (PWA). |
+| `garage.manage_inspection` | Créer et modifier une **fiche de contrôle** ; bouton **Nouveau contrôle** ; tuile **Contrôle** du **+** de la barre du bas (PWA). |
 | `garage.edit_validated_inspection` | Modifier une fiche de contrôle **validée depuis plus de 3 jours**. Avant 3 jours, tout garagiste peut la corriger. |
 | `garage.change_vehicle_status` | Bouton **Placer en maintenance** / **Remettre en disponible** de la fiche véhicule et de la revue des véhicules au parking, pour les véhicules de **toutes ses Actions**, sans pouvoir modifier le reste de la fiche véhicule. Un véhicule loué ou archivé ne change pas de statut. La permission `api.change_vehicle` donne le même bouton : pour les véhicules de l'**Action active** chez les référents, de toutes ses Actions chez les garagistes. Sans l'une des deux, le bouton n'est pas affiché. La remise en disponible d'un véhicule bloqué reste refusée : voir [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md). |
 | `garage.correct_mileage` | **Corriger un kilométrage** erroné dans l'historique (lien « Corriger le kilométrage »). |
@@ -129,7 +129,15 @@ La même page **Véhicules**, pour un garagiste et un référent rattachés tous
 | ![Liste des véhicules d'un garagiste : 43 véhicules, avec les colonnes Plaque et modèle, Action, Statut, Kilométrage et À faire.](img/vehicules-garagiste-pc.png) | ![Liste des véhicules d'un référent : 42 véhicules, les colonnes d'avant.](img/vehicules-referent-pc.png) |
 | Les véhicules de ses deux Actions (43) ; la fiche d'un véhicule de l'autre Action s'ouvre sans changer d'Action. | Les véhicules de l'Action courante (42) ; ceux de l'autre Action n'apparaissent qu'après un changement d'Action, dans la liste comme dans le module Garage. |
 
-## 10. Ajouter une permission
+## 10. Exemple : le bouton + de la barre du bas
+
+La feuille du **+** (PWA) montre une tuile par droit de création. Sans aucun des deux droits, le **+** n'est pas affiché.
+
+| Garagiste (`manage_inspection` et `manage_intervention`) | Sans `manage_inspection` |
+|---|---|
+| ![Feuille du + avec deux tuiles : Contrôle et Intervention.](img/plus-feuille-deux-tuiles.png) | ![Feuille du + avec une seule tuile, Intervention, sur toute la largeur.](img/plus-feuille-une-tuile.png) |
+
+## 11. Ajouter une permission
 
 1. Déclarer la permission dans le `Meta.permissions` d'un modèle `garage/models.py`, puis générer la migration.
 2. L'attribuer aux groupes voulus dans `GROUPS_PERMISSIONS` (`garage/apps.py`).

@@ -16,6 +16,7 @@ import EditButton from "../../components/EditButton";
 import VehicleStatusBadge from "../../components/Vehicle/VehicleStatusBadge";
 import VehicleSearchTooltip from "../../components/Vehicle/VehicleSearchTooltip";
 import VehicleAvatar from "../../components/Vehicle/VehicleAvatar";
+import PlateText from "../../components/Vehicle/PlateText";
 import {DataTableRowClickHandler} from "mantine-datatable";
 import VehicleBadge from "../../components/Vehicle/VehicleBadge";
 import VehicleStatusFilter from "../../components/Vehicle/filters/VehicleStatusFilter";
@@ -32,6 +33,8 @@ import {VehicleColumnKey, isWorkshopUser, mobileTableColumns} from "../../vehicl
 
 const VehicleList = () => {
     const [total, setTotal] = useState<number>();
+    // Recherche du tableau, pour surligner la plaque trouvée (story 9.1)
+    const [search, setSearch] = useState('');
 
 
     const go = useGo();
@@ -113,7 +116,7 @@ const VehicleList = () => {
                 sortKey: 'imat',
                 render: (v) => (
                     <>
-                        <Text size="sm" fw={700} className="sentry-mask">{v.imat}</Text>
+                        <PlateText imat={v.imat} search={search} size="sm" fw={700} display="block"/>
                         <Text size="xs" c="dimmed">{v.brand} {v.modele}</Text>
                     </>
                 ),
@@ -123,7 +126,7 @@ const VehicleList = () => {
                 title: 'IMMAT',
                 sortable: true,
                 visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.md})`,
-                render: (v) => <span className="sentry-mask">{v.imat}</span>,
+                render: (v) => <PlateText imat={v.imat} search={search} size="sm"/>,
             }],
             action: [{
                 accessor: 'action',
@@ -162,7 +165,7 @@ const VehicleList = () => {
                 visibleMediaQuery: (theme) => `(min-width: ${theme.breakpoints.md})`
             }],
         }),
-        [canFilterActions],
+        [canFilterActions, search],
     );
     // Téléphone : lignes pour le garagiste ; pour les autres, leur tableau, Marque, Modèle et IMMAT fusionnées
     // Sous md (tablette comprise), Marque, Modèle et IMMAT sont aussi fusionnées : elles y étaient déjà masquées
@@ -213,6 +216,7 @@ const VehicleList = () => {
                 <List title="" wrapperProps={{children: undefined, style:{height:PAGE_HEIGHT, display:"flex", flexDirection:"column"}}} contentProps={{style:{flex:"auto", minHeight:0}}}>
                     <SearchableDataTable
                         onTotalChange={setTotal}
+                        onSearchChange={setSearch}
                         searchPlaceHolder={"Rechercher un véhicule"}
                         noResultText={(search) => `Aucun véhicule ne correspond à « ${search} ».`}
                         columns={columns}

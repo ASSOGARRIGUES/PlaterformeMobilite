@@ -45,6 +45,10 @@ Au départ :
 
 Je tape la plaque comme elle me vient : majuscules ou minuscules, avec ou sans tirets ni espaces. `ab123`, `AB 123` et `AB-123` trouvent aussi bien `AB-123-CD` que `AB123CD`. La recherche porte aussi sur la marque, le modèle et le numéro de flotte, comme avant.
 
+La partie de la plaque qui correspond est **surlignée**, tirets compris : `ab123` surligne `AB-123` dans `AB-123-CD`. C'est la même recherche que celle du bouton **+** ([Je démarre un contrôle ou une intervention avec le +](garage-demarrer-une-fiche.md)).
+
+![Recherche « ab123 » sur le téléphone : deux lignes, AB-123-CD (Peugeot 208 · Default) et AB123CD (Renault Clio · Action test 5.3), avec AB-123 et AB123 surlignés en jaune.](img/vehicules-plaque-surlignee.png)
+
 ![Recherche « aa 125 » : la liste montre AA-125-BB et AA125VV, une plaque avec tirets et une sans.](img/vehicules-recherche-plaque.png)
 
 ## Sur le téléphone

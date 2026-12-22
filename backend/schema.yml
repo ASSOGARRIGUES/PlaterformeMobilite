@@ -3940,6 +3940,15 @@ paths:
         schema:
           type: integer
       - in: query
+        name: action__in
+        schema:
+          type: array
+          items:
+            type: integer
+        description: Les valeurs multiples doivent être séparées par des virgules.
+        explode: false
+        style: form
+      - in: query
         name: contracts
         schema:
           type: array
@@ -4025,6 +4034,11 @@ paths:
         description: Which field to use when ordering the results.
         schema:
           type: string
+      - in: query
+        name: plate
+        schema:
+          type: string
+        description: Plaque, avec ou sans tirets
       - name: search
         required: false
         in: query
@@ -6549,8 +6563,10 @@ components:
           readOnly: true
         archived:
           type: boolean
+          readOnly: true
       required:
       - action
+      - archived
       - brand
       - created_at
       - fleet_id
@@ -7635,6 +7651,7 @@ components:
           readOnly: true
         archived:
           type: boolean
+          readOnly: true
     PatchedParking:
       type: object
       properties:

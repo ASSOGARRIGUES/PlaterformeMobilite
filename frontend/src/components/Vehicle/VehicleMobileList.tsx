@@ -7,6 +7,7 @@ import { IconChevronRight, IconCirclePlus, IconSearch } from '@tabler/icons-reac
 import { Vehicle } from '../../types/vehicle'
 import { PAGE_SIZE } from '../../constants'
 import VehicleStatusBadge from './VehicleStatusBadge'
+import PlateText from './PlateText'
 import VehicleTodo, { isBlockedAway } from './VehicleTodo'
 import CanAccess from '../CanAccess'
 
@@ -88,7 +89,7 @@ const VehicleMobileList = ({ sortField, withTodo, onTotalChange, onAdd }: Props)
             >
               <Group gap="sm" wrap="nowrap" mih={40}>
                 <Box style={{ flex: 1, minWidth: 0 }}>
-                  <Text fw={700} size="sm" className="sentry-mask">{vehicle.imat}</Text>
+                  <PlateText imat={vehicle.imat} search={debouncedSearch} fw={700} size="sm" display="block" />
                   <Text size="xs" c="dimmed" truncate>
                     {vehicle.brand} {vehicle.modele}{vehicle.action ? ` · ${vehicle.action.name}` : ''}
                   </Text>

@@ -1,12 +1,12 @@
 import { ReactNode } from 'react'
 import { useMediaQuery } from '@mantine/hooks'
 import { Alert, Group, Loader, Paper, ScrollArea, Stepper, Text, useMantineTheme } from '@mantine/core'
-import { IconAlertCircle, IconCalendar, IconCheck, IconClipboardCheck, IconGauge, IconTool } from '@tabler/icons-react'
+import { IconAlertCircle, IconCalendar, IconCheck, IconGauge, IconListCheck, IconTool } from '@tabler/icons-react'
 import { WORKSHOP_LAYOUT_QUERY } from '../../../hooks/garage/breakpoints'
 import { PAGE_HEIGHT, PageBar } from '../../layout/PageBar'
 import { OfflineBanner } from '../OfflineBanner'
 
-export const INTERVENTION_STEP_ICONS = [IconGauge, IconTool, IconCalendar, IconClipboardCheck]
+export const INTERVENTION_STEP_ICONS = [IconGauge, IconTool, IconCalendar, IconListCheck]
 
 export type InterventionStepIcon = typeof IconGauge
 
@@ -14,7 +14,10 @@ type InterventionStepperShellProps = {
   title: ReactNode
   /** Véhicule de la fiche, seconde ligne de la barre. */
   subtitle?: ReactNode
-  onBack: () => void
+  /** Flèche de retour (fiche validée, en modification). */
+  onBack?: () => void
+  /** Croix « Fermer » (fiche en cours de saisie) : voir `PageBar`. */
+  onClose?: () => void
   stepError: string | null
   extraAlert?: ReactNode
   stepLabels?: string[]
@@ -39,6 +42,7 @@ export function InterventionStepperShell({
   title,
   subtitle,
   onBack,
+  onClose,
   stepError,
   extraAlert,
   stepLabels = [],
@@ -70,7 +74,7 @@ export function InterventionStepperShell({
         width: '100%',
       }}
     >
-      <PageBar title={title} subtitle={subtitle} onBack={onBack} refreshable={false} />
+      <PageBar title={title} subtitle={subtitle} onBack={onBack} onClose={onClose} refreshable={false} />
 
       <OfflineBanner inline />
 

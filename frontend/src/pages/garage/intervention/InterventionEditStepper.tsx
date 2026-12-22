@@ -6,7 +6,7 @@ import {
   IconArrowRight,
   IconCalendar,
   IconCalendarTime,
-  IconClipboardCheck,
+  IconListCheck,
   IconGauge,
   IconTool,
 } from '@tabler/icons-react'
@@ -23,7 +23,7 @@ import { useReturnTo } from '../../../hooks/useReturnTo'
 
 // Même découpage 5 étapes sur mobile et desktop que InterventionStepper (cohérence de chrome)
 const STEP_LABELS = ['Kilométrage', 'Tâches réalisées', 'À prévoir', 'Dates', 'Récapitulatif']
-const STEP_ICONS = [IconGauge, IconTool, IconCalendar, IconCalendarTime, IconClipboardCheck]
+const STEP_ICONS = [IconGauge, IconTool, IconCalendar, IconCalendarTime, IconListCheck]
 
 type InterventionEditStepperProps = {
   sheetId: number

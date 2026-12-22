@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
-import { useGo } from '@refinedev/core'
+import { useDelete, useGo } from '@refinedev/core'
+import { notifications } from '@mantine/notifications'
 import { Alert, Box, Button, Center, Group, Loader, Paper, Stack, Text, Textarea, Title } from '@mantine/core'
-import { IconAlertTriangle, IconArrowRight, IconBulb, IconBulbOff, IconCheck, IconCircleCheck, IconCloudCheck, IconHome, IconRefresh, IconRoad, IconWifiOff } from '@tabler/icons-react'
+import { IconAlertTriangle, IconArrowRight, IconBulb, IconBulbOff, IconCheck, IconCircleCheck, IconCloudCheck, IconHome, IconRefresh, IconRoad, IconTrash, IconWifiOff } from '@tabler/icons-react'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/fr'
@@ -18,6 +19,9 @@ import { PlannedOpsStep } from '../../../components/garage/inspection/PlannedOps
 import { SaveErrorAlert } from '../../../components/garage/inspection/SaveErrorAlert'
 import { WearStepBody } from '../../../components/garage/inspection/WearStepBody'
 import { useInspectionStepper } from '../../../hooks/garage/useInspectionStepper'
+import { useStepBackButton } from '../../../hooks/garage/useStepBackButton'
+import { AbandonSheetConfirm } from '../../../components/garage/start/AbandonSheetConfirm'
+import { showKeptNotification } from '../../../components/garage/start/startedNotification'
 import { useWearInput } from '../../../hooks/garage/useWearInput'
 import { INSPECTION_STEP_COUNT, INSPECTION_STEP_LABELS, WEAR_STEP } from '../../../hooks/garage/inspectionStepperUtils'
 
@@ -63,6 +67,33 @@ const InspectionStepper = () => {
     const timer = setTimeout(() => setToastVisible(false), RESUME_TOAST_MS)
     return () => clearTimeout(timer)
   }, [s.resumedFromStep])
+
+  // Bouton retour du téléphone : l'étape précédente, pas la sortie de la fiche (revue de Simon, 22/12)
+  const editing = s.sheet?.status === 'open' && !s.isDone && !s.isExpired
+  useStepBackButton(editing && (s.recapView || s.activeStep > 0), () => {
+    if (!s.isBusy) void s.goBack()
+  })
+
+  // Croix de la barre : la fiche reste ouverte, on la reprend plus tard
+  const close = () => {
+    s.goHome()
+    if (s.sheet) showKeptNotification('inspection', s.sheet.vehicle.imat)
+  }
+
+  // « Abandonner » : supprimer la fiche ouverte, après confirmation. On quitte la fiche avant de la supprimer (sinon elle
+  // se recharge et répond 404) ; échec : on y revient, elle reste ouverte
+  const { mutateAsync: remove } = useDelete()
+  const [confirmingAbandon, setConfirmingAbandon] = useState(false)
+  const abandon = async () => {
+    setConfirmingAbandon(false)
+    go({ to: '/garage', type: 'replace' })
+    try {
+      await remove({ resource: 'garage/inspection', id: sheetId, successNotification: false, errorNotification: false })
+    } catch {
+      notifications.show({ color: 'red', message: "Impossible d'abandonner la fiche. Elle reste ouverte." })
+      go({ to: `/garage/inspection/${sheetId}`, type: 'replace' })
+    }
+  }
 
   if (s.loadFailed) {
     return (
@@ -124,7 +155,9 @@ const InspectionStepper = () => {
   const footer = (
     <>
       {s.activeStep === 0 && !showRecap ? (
-        <Button variant="default" mih={48} onClick={s.goHome} disabled={s.isBusy}>Quitter</Button>
+        <Button variant="default" c="red.8" mih={48} leftSection={<IconTrash size={18} />} onClick={() => setConfirmingAbandon(true)} disabled={s.isBusy}>
+          Abandonner
+        </Button>
       ) : (
         <Button variant="default" mih={48} onClick={() => void s.goBack()} disabled={s.isBusy}>Retour</Button>
       )}
@@ -169,7 +202,7 @@ const InspectionStepper = () => {
       <InterventionStepperShell
         title="Contrôle"
         subtitle={<>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text></>}
-        onBack={() => (showRecap || activeStep > 0 ? void s.goBack() : s.goHome())}
+        onClose={close}
         stepError={null}
         progress={<InspectionProgress step={viewStep} total={INSPECTION_STEP_COUNT} saveState={s.saveState} />}
         footerAlert={footerAlert}
@@ -323,6 +356,14 @@ const InspectionStepper = () => {
           </Group>
         </Paper>
       )}
+
+      <AbandonSheetConfirm
+        opened={confirmingAbandon}
+        imat={vehicle.imat}
+        isAbandoning={false}
+        onCancel={() => setConfirmingAbandon(false)}
+        onConfirm={() => void abandon()}
+      />
     </>
   )
 }

@@ -69,6 +69,8 @@ type SearchableDataTableProps<T> = {
     onTotalChange?: (total: number) => void;
     /** Texte affiché, sans illustration, quand la recherche ne trouve rien (par défaut : celui de mantine-datatable). */
     noResultText?: (search: string) => string;
+    /** Recherche envoyée à l'API (après le délai de frappe), pour la montrer dans les cellules (story 9.1 : plaque surlignée). */
+    onSearchChange?: (search: string) => void;
     /** Largeurs indépendantes des lignes affichées (table-layout: fixed) : la mise en page ne bouge pas à chaque filtre.
      * Les colonnes sans largeur se partagent la place restante ; en dessous de cette largeur minimale (px), le tableau
      * défile horizontalement au lieu de les écraser. */
@@ -102,6 +104,7 @@ function SearchableDataTable<T extends BaseRecord>({
                                                        syncWithLocation = true,
                                                        onTotalChange,
                                                        noResultText,
+                                                       onSearchChange,
                                                        ...othersProps
                                                    }: SearchableDataTableProps<T>)
 {
@@ -239,6 +242,10 @@ function SearchableDataTable<T extends BaseRecord>({
         setFilters([{ field: "search", operator: "eq", value: debouncedSearch }, {field:"archived", operator:"eq", value: showArchived?1:0}, ...userFilters]);
     }, [debouncedSearch, showArchived, filtersValues]);
 
+
+    useEffect(() => {
+        onSearchChange?.(debouncedSearch);
+    }, [debouncedSearch, onSearchChange]);
 
     const total = tableQueryResult.data?.total;
     useEffect(() => {

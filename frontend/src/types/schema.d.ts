@@ -2227,7 +2227,7 @@ export interface components {
             status?: components["schemas"]["VehicleStatusEnum"];
             /** Format: date-time */
             readonly created_at: string;
-            archived?: boolean;
+            readonly archived: boolean;
         };
         MutationWearMeasurement: {
             catalog_task: number;
@@ -2747,7 +2747,7 @@ export interface components {
             status?: components["schemas"]["VehicleStatusEnum"];
             /** Format: date-time */
             readonly created_at?: string;
-            archived?: boolean;
+            readonly archived?: boolean;
         };
         PatchedParking: {
             readonly id?: number;
@@ -6245,6 +6245,8 @@ export interface operations {
         parameters: {
             query?: {
                 action?: number;
+                /** @description Les valeurs multiples doivent être séparées par des virgules. */
+                action__in?: number[];
                 contracts?: number[];
                 /** @description Les valeurs multiples doivent être séparées par des virgules. */
                 contracts__in?: number[];
@@ -6269,6 +6271,8 @@ export interface operations {
                 offset?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
+                /** @description Plaque, avec ou sans tirets */
+                plate?: string;
                 /** @description A search term. */
                 search?: string;
                 /**
