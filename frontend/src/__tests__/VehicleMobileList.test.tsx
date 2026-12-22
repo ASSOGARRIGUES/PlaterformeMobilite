@@ -14,6 +14,7 @@ let state: ListState = {}
 
 vi.mock('@refinedev/core', () => ({
   useInfiniteList: (args: unknown) => useInfiniteList(args),
+  useGo: () => vi.fn(),
 }))
 
 import VehicleMobileList from '../components/Vehicle/VehicleMobileList'

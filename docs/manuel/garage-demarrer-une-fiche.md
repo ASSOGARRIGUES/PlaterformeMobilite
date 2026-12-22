@@ -13,15 +13,23 @@ J'appuie sur le bouton **+** au milieu de la barre du bas. Une feuille monte du 
 - Je ne vois qu'**une seule tuile** si je n'ai le droit de créer qu'un des deux types de fiche. Sans aucun des deux droits, le **+** n'apparaît pas (voir [Les permissions](permissions.md)).
 - **Sans réseau**, la feuille l'annonce (« Pas de réseau : attendez qu'il revienne. ») et les tuiles sont grisées : une fiche ne peut pas être créée hors ligne.
 
-## 2. Je tape la plaque
+## 2. Je vise la plaque
 
-L'appareil photo s'ouvre. Le type de fiche est rappelé en haut à gauche. La plaque est **en bas**, sous le pouce.
+L'appareil photo s'ouvre. Le type de fiche est rappelé en haut à gauche. Je vise la plaque du véhicule, voiture ou deux-roues : elle est **lue toute seule**. Quand c'est fait, le téléphone vibre et la carte du véhicule apparaît (étape 3).
 
-![Vue de l'appareil photo : l'image de la caméra, la pastille « Contrôle » en haut à gauche, un viseur vide au centre, et en bas « Ou tapez la plaque » au-dessus d'un champ en forme de plaque française (bande bleue avec F, AB-123-CD en gris).](img/plus-appareil-photo.png)
+![Vue de l'appareil photo : l'arrière d'une voiture, la pastille « Contrôle » en haut à gauche, un cadre blanc au centre avec « Visez la plaque », et en bas « Ou tapez la plaque » au-dessus d'un champ en forme de plaque française (bande bleue avec F, AB-123-CD en gris).](img/plus-appareil-photo.png)
 
-*Pour l'instant, l'appareil photo ne lit pas la plaque : il faut la taper. La lecture automatique viendra plus tard.*
+- **Rapprochez-vous**, cadre orange : la plaque est vue mais mal lue (trop loin, sale ou floue).
+- **Préparation de la lecture…** : surtout la première fois, le temps de télécharger la lecture (environ 6 Mo). Ensuite, elle est gardée dans le téléphone.
+- **Lecture indisponible : tapez la plaque** : la lecture n'a pas pu démarrer. Tout le reste marche pareil.
 
-La première fois, le téléphone demande l'autorisation d'utiliser l'appareil photo. Je peux taper la plaque sans répondre. Si je refuse, ou s'il n'y a pas d'appareil photo (sur un ordinateur par exemple), le fond devient clair et « Appareil photo indisponible » s'affiche sous la plaque : tout le reste marche pareil. Aucune image n'est enregistrée.
+![Même vue, la plaque de la voiture est petite et floue : le cadre est orange et le message dit « Rapprochez-vous ».](img/plus-rapprochez-vous.png)
+
+La première fois, le téléphone demande l'autorisation d'utiliser l'appareil photo. Je peux taper la plaque sans répondre. Si je refuse, ou s'il n'y a pas d'appareil photo (sur un ordinateur par exemple), le fond devient clair et « Appareil photo indisponible » s'affiche sous la plaque : je tape la plaque. La lecture se fait **dans le téléphone** : aucune image n'est enregistrée ni envoyée.
+
+### Ou je la tape
+
+La plaque est **en bas**, sous le pouce. Si elle a été vue mais mal lue, elle est déjà remplie avec ce qui a été lu : je corrige.
 
 Je touche la plaque : le clavier s'ouvre et la liste des véhicules apparaît dès 2 caractères. Je tape la plaque comme elle me vient, en majuscules ou minuscules, avec ou sans tirets : `ab12`, `AB 12` et `AB-12` trouvent `AB-123-CD` comme `AB123CD`. La partie tapée est surlignée. Chaque ligne montre la photo, la plaque, la marque, le modèle, la couleur et l'**Action** : c'est elle qui départage deux véhicules qui ont la même plaque. Je touche la bonne ligne : c'est comme si j'avais tapé la plaque en entier, la carte du véhicule apparaît (étape suivante).
 
@@ -29,21 +37,27 @@ Je touche la plaque : le clavier s'ouvre et la liste des véhicules apparaît d�
 
 ## 3. Je vérifie le véhicule et je commence
 
-Quand la plaque est complète et qu'un seul véhicule la porte, ou quand je touche une ligne, le clavier se ferme et une carte apparaît : photo, plaque, modèle, couleur et Action. J'appuie sur **Commencer le contrôle** (ou **Commencer l'intervention**). Pour corriger la plaque, je la retouche.
+Quand la plaque est lue ou tapée en entier et qu'un seul véhicule la porte, ou quand je touche une ligne, une carte apparaît : photo, plaque, modèle, couleur et Action. J'appuie sur **Commencer le contrôle** (ou **Commencer l'intervention**). Pour corriger la plaque, je la retouche. Ce n'est pas le bon véhicule ? **Scanner à nouveau**, en haut à droite.
 
-![Plaque complète AA002BB : la plaque est remontée au centre, et une carte en bas montre AA-002-BB, Peugeot 208 · Bleu, Default, avec un grand bouton « Commencer le contrôle ».](img/plus-carte-vehicule.png)
+![Plaque AA-007-BB lue : elle est remontée au centre, « Scanner à nouveau » est en haut à droite, et une carte en bas montre AA-007-BB, Opel Corsa · Rouge, Default, avec un grand bouton « Commencer le contrôle ».](img/plus-carte-vehicule.png)
 
 La fiche s'ouvre. Pendant quelques secondes, un message en haut dit « Contrôle commencé : AA-002-BB » avec un bouton **Annuler** : si je me suis trompé de véhicule, **Annuler** supprime la fiche qui vient d'être créée et me ramène à l'appareil photo.
 
-Aucun véhicule ne porte cette plaque ? La plaque s'entoure de rouge : « Aucun véhicule. Vérifiez la plaque. Un véhicule archivé n'apparaît pas. » **Effacer et retaper** vide le champ.
+Aucun véhicule ne porte cette plaque ? La plaque s'entoure de rouge : « Aucun véhicule. Vérifiez la plaque. Un véhicule archivé n'apparaît pas. » **Scanner à nouveau** relance l'appareil photo ; pour corriger, je touche la plaque.
 
-![Plaque ZZ999ZZ entourée de rouge, et une carte « Aucun véhicule » : « Vérifiez la plaque. Un véhicule archivé n'apparaît pas. », avec le bouton « Effacer et retaper ».](img/plus-aucun-vehicule.png)
+![Plaque ZZ-999-ZZ entourée de rouge, et une carte « Aucun véhicule » : « Vérifiez la plaque. Un véhicule archivé n'apparaît pas. », avec le bouton « Scanner à nouveau », aussi présent en haut à droite.](img/plus-aucun-vehicule.png)
+
+Deux véhicules ont la même plaque ? Ils sont proposés tous les deux, avec leur **Action** : je touche le bon.
+
+![Plaque AB-123-CD lue, et une carte « 2 véhicules ont cette plaque » : AB-123-CD, Peugeot 208 · grise, Default ; AB123CD, Renault Clio · rouge, Action test 5.3.](img/plus-deux-vehicules.png)
+
+**Recherche impossible** : le réseau a coupé. La plaque reste affichée, **Réessayer** relance la recherche.
 
 ## 4. Une fiche est déjà ouverte sur ce véhicule
 
 Un véhicule n'a qu'une fiche ouverte de chaque type. Si elle existe déjà, la carte le dit : depuis quand, à quelle étape pour un contrôle, et par qui si c'est un collègue. Le bouton devient **Reprendre**.
 
-![Carte du véhicule AA-004-BB : « Contrôle déjà commencé il y a 2 heures · étape 2 · Niveaux », puis un grand bouton « Reprendre » et, en dessous, « Abandonner et créer une nouvelle » en rouge.](img/plus-fiche-deja-ouverte.png)
+![Carte du véhicule AA-011-BB : « Contrôle déjà commencé il y a quelques secondes · étape 1 · Kilométrage », puis un grand bouton « Reprendre » et, en dessous, « Abandonner et créer une nouvelle » en rouge.](img/plus-fiche-deja-ouverte.png)
 
 - **Contrôle** : **Abandonner et créer une nouvelle** supprime la fiche ouverte (la mienne ou celle d'un collègue) après confirmation, puis en crée une nouvelle. Les saisies de l'ancienne fiche sont perdues.
 - **Intervention** : seulement **Reprendre**.

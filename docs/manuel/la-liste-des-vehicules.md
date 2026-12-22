@@ -51,12 +51,22 @@ La partie de la plaque qui correspond est **surlignée**, tirets compris : `ab12
 
 ![Recherche « aa 125 » : la liste montre AA-125-BB et AA125VV, une plaque avec tirets et une sans.](img/vehicules-recherche-plaque.png)
 
+## Scanner la plaque (téléphone)
+
+À droite du champ de recherche, le bouton **appareil photo** ouvre le scanner. Je vise la plaque : la **fiche du véhicule s'ouvre** toute seule. Le bouton retour ramène à la liste. C'est la même lecture que celle du bouton **+** ([Je démarre un contrôle ou une intervention avec le +](garage-demarrer-une-fiche.md)) : elle se fait dans le téléphone, aucune image n'est enregistrée ni envoyée.
+
+![Scanner en plein écran : « Scanner une plaque, La fiche du véhicule s'ouvre », l'arrière d'une voiture dans un cadre blanc, « Visez la plaque », et en bas le bouton « Taper la plaque ». Une croix en haut à gauche ferme le scanner.](img/vehicules-scanner.png)
+
+- **Taper la plaque** ferme le scanner et place le curseur dans la recherche.
+- **Aucun véhicule** : il est peut-être archivé. Pour un référent, il est peut-être aussi dans une autre Action.
+- Deux véhicules ont la même plaque : je touche le bon.
+
 ## Sur le téléphone
 
-![Liste des véhicules sur le téléphone : un grand champ « Plaque, marque ou modèle », puis une ligne par véhicule avec la plaque en gras, « marque modèle · Action » dessous, le statut à droite et, sous le statut, « Empêche la MàD » en rouge si besoin. En bas : Accueil, le bouton +, Véhicules (actif) et Compte.](img/vehicules-telephone.png)
+![Liste des véhicules sur le téléphone : un grand champ « Plaque, marque ou modèle » avec un bouton appareil photo, puis une ligne par véhicule avec la plaque en gras, « marque modèle · Action » dessous, le statut à droite et, sous le statut, « Empêche la MàD » en rouge si besoin. En bas : Accueil, le bouton +, Véhicules (actif) et Compte.](img/vehicules-telephone.png)
 
 **Garagiste** : une ligne par véhicule : la plaque, la marque, le modèle et l'Action, le statut, et sous le statut **une seule** marque, la plus grave (« Empêche la MàD », un travail en retard, ou « Fiche ouverte »). Je touche une ligne pour ouvrir la fiche. **Voir plus**, en bas, charge la suite. Ici, pas de choix des colonnes.
 
 **Référent** : je garde mon tableau et mes colonnes, avec le bouton **+** pour ajouter un véhicule. Faute de place, la marque, le modèle et l'immatriculation sont réunis dans « Plaque et modèle ». Le tableau défile de côté pour voir les autres colonnes.
 
-![Liste des véhicules d'un référent sur le téléphone : la recherche, le bouton des colonnes et le bouton +, puis le tableau avec ID, Photo, Type et « Plaque et modèle » (la plaque en gras, la marque et le modèle dessous).](img/vehicules-telephone-referent.png)
+![Liste des véhicules d'un référent sur le téléphone : la recherche avec son bouton appareil photo, le bouton des colonnes et le bouton +, puis le tableau avec ID, Photo, Type et « Plaque et modèle » (la plaque en gras, la marque et le modèle dessous).](img/vehicules-telephone-referent.png)

@@ -6,6 +6,7 @@ import {
     ActionIcon,
     Tooltip,
     Text,
+    TextInputProps,
     useMantineTheme, Switch
 } from "@mantine/core";
 import {IconCirclePlus, IconInfoCircle, IconSearch} from "@tabler/icons-react";
@@ -75,6 +76,8 @@ type SearchableDataTableProps<T> = {
      * Les colonnes sans largeur se partagent la place restante ; en dessous de cette largeur minimale (px), le tableau
      * défile horizontalement au lieu de les écraser. */
     fixedLayoutMinWidth?: number;
+    /** Complète le champ de recherche (story 9.3 : bouton de scan de la page Véhicules). */
+    searchInputProps?: Omit<TextInputProps, "value" | "onChange"> & {ref?: React.Ref<HTMLInputElement>};
 } & Omit<DataTableProps<T>, "columns" | "groups" | "withTableBorder" | "customLoader">
 
 function SearchableDataTable<T extends BaseRecord>({
@@ -105,6 +108,7 @@ function SearchableDataTable<T extends BaseRecord>({
                                                        onTotalChange,
                                                        noResultText,
                                                        onSearchChange,
+                                                       searchInputProps,
                                                        ...othersProps
                                                    }: SearchableDataTableProps<T>)
 {
@@ -270,6 +274,7 @@ function SearchableDataTable<T extends BaseRecord>({
                                 style={{flex: "auto", maxWidth:"35em", ...styles?.input}}
                                 value={search}
                                 onChange={(event) => setSearch(event.currentTarget.value)}
+                                {...searchInputProps}
                             />
 
                             {searchInfoTooltip && (

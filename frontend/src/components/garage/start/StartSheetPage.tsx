@@ -28,7 +28,7 @@ export function StartSheetPage({ kind, onBack }: { kind: SheetKind; onBack: () =
   }, [vehicleParam, isOnline])
 
   const { title, offline } = SHEET_KINDS[kind]
-  const header = <PageBar title={title} subtitle={vehicleParam ? undefined : 'Tapez ou visez la plaque'} onBack={onBack} refreshable={false} />
+  const header = <PageBar title={title} subtitle={vehicleParam ? undefined : 'Visez ou tapez la plaque'} onBack={onBack} refreshable={false} />
 
   if (!isOnline) {
     return (
