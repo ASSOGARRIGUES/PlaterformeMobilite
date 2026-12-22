@@ -74,7 +74,7 @@ export const dataProvider = (
       );
 
       return {
-        data: data.results,
+        data: data.results ?? data,
       };
     },
 
