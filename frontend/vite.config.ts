@@ -47,6 +47,8 @@ export default defineConfig(({ mode }) => {
   envAvailableKeys.forEach(key => processEnv[key as processEnvKeys] = env[key]);
 
   return {
+    // Le moteur cherche ses fichiers à côté de lui : la copie pré-assemblée de Vite les perdrait
+    optimizeDeps: { exclude: ['onnxruntime-web'] },
     build: {
       sourcemap: "hidden",
       rollupOptions: {
@@ -68,6 +70,8 @@ export default defineConfig(({ mode }) => {
             pvreader: ['pdfjs-dist/legacy/build/pdf.mjs'],
             // OCR : chargé encore plus tard, à la première lecture d'une photo ou d'un PDF scanné
             ocr: ['tesseract.js'],
+            // Lecture de plaque (story 9.3) : moteur ONNX, chargé à la demande (loadPlateEngine)
+            plateruntime: ['onnxruntime-web/wasm'],
           },
         },
       },
@@ -115,7 +119,7 @@ export default defineConfig(({ mode }) => {
           navigateFallbackDenylist: [/^\/api\//],
           globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
           // Lecture du PV (story 4.2) : jamais précachée pour tout le monde à l'installation…
-          globIgnores: ['**/ocr/**', '**/ocr-*.js', '**/pvreader-*.js', '**/pvReaderEngine-*.js'],
+          globIgnores: ['**/ocr/**', '**/ocr-*.js', '**/pvreader-*.js', '**/pvReaderEngine-*.js', '**/plateruntime-*.js', '**/plateEngine-*.js'],
           // … mais mise en cache à la première lecture, puis servie hors ligne
           runtimeCaching: [
             {
@@ -125,6 +129,16 @@ export default defineConfig(({ mode }) => {
                 cacheName: 'pv-reader',
                 expiration: { maxEntries: 20, maxAgeSeconds: 365 * 24 * 3600 },
                 cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+            // Lecture de plaque (story 9.3) : moteur, WebAssembly et modèles, gardés après le premier scan
+            {
+              urlPattern: /\/assets\/(plateruntime-|plateEngine-|ort-wasm-|yolo-|cct_)/,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'plate-reader',
+                expiration: { maxEntries: 12, maxAgeSeconds: 365 * 24 * 3600 },
+                cacheableResponse: { statuses: [200] },
               },
             },
           ],

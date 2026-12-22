@@ -5,10 +5,12 @@ export type PlateInputState = 'idle' | 'focus' | 'none'
 
 type Props = {
   value: string
-  onChange: (value: string) => void
+  /** Absent en lecture seule. */
+  onChange?: (value: string) => void
   onFocus?: () => void
   state?: PlateInputState
   small?: boolean
+  readOnly?: boolean
 }
 
 const BORDER: Record<PlateInputState, string> = {
@@ -23,7 +25,7 @@ const HALO: Record<PlateInputState, string> = {
 }
 
 /** Champ en forme de plaque française (story 9.1) : bande bleue « F », grosses lettres à chasse fixe, majuscules. */
-export const PlateInput = forwardRef<HTMLInputElement, Props>(({ value, onChange, onFocus, state = 'idle', small }, ref) => (
+export const PlateInput = forwardRef<HTMLInputElement, Props>(({ value, onChange, onFocus, state = 'idle', small, readOnly }, ref) => (
   <Box
     w={small ? 240 : 262}
     h={small ? 54 : 62}
@@ -44,7 +46,8 @@ export const PlateInput = forwardRef<HTMLInputElement, Props>(({ value, onChange
       label="Immatriculation"
       placeholder="AB-123-CD"
       value={value}
-      onChange={(event) => onChange(event.currentTarget.value.toUpperCase().replace(/[^A-Z0-9\- ]/g, ''))}
+      readOnly={readOnly}
+      onChange={(event) => onChange?.(event.currentTarget.value.toUpperCase().replace(/[^A-Z0-9\- ]/g, ''))}
       onFocus={onFocus}
       variant="unstyled"
       inputMode="text"

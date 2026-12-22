@@ -10,6 +10,7 @@ import VehicleStatusBadge from './VehicleStatusBadge'
 import PlateText from './PlateText'
 import VehicleTodo, { isBlockedAway } from './VehicleTodo'
 import CanAccess from '../CanAccess'
+import { useVehicleScanField } from '../../hooks/vehicle/useVehicleScanField'
 
 type Props = {
   /** Tri par défaut (champ de l'API), comme sur PC. */
@@ -27,6 +28,7 @@ const VehicleMobileList = ({ sortField, withTodo, onTotalChange, onAdd }: Props)
   const [searchParams, setSearchParams] = useSearchParams()
   const [search, setSearch] = useState(searchParams.get('q') ?? '')
   const [debouncedSearch] = useDebouncedValue(search, 200)
+  const scanField = useVehicleScanField()
   useEffect(() => {
     setSearchParams((params) => {
       if (debouncedSearch) params.set('q', debouncedSearch)
@@ -129,6 +131,7 @@ const VehicleMobileList = ({ sortField, withTodo, onTotalChange, onAdd }: Props)
           leftSection={<IconSearch size={18} stroke={1.5} />}
           value={search}
           onChange={(event) => setSearch(event.currentTarget.value)}
+          {...scanField}
         />
         {onAdd && (
           <CanAccess permKey="api.add_vehicle">

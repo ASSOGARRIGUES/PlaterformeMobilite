@@ -1,16 +1,15 @@
-import { CSSProperties, MouseEvent, ReactNode, useEffect, useRef, useState } from 'react'
+import { CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDelete, useGetIdentity, useGo, useList } from '@refinedev/core'
-import { Badge, Box, Button, Group, Paper, ScrollArea, Stack, Text, UnstyledButton } from '@mantine/core'
-import { useDebouncedValue } from '@mantine/hooks'
-import {
-  IconAlertCircle, IconArrowDown, IconBuilding, IconCameraOff, IconCarOff, IconCircleArrowRight, IconEraser, IconPlayerPause, IconPlayerPlay,
-  IconRefresh, IconTrash,
-} from '@tabler/icons-react'
+import { Box, Button, Group, ScrollArea, Stack, Text } from '@mantine/core'
+import { IconArrowDown, IconCamera, IconCameraOff, IconKeyboard, IconPlayerPause, IconPlayerPlay, IconTrash } from '@tabler/icons-react'
 import { PAGE_HEIGHT } from '../../layout/PageBar'
 import VehicleAvatar from '../../Vehicle/VehicleAvatar'
-import PlateText from '../../Vehicle/PlateText'
-import { isExactPlate, normalizePlate } from '../../Vehicle/plate'
+import { normalizePlate } from '../../Vehicle/plate'
+import { Aim, ON_IMAGE, Viewfinder } from '../../Vehicle/plateScan/Aim'
+import { BottomCard, keepFocus, NoVehicle, SamePlateCard, ScanAgainButton, SearchFailed, VehicleLines, VehicleRow } from '../../Vehicle/plateScan/PlateResults'
 import { useRearCamera } from '../../../hooks/garage/useRearCamera'
+import { usePlateScan } from '../../../hooks/vehicle/usePlateScan'
+import { usePlateSearch } from '../../../hooks/vehicle/usePlateSearch'
 import { humanizeFirstName } from '../../../constants'
 import { Vehicle } from '../../../types/vehicle'
 import { WhoAmI } from '../../../types/auth'
@@ -22,11 +21,10 @@ import { alreadyStartedLabel, SHEET_KINDS, SheetKind } from './sheetKinds'
 type Start = (target: { vehicleId: number; imat?: string }) => Promise<void>
 type Props = { kind: SheetKind; start: Start; isCreating: boolean }
 
-const MIN_CHARS = 2
-// Fond sombre opaque derrière le texte posé sur l'image (contraste 4,5:1 quelle que soit l'image)
-const ON_IMAGE = 'rgba(10, 14, 20, .78)'
 // Gros bouton de la carte (60 px) : « Commencer l'intervention » doit tenir sur 360 px de large
 const BIG_BUTTON: CSSProperties = { paddingInline: 12 }
+// Plus court que l'ouverture du clavier : la plaque est déjà en haut quand Chrome cherche à la garder visible
+const SLIDE_MS = 180
 
 /** Pastille du type, en haut à gauche de l'image (R4) ; en vue clavier, le pictogramme seul, à gauche de la plaque. */
 const KindChip = ({ kind, compact }: { kind: SheetKind; compact?: boolean }) => {
@@ -49,56 +47,6 @@ const KindChip = ({ kind, compact }: { kind: SheetKind; compact?: boolean }) => 
     </Group>
   )
 }
-
-/** Viseur : quatre coins, vide en 9.1 (la lecture de plaque viendra en 9.3). Toujours rendu autour du champ, coins
- * affichés ou non, pour que le champ reste le même élément. */
-const Aim = ({ light, children, empty, corners = true }: { light: boolean; children?: ReactNode; empty?: boolean; corners?: boolean }) => {
-  const corner = (top: boolean, left: boolean): CSSProperties => ({
-    position: 'absolute',
-    width: 26,
-    height: 26,
-    [top ? 'top' : 'bottom']: 0,
-    [left ? 'left' : 'right']: 0,
-    borderColor: light ? 'var(--mantine-color-gray-4)' : 'white',
-    borderStyle: 'solid',
-    borderWidth: 0,
-    [`border${top ? 'Top' : 'Bottom'}Width`]: 4,
-    [`border${left ? 'Left' : 'Right'}Width`]: 4,
-    [`border${top ? 'Top' : 'Bottom'}${left ? 'Left' : 'Right'}Radius`]: 8,
-  })
-  return (
-    <Box p={corners ? 18 : 0} w={empty ? 280 : undefined} h={empty ? 110 : undefined} style={{ position: 'relative' }}>
-      {corners && (
-        <>
-          <span style={corner(true, true)} aria-hidden />
-          <span style={corner(true, false)} aria-hidden />
-          <span style={corner(false, true)} aria-hidden />
-          <span style={corner(false, false)} aria-hidden />
-        </>
-      )}
-      {children}
-    </Box>
-  )
-}
-
-/** « Marque modèle · couleur » et l'Action : c'est l'Action qui départage deux plaques identiques. */
-const VehicleLines = ({ vehicle }: { vehicle: Vehicle }) => (
-  <>
-    <Text size="sm" c="dimmed" truncate>{vehicle.brand} {vehicle.modele}{vehicle.color ? ` · ${vehicle.color}` : ''}</Text>
-    {vehicle.action && (
-      <Badge variant="light" color="gray" c="dark" tt="none" mt={3} leftSection={<IconBuilding size={12} aria-hidden />}>
-        {vehicle.action.name}
-      </Badge>
-    )}
-  </>
-)
-
-/** Bas d'écran posé sur l'image : carte du véhicule trouvé, ou « Aucun véhicule ». */
-const BottomCard = ({ children, label }: { children: ReactNode; label: string }) => (
-  <Paper shadow="md" radius="lg" p="md" role="region" aria-label={label} style={{ position: 'absolute', left: 8, right: 8, bottom: 8, zIndex: 4 }}>
-    {children}
-  </Paper>
-)
 
 /** Carte du véhicule trouvé (R6, C1) ; fiche du même type déjà ouverte : « Reprendre » (R8, R9). */
 function FoundCard({ kind, vehicle, start, isCreating }: { kind: SheetKind; vehicle: Vehicle } & Omit<Props, 'kind'>) {
@@ -190,36 +138,10 @@ function FoundCard({ kind, vehicle, start, isCreating }: { kind: SheetKind; vehi
   )
 }
 
-/** « Aucun véhicule » (C5) ; en vue clavier, le même message remplace la liste. */
-const NoVehicle = ({ onClear }: { onClear: () => void }) => (
-  <Stack gap={10} align="center" ta="center" role="status">
-    <Box w={60} h={60} bg="red.0" c="red.8" style={{ borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <IconCarOff size={34} aria-hidden />
-    </Box>
-    <Text fw={700} fz={17}>Aucun véhicule</Text>
-    <Text size="sm" c="dimmed">Vérifiez la plaque. Un véhicule archivé n'apparaît pas.</Text>
-    <Button variant="default" mih={52} fullWidth leftSection={<IconEraser size={20} />} onMouseDown={(event) => event.preventDefault()} onClick={onClear}>
-      Effacer et retaper
-    </Button>
-  </Stack>
-)
-
-/** La recherche a échoué (réseau, serveur) : ce n'est pas « Aucun véhicule ». */
-const SearchFailed = ({ onRetry }: { onRetry: () => void }) => (
-  <Stack gap={10} align="center" ta="center" role="alert">
-    <IconAlertCircle size={34} color="var(--mantine-color-red-8)" aria-hidden />
-    <Text fw={700} fz={17}>Recherche impossible</Text>
-    <Text size="sm" c="dimmed">Vérifiez la connexion.</Text>
-    <Button variant="default" mih={52} fullWidth leftSection={<IconRefresh size={20} />} onMouseDown={(event) => event.preventDefault()} onClick={onRetry}>
-      Réessayer
-    </Button>
-  </Stack>
-)
-
 /**
- * Démarrer une fiche par la plaque (story 9.1, R4 à R9) : l'image de la caméra arrière (elle ne lit rien en 9.1), la plaque
- * en bas ; la toucher ouvre la vue clavier et la liste des véhicules ; plaque complète d'un seul véhicule, ou ligne
- * touchée : la carte.
+ * Démarrer une fiche par la plaque (story 9.1, R4 à R9) : l'image de la caméra arrière, qui lit la plaque visée (story 9.3),
+ * et la plaque en bas ; la toucher ouvre la vue clavier et la liste des véhicules ; plaque lue ou complète d'un seul
+ * véhicule, ou ligne touchée : la carte.
  */
 export function StartByPlate({ kind, start, isCreating }: Props) {
   const { color } = SHEET_KINDS[kind]
@@ -228,31 +150,19 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
   const [focused, setFocused] = useState(false)
   // Véhicule choisi en touchant une ligne : même suite qu'une plaque complète (la carte), décidé par Simon le 22/12
   const [picked, setPicked] = useState<Vehicle | null>(null)
-  const [debounced] = useDebouncedValue(value, 200)
-  const typed = normalizePlate(value)
-  const searched = normalizePlate(debounced)
+  const { typed, vehicles, exact, total, pending, failed, retry, isRetrying, ...search } = usePlateSearch(value)
   const { videoRef, state: camera } = useRearCamera(!focused)
-
-  const { data, isFetched, isError, refetch } = useList<Vehicle>({
-    resource: 'vehicle',
-    filters: [
-      { field: 'plate', operator: 'eq', value: searched },
-      { field: 'archived', operator: 'eq', value: 0 },
-    ],
-    pagination: { pageSize: 20 },
-    sorters: [{ field: 'imat', order: 'asc' }],
-    queryOptions: { enabled: searched.length >= MIN_CHARS },
-    errorNotification: false,
-  })
-  // Résultats de la saisie actuelle seulement (pas ceux de la frappe précédente). Un rechargement en arrière-plan (retour
-  // dans l'application) garde les résultats affichés : la carte et sa confirmation ne disparaissent pas
-  const fresh = typed.length >= MIN_CHARS && searched === typed && isFetched
-  const failed = fresh && isError && !data
-  const vehicles = fresh ? data?.data ?? [] : []
-  const total = data?.total ?? vehicles.length
-  const exact = vehicles.filter((vehicle) => isExactPlate(value, vehicle.imat))
   const found = focused ? null : picked ?? (exact.length === 1 ? exact[0] : null)
-  const none = fresh && !failed && vehicles.length === 0
+  const samePlate = !focused && !picked && exact.length > 1
+
+  const scan = usePlateScan({
+    videoRef,
+    active: camera === 'live' && !focused && !found && !samePlate && !search.none && !failed && !pending,
+    onConfirmed: (plate) => type(plate),
+  })
+  // Plaque lue en entier : un véhicule dont la plaque la contient seulement n'est pas le bon
+  const none = search.none || (scan.status === 'read' && vehicles.length > 0 && exact.length === 0)
+  const canScan = camera === 'live' && scan.status !== 'unavailable'
 
   // Plaque complète d'un seul véhicule : le clavier se ferme et la carte apparaît, une fois par plaque tapée (AC 12)
   const closedFor = useRef('')
@@ -275,9 +185,45 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
     inputRef.current?.blur()
   }
 
-  const clear = () => {
+  const scanAgain = () => {
     type('')
-    inputRef.current?.focus()
+    closedFor.current = ''
+    inputRef.current?.blur()
+    scan.restart()
+  }
+
+  // Passage appareil photo ↔ clavier : la bande et la plaque glissent de leur ancienne place à la nouvelle
+  const bandRef = useRef<HTMLDivElement>(null)
+  const plateRef = useRef<HTMLDivElement>(null)
+  const before = useRef<{ height: number; plate: DOMRect } | null>(null)
+  const switchView = (typing: boolean) => {
+    if (bandRef.current && inputRef.current) {
+      before.current = { height: bandRef.current.offsetHeight, plate: inputRef.current.getBoundingClientRect() }
+    }
+    setFocused(typing)
+  }
+  useLayoutEffect(() => {
+    const [band, plate, from] = [bandRef.current, plateRef.current, before.current]
+    before.current = null
+    if (!from || !band?.animate || !plate || !inputRef.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const timing = { duration: SLIDE_MS, easing: 'ease-out' }
+    const heights = [`${from.height}px`, `${band.offsetHeight}px`]
+    band.animate({ minHeight: heights, maxHeight: heights }, timing)
+    // Mesurée une fois la bande remise à sa hauteur de départ : la plaque est placée par rapport à elle
+    const now = inputRef.current.getBoundingClientRect()
+    plate.animate({ translate: [`${from.plate.left - now.left}px ${from.plate.top - now.top}px`, '0px 0px'] }, timing)
+  }, [focused])
+
+  const onFocus = () => {
+    // Lecture pas assez sûre pour chercher toute seule : elle aide à taper. Le clavier reste ouvert même si elle
+    // correspond à un véhicule
+    const rejected = value === '' ? scan.rejectedPlate() : null
+    if (rejected) {
+      type(rejected)
+      closedFor.current = normalizePlate(rejected)
+    }
+    scan.restart()
+    switchView(true)
   }
 
   // Chrome Android ne réduit pas la page quand le clavier s'ouvre : la vue clavier suit la partie visible (visualViewport)
@@ -289,7 +235,11 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
       setVisibleHeight(null)
       return
     }
+    // Retour Android : le clavier se ferme sans retirer le focus. Partie visible nettement agrandie : fin de la saisie
+    let smallest = viewport.height
     const fit = () => {
+      smallest = Math.min(smallest, viewport.height)
+      if (viewport.height - smallest > 120) return inputRef.current?.blur()
       const top = rootRef.current?.getBoundingClientRect().top ?? 0
       setVisibleHeight(Math.max(viewport.height + viewport.offsetTop - top - 4, 220))
     }
@@ -298,10 +248,18 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
     return () => viewport.removeEventListener('resize', fit)
   }, [focused])
 
-  // L'input garde le focus quand on touche une ligne ou un bouton : sinon la vue changerait sous le doigt
-  const keepFocus = (event: MouseEvent) => event.preventDefault()
   const light = camera === 'unavailable'
-  const raised = !!found || (!focused && (none || failed))
+  const unreadable = !light && scan.status === 'unavailable'
+  const raised = !!found || samePlate || (!focused && (none || failed))
+  const noVehicle = (
+    <NoVehicle>
+      {canScan && (
+        <Button color="cyan.9" size="md" mih={56} fullWidth leftSection={<IconCamera size={24} />} onMouseDown={keepFocus} onClick={scanAgain}>
+          Scanner à nouveau
+        </Button>
+      )}
+    </NoVehicle>
+  )
   // Le champ reste le même élément dans toutes les vues (sinon il perdrait le focus, et le clavier se fermerait) :
   // seule la place de son conteneur change
   const platePlace: CSSProperties = focused
@@ -309,8 +267,9 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
     : raised ? { top: '30%', transform: 'translateY(-50%)' } : { bottom: 18 }
 
   return (
-    <Stack ref={rootRef} gap={0} h={PAGE_HEIGHT} mah={visibleHeight ?? undefined} onBlur={(event) => { if (event.target === inputRef.current) setFocused(false) }}>
+    <Stack ref={rootRef} gap={0} h={PAGE_HEIGHT} mah={focused ? visibleHeight ?? undefined : undefined} onBlur={(event) => { if (event.target === inputRef.current) switchView(false) }}>
       <Box
+        ref={bandRef}
         h={focused ? 80 : undefined}
         bg={light ? 'gray.0' : 'dark.8'}
         style={{ flex: focused ? 'none' : 1, position: 'relative', overflow: 'hidden', borderRadius: 12 }}
@@ -325,24 +284,21 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: light ? 'none' : undefined }}
         />
         <KindChip kind={kind} compact={focused} />
-        {!focused && !raised && (
-          <Box style={{ position: 'absolute', left: 0, right: 0, top: '42%', transform: 'translateY(-50%)', zIndex: 2, display: 'flex', justifyContent: 'center' }}>
-            <Aim light={light} empty />
-          </Box>
-        )}
-        <Stack gap={10} align="center" style={{ position: 'absolute', left: 12, right: 12, zIndex: 2, ...platePlace }}>
+        {canScan && !focused && (found || samePlate || none) && <ScanAgainButton onClick={scanAgain} />}
+        {!focused && !raised && !unreadable && <Viewfinder status={light || scan.status === 'unavailable' ? undefined : scan.status} />}
+        <Stack ref={plateRef} gap={10} align="center" style={{ position: 'absolute', left: 12, right: 12, zIndex: 2, ...platePlace }}>
           {!focused && !raised && (
-            <Group gap={8} bg={light ? 'white' : ON_IMAGE} c={light ? 'dimmed' : 'white'} px={14} py={7} style={{ borderRadius: 20 }}>
-              <IconArrowDown size={20} aria-hidden />
-              <Text size="sm" fw={600} inherit>Ou tapez la plaque</Text>
+            <Group gap={8} wrap="nowrap" bg={light ? 'white' : ON_IMAGE} c={light ? 'dimmed' : 'white'} px={14} py={7} style={{ borderRadius: 20 }}>
+              {unreadable ? <IconKeyboard size={20} aria-hidden /> : <IconArrowDown size={20} aria-hidden />}
+              <Text size="sm" fw={600} inherit>{unreadable ? 'Lecture indisponible : tapez la plaque' : 'Ou tapez la plaque'}</Text>
             </Group>
           )}
-          <Aim light={light} corners={raised}>
+          <Aim color={light ? 'var(--mantine-color-gray-4)' : 'white'} corners={raised}>
             <PlateInput
               ref={inputRef}
               value={value}
               onChange={type}
-              onFocus={() => setFocused(true)}
+              onFocus={onFocus}
               state={none ? 'none' : focused ? 'focus' : 'idle'}
               small={focused}
             />
@@ -355,37 +311,20 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
           )}
         </Stack>
         {found && <FoundCard kind={kind} vehicle={found} start={start} isCreating={isCreating} />}
-        {!focused && none && <BottomCard label="Aucun véhicule"><NoVehicle onClear={clear} /></BottomCard>}
-        {!focused && failed && <BottomCard label="Recherche impossible"><SearchFailed onRetry={() => void refetch()} /></BottomCard>}
+        {samePlate && <SamePlateCard vehicles={exact} color={color} onPick={pick} />}
+        {!focused && none && <BottomCard label="Aucun véhicule">{noVehicle}</BottomCard>}
+        {!focused && failed && <BottomCard label="Recherche impossible"><SearchFailed read={scan.status === 'read'} onRetry={retry} isRetrying={isRetrying} /></BottomCard>}
       </Box>
       {focused && (
         <ScrollArea style={{ flex: 1 }} bg="white">
           {failed ? (
-            <Box p="md"><SearchFailed onRetry={() => void refetch()} /></Box>
+            <Box p="md"><SearchFailed onRetry={retry} isRetrying={isRetrying} /></Box>
           ) : none ? (
-            <Box p="md"><NoVehicle onClear={clear} /></Box>
+            <Box p="md">{noVehicle}</Box>
           ) : (
             <>
               {vehicles.length > 1 && <Text size="sm" c="dimmed" fw={600} px="sm" pt={8} pb={4}>{total} véhicules</Text>}
-              {vehicles.map((vehicle) => (
-                <UnstyledButton
-                  key={vehicle.id}
-                  w="100%"
-                  mih={72}
-                  px="sm"
-                  py={8}
-                  onMouseDown={keepFocus}
-                  onClick={() => pick(vehicle)}
-                  style={{ display: 'flex', alignItems: 'center', gap: 12, borderBottom: '1px solid var(--mantine-color-gray-3)' }}
-                >
-                  <VehicleAvatar vehicle={vehicle} size={48} radius="md" />
-                  <Box style={{ flex: 1, minWidth: 0 }}>
-                    <PlateText imat={vehicle.imat} search={value} fw={800} fz={18} ff="monospace" display="block" />
-                    <VehicleLines vehicle={vehicle} />
-                  </Box>
-                  <IconCircleArrowRight size={30} color={color} aria-hidden style={{ flexShrink: 0 }} />
-                </UnstyledButton>
-              ))}
+              {vehicles.map((vehicle) => <VehicleRow key={vehicle.id} vehicle={vehicle} search={value} color={color} onClick={() => pick(vehicle)} />)}
             </>
           )}
         </ScrollArea>

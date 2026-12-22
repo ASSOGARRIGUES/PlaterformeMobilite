@@ -9,6 +9,7 @@ import {
 import { useNavigate, useLocation } from 'react-router-dom'
 import useAccessControl from '../../hooks/useAccessControl'
 import { useOnlineStatus } from '../../hooks/garage/useOnlineStatus'
+import { preloadPlateEngine } from '../Vehicle/plateScan/loadPlateEngine'
 import { NewSheetDrawer } from './start/NewSheetDrawer'
 import { availableKinds, SHEET_KINDS } from './start/sheetKinds'
 import { AccountMenuContent } from '../layout/AccountMenu'
@@ -73,7 +74,11 @@ export function GarageBottomNav() {
       {/* FAB central absolu : ouvre la feuille du + (story 9.1) */}
       {kinds.length > 0 && (
         <ActionIcon
-          onClick={() => setFabOpen(true)}
+          onClick={() => {
+            setFabOpen(true)
+            // Pendant le choix de la tuile (story 9.3) : la lecture de plaque est prête plus tôt
+            preloadPlateEngine()
+          }}
           size={56}
           radius="xl"
           style={{

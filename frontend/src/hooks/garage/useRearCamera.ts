@@ -30,7 +30,7 @@ export function useRearCamera(active: boolean) {
     let stream: MediaStream | null = null
     let video: HTMLVideoElement | null = null
     navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+      .getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
       .then((media) => {
         if (cancelled) {
           media.getTracks().forEach((track) => track.stop())

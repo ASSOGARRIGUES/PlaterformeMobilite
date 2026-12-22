@@ -25,6 +25,7 @@ import VehicleActionFilter from "../../components/Vehicle/filters/VehicleActionF
 import VehicleTodo, {isBlockedAway} from "../../components/Vehicle/VehicleTodo";
 import VehicleColumnsMenu from "../../components/Vehicle/VehicleColumnsMenu";
 import VehicleMobileList from "../../components/Vehicle/VehicleMobileList";
+import {useVehicleScanField} from "../../hooks/vehicle/useVehicleScanField";
 import {useVehicleColumns} from "../../hooks/vehicle/useVehicleColumns";
 import useAccessControl from "../../hooks/useAccessControl";
 import {useIsMobileLayout} from "../../hooks/useMobileLayout";
@@ -58,6 +59,7 @@ const VehicleList = () => {
     const {ready, available, visible, toggle, reset, isDefault, defaultSort} = useVehicleColumns();
     const {isAuthorized} = useAccessControl();
     const isMobile = useIsMobileLayout();
+    const scanField = useVehicleScanField();
     const theme = useMantineTheme();
     const isNarrow = !!useMediaQuery(`(max-width: ${theme.breakpoints.md})`, false, { getInitialValueInEffect: false });
     // Filtre par Action seulement pour qui voit plusieurs Actions : un référent ne voit que l'Action courante
@@ -238,6 +240,7 @@ const VehicleList = () => {
                         fixedLayoutMinWidth={minWidth}
                         rowBackgroundColor={(vehicle: Vehicle, index: number) => (visible.includes('todo') && isBlockedAway(vehicle) ? 'red.1' : index % 2 === 0 ? 'gray.0' : undefined)}
                         searchInfoTooltip={VehicleSearchTooltip}
+                        searchInputProps={scanField}
                     />
                 </List>
             )}
