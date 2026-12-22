@@ -7,7 +7,8 @@ import { MemoryRouter } from 'react-router-dom'
 
 type ListState = { data?: { pages: { data: unknown[]; total: number }[] }; isLoading?: boolean; isError?: boolean; hasNextPage?: boolean }
 const refetch = vi.fn()
-const fetchNextPage = vi.fn()
+// Comme react-query : une promesse (le composant lit le résultat de « Voir plus »)
+const fetchNextPage = vi.fn(() => Promise.resolve({ isError: false }))
 const useInfiniteList = vi.fn()
 let state: ListState = {}
 
