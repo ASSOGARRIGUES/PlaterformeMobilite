@@ -45,6 +45,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const processEnv = {} as processEnvType;
   envAvailableKeys.forEach(key => processEnv[key as processEnvKeys] = env[key]);
+  // Build de préprod : nom et couleur distincts pour ne pas confondre les deux PWA installées
+  const isPreprod = env.VITE_PREPROD === 'true';
 
   return {
     build: {
@@ -87,10 +89,10 @@ export default defineConfig(({ mode }) => {
         },
         includeAssets: ['favicon.ico', 'favicon.png'],
         manifest: {
-          name: 'Plateforme Mobilité',
-          short_name: 'Mobilité',
+          name: isPreprod ? 'Plateforme Mobilité (préprod)' : 'Plateforme Mobilité',
+          short_name: isPreprod ? 'Mobilité PRÉPROD' : 'Mobilité',
           description: 'Gestion de flotte véhicules — module garage',
-          theme_color: BRAND_COLOR,
+          theme_color: isPreprod ? '#e8590c' : BRAND_COLOR,
           background_color: '#ffffff',
           display: 'standalone',
           orientation: 'portrait',
