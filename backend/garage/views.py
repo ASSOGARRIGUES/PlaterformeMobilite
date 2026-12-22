@@ -104,6 +104,9 @@ class TaskCatalogViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend]
     filterset_class = TaskCatalogFilter
+    # Pas de pagination : le front charge toujours le catalogue en entier
+    # (sinon DRF le coupe à PAGE_SIZE et des tâches disparaissent).
+    pagination_class = None
 
     def get_queryset(self):
         return TaskCatalog.objects.filter(archived=False)

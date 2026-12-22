@@ -52,11 +52,12 @@ export const dataProvider = (
         headers: headersFromMeta,
       });
 
-      const total = data.count
+      // Réponse non paginée (ex. catalogue de tâches) : un simple tableau.
+      const results = data.results ?? data;
 
       return {
-        data: data.results,
-        total: total ?? data.length,
+        data: results,
+        total: data.count ?? results.length,
       };
     },
 

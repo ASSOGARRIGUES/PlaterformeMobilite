@@ -44,7 +44,7 @@ class TaskCatalogAPITestCase(APITestCase):
         TaskCatalog.objects.create(name='Archived', vehicle_types=['voiture'], archived=True)
         response = self.client.get('/api/garage/task-catalog/')
         self.assertEqual(response.status_code, 200)
-        names = [t['name'] for t in response.data['results']]
+        names = [t['name'] for t in response.data]
         self.assertIn('Active', names)
         self.assertNotIn('Archived', names)
 
@@ -53,7 +53,7 @@ class TaskCatalogAPITestCase(APITestCase):
         TaskCatalog.objects.create(name='Both', vehicle_types=['voiture', 'scouter'])
         TaskCatalog.objects.create(name='Scouter only', vehicle_types=['scouter'])
         response = self.client.get('/api/garage/task-catalog/?vehicle_types=voiture')
-        names = [t['name'] for t in response.data['results']]
+        names = [t['name'] for t in response.data]
         self.assertIn('Voiture only', names)
         self.assertIn('Both', names)
         self.assertNotIn('Scouter only', names)
@@ -63,7 +63,7 @@ class TaskCatalogAPITestCase(APITestCase):
         TaskCatalog.objects.create(name='Both', vehicle_types=['voiture', 'scouter'])
         TaskCatalog.objects.create(name='Scouter only', vehicle_types=['scouter'])
         response = self.client.get('/api/garage/task-catalog/?vehicle_types=scouter')
-        names = [t['name'] for t in response.data['results']]
+        names = [t['name'] for t in response.data]
         self.assertNotIn('Voiture only', names)
         self.assertIn('Both', names)
         self.assertIn('Scouter only', names)
@@ -72,22 +72,30 @@ class TaskCatalogAPITestCase(APITestCase):
         TaskCatalog.objects.create(name='Voiture only', vehicle_types=['voiture'])
         TaskCatalog.objects.create(name='Scouter only', vehicle_types=['scouter'])
         response = self.client.get('/api/garage/task-catalog/?vehicle_types=voiture&vehicle_types=scouter')
-        names = [t['name'] for t in response.data['results']]
+        names = [t['name'] for t in response.data]
         self.assertIn('Voiture only', names)
         self.assertIn('Scouter only', names)
+
+    def test_list_not_paginated(self):
+        for i in range(12):
+            TaskCatalog.objects.create(name=f'Tache {i:02d}', vehicle_types=['voiture'])
+        response = self.client.get('/api/garage/task-catalog/')
+        self.assertEqual(response.status_code, 200)
+        self.assertIsInstance(response.data, list)
+        self.assertEqual(len(response.data), 12)
 
     def test_list_returns_icon(self):
         TaskCatalog.objects.create(name='Defaut', vehicle_types=['voiture'])
         TaskCatalog.objects.create(name='Vidange', vehicle_types=['voiture'], icon='oil')
         response = self.client.get('/api/garage/task-catalog/')
-        icons = {t['name']: t['icon'] for t in response.data['results']}
+        icons = {t['name']: t['icon'] for t in response.data}
         self.assertEqual(icons, {'Defaut': 'tool', 'Vidange': 'oil'})
 
     def test_archived_field_not_in_response(self):
         TaskCatalog.objects.create(name='Task', vehicle_types=['voiture'])
         response = self.client.get('/api/garage/task-catalog/')
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn('archived', response.data['results'][0])
+        self.assertNotIn('archived', response.data[0])
 
     def test_unauthenticated_returns_401(self):
         self.client.force_authenticate(user=None)

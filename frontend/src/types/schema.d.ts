@@ -2453,21 +2453,6 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Payment"][];
         };
-        PaginatedTaskCatalogList: {
-            /** @example 123 */
-            count: number;
-            /**
-             * Format: uri
-             * @example http://api.example.org/accounts/?offset=400&limit=100
-             */
-            next?: string | null;
-            /**
-             * Format: uri
-             * @example http://api.example.org/accounts/?offset=200&limit=100
-             */
-            previous?: string | null;
-            results: components["schemas"]["TaskCatalog"][];
-        };
         PaginatedTechnicalControlList: {
             /** @example 123 */
             count: number;
@@ -5527,10 +5512,6 @@ export interface operations {
     api_garage_task_catalog_list: {
         parameters: {
             query?: {
-                /** @description Number of results to return per page. */
-                limit?: number;
-                /** @description The initial index from which to return the results. */
-                offset?: number;
                 /**
                  * @description Types de véhicules concernés (ex: ["voiture", "scouter"])
                  *
@@ -5550,7 +5531,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaginatedTaskCatalogList"];
+                    "application/json": components["schemas"]["TaskCatalog"][];
                 };
             };
         };
