@@ -32,14 +32,14 @@ REFERENT_API_APPS = [
     'admin', 'api', 'auth', 'bugtracker', 'contenttypes', 'core', 'db', 'dbbackup_admin', 'inappcom', 'sessions',
 ]
 
-# (email, prénom, nom, groupes, actions)
+# (email, prénom, nom, groupes, actions). Groupes additifs : un « Responsable … » a aussi le groupe de base
 TEST_USERS = [
     ('referent1', 'Camille', 'Roux', ['Référents'], [GARRIGUES]),
     ('referent2', 'Nadia', 'Perrin', ['Référents'], [EN_CHEMIN]),
-    ('responsable-referents', 'Thomas', 'Vidal', ['Responsable référents'], [GARRIGUES, EN_CHEMIN]),
+    ('responsable-referents', 'Thomas', 'Vidal', ['Référents', 'Responsable référents'], [GARRIGUES, EN_CHEMIN]),
     ('garagiste1', 'Karim', 'Benali', ['Garagiste'], [GARRIGUES, EN_CHEMIN]),
     ('garagiste2', 'Julie', 'Marchand', ['Garagiste'], [GARRIGUES, EN_CHEMIN]),
-    ('responsable-garagiste', 'Mohamed', 'Amrani', ['Responsable garagiste'], [GARRIGUES, EN_CHEMIN]),
+    ('responsable-garagiste', 'Mohamed', 'Amrani', ['Garagiste', 'Responsable garagiste'], [GARRIGUES, EN_CHEMIN]),
 ]
 
 # (action, type, marque, modèle, couleur, année, carburant, boîte, immatriculation, kilométrage actuel)
