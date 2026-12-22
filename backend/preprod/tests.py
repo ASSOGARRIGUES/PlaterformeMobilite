@@ -46,8 +46,11 @@ class GuardsTests(TestCase):
 class SeedTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        from unittest import mock
         run_out = StringIO()
-        call_command(SeedCommand(), stdout=run_out)
+        # Le superutilisateur ne vient que de l'environnement : on l'en retire pour des comptes stables
+        with mock.patch.dict('os.environ', {'DEFAULT_SUPER_EMAIL': '', 'DEFAULT_SUPER_PASSWORD': ''}):
+            call_command(SeedCommand(), stdout=run_out)
         cls.output = run_out.getvalue()
 
     def test_counts(self):
@@ -107,7 +110,9 @@ class SeedTests(TestCase):
             call_command(SeedCommand())
 
     def test_reset_rebuilds_the_dataset(self):
-        run(ResetCommand(), '--yes')
+        from unittest import mock
+        with mock.patch.dict('os.environ', {'DEFAULT_SUPER_EMAIL': '', 'DEFAULT_SUPER_PASSWORD': ''}):
+            run(ResetCommand(), '--yes')
         self.assertEqual(Vehicle.objects.count(), len(VEHICLES))
         self.assertEqual(get_user_model().objects.filter(email__endswith='@example.com').count(), len(TEST_USERS))
 
