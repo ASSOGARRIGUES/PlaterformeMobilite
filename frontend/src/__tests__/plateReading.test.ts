@@ -48,6 +48,10 @@ describe('betterRejected', () => {
     expect(betterRejected(null, { plate: 'AB12', conf: 0.8 })).toBeNull()
     expect(betterRejected(null, { plate: '', conf: 0 })).toBeNull()
   })
+  it('caractères non lus retirés, et non comptés', () => {
+    expect(betterRejected(null, { plate: 'AB_23CD', conf: 0.6 })?.plate).toBe('AB23CD')
+    expect(betterRejected(null, { plate: 'AB__3C', conf: 0.6 })).toBeNull()
+  })
 })
 
 describe('scanZone : partie visible sous object-fit: cover', () => {

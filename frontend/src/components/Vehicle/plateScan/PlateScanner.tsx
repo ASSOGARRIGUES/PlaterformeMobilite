@@ -85,7 +85,7 @@ function ScannerView({ onType, onFound }: ViewProps) {
           </NoVehicle>
         </BottomCard>
       )}
-      {failed && <BottomCard label="Recherche impossible"><SearchFailed read onRetry={retry} isRetrying={isRetrying} /></BottomCard>}
+      {failed && <BottomCard label="Recherche impossible"><SearchFailed read onRetry={retry} isRetrying={isRetrying}>{typeButton}</SearchFailed></BottomCard>}
     </Box>
   )
 }

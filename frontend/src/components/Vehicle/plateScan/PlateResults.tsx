@@ -75,7 +75,7 @@ export const NoVehicle = ({ title = 'Aucun véhicule', hint = "Vérifiez la plaq
 )
 
 /** La recherche a échoué (réseau, serveur) : ce n'est pas « Aucun véhicule ». */
-export const SearchFailed = ({ onRetry, isRetrying, read }: { onRetry: () => void; isRetrying: boolean; read?: boolean }) => (
+export const SearchFailed = ({ onRetry, isRetrying, read, children }: { onRetry: () => void; isRetrying: boolean; read?: boolean; children?: ReactNode }) => (
   <Stack gap={10} align="center" ta="center" role="alert">
     <Box w={60} h={60} bg="red.0" c="red.8" style={{ borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <IconWifiOff size={34} aria-hidden />
@@ -85,6 +85,7 @@ export const SearchFailed = ({ onRetry, isRetrying, read }: { onRetry: () => voi
     <Button color="cyan.9" size="md" mih={56} fullWidth leftSection={<IconRefresh size={24} />} loading={isRetrying} onMouseDown={keepFocus} onClick={onRetry}>
       Réessayer
     </Button>
+    {children}
   </Stack>
 )
 

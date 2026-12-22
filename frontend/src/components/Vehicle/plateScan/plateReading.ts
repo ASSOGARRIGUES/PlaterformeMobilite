@@ -34,9 +34,11 @@ export function confirmedPlate(readings: (string | null)[]) {
   return last && recent.filter((plate) => plate === last).length >= 2 ? last : null
 }
 
-/** Meilleure lecture refusée : la plus sûre, assez longue pour aider à taper. */
-export const betterRejected = (best: Reading | null, reading: Reading) =>
-  reading.plate.length >= MIN_REJECTED_CHARS && reading.conf > (best?.conf ?? 0) ? reading : best
+/** Meilleure lecture refusée : la plus sûre, assez longue pour aider à taper, sans les caractères non lus (« _ »). */
+export function betterRejected(best: Reading | null, { plate, conf }: Reading): Reading | null {
+  const known = plate.replace(/_/g, '')
+  return known.length >= MIN_REJECTED_CHARS && conf > (best?.conf ?? 0) ? { plate: known, conf } : best
+}
 
 type Size = { width: number; height: number }
 

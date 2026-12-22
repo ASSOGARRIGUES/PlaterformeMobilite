@@ -111,6 +111,59 @@ describe('Bouton + : plaque scannée (story 9.3)', () => {
     expect(options.active).toBe(false)
   })
 
+  it('pré-remplissage refermé sans y toucher : champ vidé, pas de carte, la lecture reprend', async () => {
+    status = 'unsure'
+    rejected = 'AB-123-CD'
+    renderPlus()
+    act(() => plate().focus())
+    await screen.findByText(/Renault Clio/)
+    act(() => plate().blur())
+    expect(plate().value).toBe('')
+    expect(screen.queryByText('Commencer le contrôle')).toBeNull()
+    await waitFor(() => expect(options.active).toBe(true))
+  })
+
+  it('pré-remplissage : la ligne touchée ouvre la carte ; corrigé, il reste', async () => {
+    status = 'unsure'
+    rejected = 'AB-123-CD'
+    renderPlus()
+    act(() => plate().focus())
+    fireEvent.click(await screen.findByText(/Renault Clio/))
+    await screen.findByText('Commencer le contrôle')
+    expect(plate().value).toBe('AB-123-CD')
+    cleanup()
+    renderPlus()
+    act(() => plate().focus())
+    fireEvent.change(plate(), { target: { value: 'AB-12' } })
+    act(() => plate().blur())
+    expect(plate().value).toBe('AB-12')
+  })
+
+  it('fiche en cours de création : ni « Scanner à nouveau », ni changement de plaque', async () => {
+    const ui = (isCreating: boolean) => <MantineProvider><MemoryRouter><StartByPlate kind="inspection" start={start} isCreating={isCreating} /></MemoryRouter></MantineProvider>
+    const { rerender } = render(ui(false))
+    confirm('AB-123-CD')
+    await screen.findByText('Scanner à nouveau')
+    rerender(ui(true))
+    expect(screen.queryByText('Scanner à nouveau')).toBeNull()
+    act(() => plate().focus())
+    expect(document.activeElement).not.toBe(plate())
+    expect(plate().value).toBe('AB-123-CD')
+    expect(screen.getByLabelText('Véhicule trouvé')).toBeTruthy()
+  })
+
+  it('ligne touchée puis recherche en échec : la carte seule', async () => {
+    renderPlus()
+    act(() => plate().focus())
+    fireEvent.change(plate(), { target: { value: 'AB12' } })
+    const row = await screen.findByText(/Renault Clio/)
+    failing = true
+    fireEvent.click(row)
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)) })
+    expect(screen.getByText('Commencer le contrôle')).toBeTruthy()
+    expect(screen.queryByText('Recherche impossible')).toBeNull()
+  })
+
   it('champ déjà commencé : la lecture refusée ne le remplace pas', () => {
     renderPlus()
     act(() => plate().focus())
@@ -171,7 +224,7 @@ describe('Bouton + : plaque scannée (story 9.3)', () => {
   it('lecture indisponible : la saisie reste, pas de « Scanner à nouveau »', async () => {
     status = 'unavailable'
     renderPlus()
-    expect(screen.getByText('Lecture indisponible : tapez la plaque')).toBeTruthy()
+    expect(screen.getByText('Lecture indisponible : tapez la plaque').closest('[role="status"]')).toBeTruthy()
     expect(screen.queryByText('Visez la plaque')).toBeNull()
     act(() => plate().focus())
     fireEvent.change(plate(), { target: { value: 'ZZ999ZZ' } })
@@ -222,6 +275,15 @@ describe('Page Véhicules : scanner (story 9.3)', () => {
     open()
     confirm('ZZ-999-ZZ')
     await screen.findByText('Aucun véhicule')
+  })
+
+  it('recherche en échec : « Réessayer » ou « Taper la plaque »', async () => {
+    failing = true
+    open()
+    confirm('AB-123-CD')
+    await screen.findByText('Réessayer')
+    fireEvent.click(screen.getByText('Taper la plaque'))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Rechercher un véhicule')))
   })
 
   it('caméra refusée : dit, et on revient au champ', async () => {
