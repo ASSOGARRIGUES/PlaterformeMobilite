@@ -23,6 +23,7 @@ import { SaveButton } from '../../../components/SaveButton'
 import { InterventionShow } from './InterventionShow'
 import { MileageEntry } from '../../../types/garage'
 import { useStepBackButton } from '../../../hooks/garage/useStepBackButton'
+import { closeMaintenanceConfirmation, isMaintenanceConfirmationOpen } from '../../../hooks/garage/useBlockingPanel'
 import { showKeptNotification } from '../../../components/garage/start/startedNotification'
 
 // Même découpage 5 étapes sur mobile et desktop (cf. story 2.8 + revue mobile/desktop) : "Récapitulatif"
@@ -94,15 +95,20 @@ const InterventionStepper = () => {
       : null
 
   // Bouton retour du téléphone : l'étape précédente, pas la sortie de la fiche (revue de Simon, 22/12)
-  useStepBackButton(sheet?.status === 'open' && viewStep > 0, () => {
-    if (isSavingStep || isMutating) return
+  const leave = useStepBackButton(sheet?.status === 'open' && viewStep > 0, () => {
+    // Avertissement d'entretien ouvert : le retour le ferme (« Modifier la saisie »), l'étape ne bouge pas sous la modale
+    if (isMaintenanceConfirmationOpen()) {
+      closeMaintenanceConfirmation()
+      return
+    }
+    if (isSavingStep || isMutating || isValidating) return
     if (viewStep === 4) setRecapView(false)
     else void goToStep(activeStep - 1)
   })
 
   // Croix de la barre : la fiche reste ouverte, on la reprend plus tard
   const close = () => {
-    go({ to: '/garage' })
+    leave(() => go({ to: '/garage' }))
     if (vehicle) showKeptNotification('intervention', vehicle.imat)
   }
 

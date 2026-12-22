@@ -3,8 +3,8 @@ import { useDelete, useGetIdentity, useGo, useList } from '@refinedev/core'
 import { Badge, Box, Button, Group, Paper, ScrollArea, Stack, Text, UnstyledButton } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import {
-  IconArrowDown, IconBuilding, IconCameraOff, IconCarOff, IconCircleArrowRight, IconEraser, IconPlayerPause, IconPlayerPlay,
-  IconTrash,
+  IconAlertCircle, IconArrowDown, IconBuilding, IconCameraOff, IconCarOff, IconCircleArrowRight, IconEraser, IconPlayerPause, IconPlayerPlay,
+  IconRefresh, IconTrash,
 } from '@tabler/icons-react'
 import { PAGE_HEIGHT } from '../../layout/PageBar'
 import VehicleAvatar from '../../Vehicle/VehicleAvatar'
@@ -38,6 +38,7 @@ const KindChip = ({ kind, compact }: { kind: SheetKind; compact?: boolean }) => 
       c="white"
       p={6}
       pr={compact ? 6 : 12}
+      role={compact ? 'img' : undefined}
       aria-label={compact ? label : undefined}
       style={{ position: 'absolute', top: compact ? '50%' : 12, left: 12, zIndex: 3, borderRadius: 20, transform: compact ? 'translateY(-50%)' : undefined }}
     >
@@ -118,7 +119,8 @@ function FoundCard({ kind, vehicle, start, isCreating }: { kind: SheetKind; vehi
     pagination: { pageSize: 1 },
   })
   const open = data?.data?.[0]
-  const author = open && open.created_by?.id !== identity?.id ? humanizeFirstName(open.created_by?.first_name) : undefined
+  // Identité pas encore chargée : on ne sait pas si la fiche est d'un collègue, rien n'est nommé
+  const author = open && identity && open.created_by?.id !== identity.id ? humanizeFirstName(open.created_by?.first_name) : undefined
 
   const abandon = async () => {
     if (!open) return
@@ -202,6 +204,18 @@ const NoVehicle = ({ onClear }: { onClear: () => void }) => (
   </Stack>
 )
 
+/** La recherche a échoué (réseau, serveur) : ce n'est pas « Aucun véhicule ». */
+const SearchFailed = ({ onRetry }: { onRetry: () => void }) => (
+  <Stack gap={10} align="center" ta="center" role="alert">
+    <IconAlertCircle size={34} color="var(--mantine-color-red-8)" aria-hidden />
+    <Text fw={700} fz={17}>Recherche impossible</Text>
+    <Text size="sm" c="dimmed">Vérifiez la connexion.</Text>
+    <Button variant="default" mih={52} fullWidth leftSection={<IconRefresh size={20} />} onMouseDown={(event) => event.preventDefault()} onClick={onRetry}>
+      Réessayer
+    </Button>
+  </Stack>
+)
+
 /**
  * Démarrer une fiche par la plaque (story 9.1, R4 à R9) : l'image de la caméra arrière (elle ne lit rien en 9.1), la plaque
  * en bas ; la toucher ouvre la vue clavier et la liste des véhicules ; plaque complète d'un seul véhicule, ou ligne
@@ -219,7 +233,7 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
   const searched = normalizePlate(debounced)
   const { videoRef, state: camera } = useRearCamera(!focused)
 
-  const { data, isFetching, isFetched } = useList<Vehicle>({
+  const { data, isFetched, isError, refetch } = useList<Vehicle>({
     resource: 'vehicle',
     filters: [
       { field: 'plate', operator: 'eq', value: searched },
@@ -230,12 +244,15 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
     queryOptions: { enabled: searched.length >= MIN_CHARS },
     errorNotification: false,
   })
-  // Résultats de la saisie actuelle seulement (pas ceux de la frappe précédente)
-  const fresh = typed.length >= MIN_CHARS && searched === typed && isFetched && !isFetching
+  // Résultats de la saisie actuelle seulement (pas ceux de la frappe précédente). Un rechargement en arrière-plan (retour
+  // dans l'application) garde les résultats affichés : la carte et sa confirmation ne disparaissent pas
+  const fresh = typed.length >= MIN_CHARS && searched === typed && isFetched
+  const failed = fresh && isError && !data
   const vehicles = fresh ? data?.data ?? [] : []
+  const total = data?.total ?? vehicles.length
   const exact = vehicles.filter((vehicle) => isExactPlate(value, vehicle.imat))
   const found = focused ? null : picked ?? (exact.length === 1 ? exact[0] : null)
-  const none = fresh && vehicles.length === 0
+  const none = fresh && !failed && vehicles.length === 0
 
   // Plaque complète d'un seul véhicule : le clavier se ferme et la carte apparaît, une fois par plaque tapée (AC 12)
   const closedFor = useRef('')
@@ -284,7 +301,7 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
   // L'input garde le focus quand on touche une ligne ou un bouton : sinon la vue changerait sous le doigt
   const keepFocus = (event: MouseEvent) => event.preventDefault()
   const light = camera === 'unavailable'
-  const raised = !!found || (!focused && none)
+  const raised = !!found || (!focused && (none || failed))
   // Le champ reste le même élément dans toutes les vues (sinon il perdrait le focus, et le clavier se fermerait) :
   // seule la place de son conteneur change
   const platePlace: CSSProperties = focused
@@ -298,16 +315,15 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
         bg={light ? 'gray.0' : 'dark.8'}
         style={{ flex: focused ? 'none' : 1, position: 'relative', overflow: 'hidden', borderRadius: 12 }}
       >
-        {!light && (
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            muted
-            aria-hidden
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-          />
-        )}
+        {/* Toujours montée (cachée sans caméra) : une autorisation donnée plus tard trouve où afficher l'image */}
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          aria-hidden
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: light ? 'none' : undefined }}
+        />
         <KindChip kind={kind} compact={focused} />
         {!focused && !raised && (
           <Box style={{ position: 'absolute', left: 0, right: 0, top: '42%', transform: 'translateY(-50%)', zIndex: 2, display: 'flex', justifyContent: 'center' }}>
@@ -340,14 +356,17 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
         </Stack>
         {found && <FoundCard kind={kind} vehicle={found} start={start} isCreating={isCreating} />}
         {!focused && none && <BottomCard label="Aucun véhicule"><NoVehicle onClear={clear} /></BottomCard>}
+        {!focused && failed && <BottomCard label="Recherche impossible"><SearchFailed onRetry={() => void refetch()} /></BottomCard>}
       </Box>
       {focused && (
         <ScrollArea style={{ flex: 1 }} bg="white">
-          {none ? (
+          {failed ? (
+            <Box p="md"><SearchFailed onRetry={() => void refetch()} /></Box>
+          ) : none ? (
             <Box p="md"><NoVehicle onClear={clear} /></Box>
           ) : (
             <>
-              {vehicles.length > 1 && <Text size="sm" c="dimmed" fw={600} px="sm" pt={8} pb={4}>{vehicles.length} véhicules</Text>}
+              {vehicles.length > 1 && <Text size="sm" c="dimmed" fw={600} px="sm" pt={8} pb={4}>{total} véhicules</Text>}
               {vehicles.map((vehicle) => (
                 <UnstyledButton
                   key={vehicle.id}

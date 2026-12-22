@@ -64,8 +64,11 @@ type OpenSheet = { created_at: string; current_step?: number; created_by?: { id?
 
 /** « Contrôle déjà commencé par Paul il y a 2 heures · étape 4 · Éclairage » (R8, R9) ; « par » seulement pour un collègue. */
 export function alreadyStartedLabel(kind: SheetKind, sheet: OpenSheet, meId: number | undefined, now: dayjs.ConfigType = undefined) {
-  const author = sheet.created_by && sheet.created_by.id !== meId ? ` par ${humanizeFirstName(sheet.created_by.first_name)}` : ''
-  const since = dayjs(sheet.created_at).locale('fr').from(dayjs(now))
+  const author = sheet.created_by && meId !== undefined && sheet.created_by.id !== meId ? ` par ${humanizeFirstName(sheet.created_by.first_name)}` : ''
+  // Horloge du téléphone en retard : jamais « dans quelques secondes »
+  const reference = dayjs(now)
+  const created = dayjs(sheet.created_at)
+  const since = (created.isAfter(reference) ? reference : created).locale('fr').from(reference)
   const step = kind === 'inspection' ? ` · ${inspectionStepLabel(sheet.current_step)}` : ''
   return `${SHEET_KINDS[kind].alreadyStarted}${author} ${since}${step}`
 }

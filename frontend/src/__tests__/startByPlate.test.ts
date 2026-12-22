@@ -58,4 +58,12 @@ describe('alreadyStartedLabel', () => {
     const sheet = { created_at: '2026-12-19T12:00:00Z', current_step: 2, created_by: { id: 2, first_name: 'paul' } }
     expect(alreadyStartedLabel('intervention', sheet, 1, now)).toBe('Intervention déjà commencée par Paul il y a 3 jours')
   })
+  it("identité pas encore chargée : personne n'est nommé", () => {
+    const sheet = { created_at: '2026-12-22T10:00:00Z', created_by: { id: 2, first_name: 'paul' } }
+    expect(alreadyStartedLabel('intervention', sheet, undefined, now)).toBe('Intervention déjà commencée il y a 2 heures')
+  })
+  it("horloge du téléphone en retard : jamais dans le futur", () => {
+    const sheet = { created_at: '2026-12-22T12:00:30Z', created_by: { id: 1 } }
+    expect(alreadyStartedLabel('intervention', sheet, 1, now)).toBe('Intervention déjà commencée il y a quelques secondes')
+  })
 })

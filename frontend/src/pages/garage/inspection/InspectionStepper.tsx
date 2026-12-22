@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { useDelete, useGo } from '@refinedev/core'
 import { notifications } from '@mantine/notifications'
@@ -23,6 +23,7 @@ import { useStepBackButton } from '../../../hooks/garage/useStepBackButton'
 import { AbandonSheetConfirm } from '../../../components/garage/start/AbandonSheetConfirm'
 import { showKeptNotification } from '../../../components/garage/start/startedNotification'
 import { useWearInput } from '../../../hooks/garage/useWearInput'
+import { closeMaintenanceConfirmation, isMaintenanceConfirmationOpen } from '../../../hooks/garage/useBlockingPanel'
 import { INSPECTION_STEP_COUNT, INSPECTION_STEP_LABELS, WEAR_STEP } from '../../../hooks/garage/inspectionStepperUtils'
 
 dayjs.extend(relativeTime)
@@ -70,29 +71,44 @@ const InspectionStepper = () => {
 
   // Bouton retour du téléphone : l'étape précédente, pas la sortie de la fiche (revue de Simon, 22/12)
   const editing = s.sheet?.status === 'open' && !s.isDone && !s.isExpired
-  useStepBackButton(editing && (s.recapView || s.activeStep > 0), () => {
-    if (!s.isBusy) void s.goBack()
+  const leave = useStepBackButton(editing && (s.recapView || s.activeStep > 0), () => {
+    // Avertissement d'entretien ouvert : le retour le ferme (« Modifier la saisie »), l'étape ne bouge pas sous la modale
+    if (isMaintenanceConfirmationOpen()) closeMaintenanceConfirmation()
+    else if (!s.isBusy) void s.goBack()
   })
 
-  // Croix de la barre : la fiche reste ouverte, on la reprend plus tard
+  // Croix de la barre : l'étape en cours est écrite, la fiche reste ouverte, on la reprend plus tard ; échec : on reste
   const close = () => {
-    s.goHome()
-    if (s.sheet) showKeptNotification('inspection', s.sheet.vehicle.imat)
+    const imat = s.sheet?.vehicle.imat
+    const exit = () => {
+      leave(s.goHome)
+      if (imat) showKeptNotification('inspection', imat)
+    }
+    if (editing) void s.saveCurrentStep(exit)
+    else exit()
   }
 
   // « Abandonner » : supprimer la fiche ouverte, après confirmation. On quitte la fiche avant de la supprimer (sinon elle
   // se recharge et répond 404) ; échec : on y revient, elle reste ouverte
   const { mutateAsync: remove } = useDelete()
   const [confirmingAbandon, setConfirmingAbandon] = useState(false)
-  const abandon = async () => {
+  // Un seul envoi : un second toucher pendant la fermeture de la modale enverrait un second DELETE (404)
+  const abandoningRef = useRef(false)
+  const abandon = () => {
+    if (abandoningRef.current) return
+    abandoningRef.current = true
     setConfirmingAbandon(false)
-    go({ to: '/garage', type: 'replace' })
-    try {
-      await remove({ resource: 'garage/inspection', id: sheetId, successNotification: false, errorNotification: false })
-    } catch {
-      notifications.show({ color: 'red', message: "Impossible d'abandonner la fiche. Elle reste ouverte." })
-      go({ to: `/garage/inspection/${sheetId}`, type: 'replace' })
-    }
+    leave(async () => {
+      go({ to: '/garage', type: 'replace' })
+      try {
+        await remove({ resource: 'garage/inspection', id: sheetId, successNotification: false, errorNotification: false })
+      } catch {
+        notifications.show({ color: 'red', message: "Impossible d'abandonner la fiche. Elle reste ouverte." })
+        go({ to: `/garage/inspection/${sheetId}`, type: 'replace' })
+      } finally {
+        abandoningRef.current = false
+      }
+    })
   }
 
   if (s.loadFailed) {
@@ -362,7 +378,7 @@ const InspectionStepper = () => {
         imat={vehicle.imat}
         isAbandoning={false}
         onCancel={() => setConfirmingAbandon(false)}
-        onConfirm={() => void abandon()}
+        onConfirm={abandon}
       />
     </>
   )

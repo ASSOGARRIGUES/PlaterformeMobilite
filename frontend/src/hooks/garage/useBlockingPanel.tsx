@@ -94,6 +94,10 @@ const WARNING_ID = 'maintenance-warning'
 /** Ferme l'avertissement comme « Modifier la saisie » (rien n'est envoyé) : au démontage du stepper (retour Android). */
 export const closeMaintenanceConfirmation = () => closeModal(WARNING_ID)
 
+let warningOpen = false
+/** Vrai tant que l'avertissement est affiché : le retour du téléphone le ferme au lieu de reculer d'une étape (story 9.1). */
+export const isMaintenanceConfirmationOpen = () => warningOpen
+
 /** Réponse 200 de validate/ qui demande une confirmation au lieu de valider la fiche (story 4.6). */
 export function isConfirmationRequest(data: unknown): data is MaintenanceConfirmation {
   return (data as Partial<MaintenanceConfirmation> | undefined)?.requires_confirmation === true
@@ -104,13 +108,17 @@ export function isConfirmationRequest(data: unknown): data is MaintenanceConfirm
 export function askMaintenanceConfirmation(request: MaintenanceConfirmation, vehicleImat: string): Promise<boolean> {
   return new Promise((resolve) => {
     let confirmed = false
+    warningOpen = true
     openModal({
       modalId: WARNING_ID,
       centered: true,
       withCloseButton: false,
       padding: 'lg',
       closeOnClickOutside: false,
-      onClose: () => resolve(confirmed),
+      onClose: () => {
+        warningOpen = false
+        resolve(confirmed)
+      },
       children: (
         <MaintenanceWarningModal
           conditions={request.blocking_conditions}

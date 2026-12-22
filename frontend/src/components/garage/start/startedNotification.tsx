@@ -9,11 +9,22 @@ export const startedNotificationsStore = createNotificationsStore()
 
 type Started = { kind: SheetKind; id: number; imat: string; onUndo: () => void }
 
-export const startedNotificationId = (kind: SheetKind) => `sheet-started-${kind}`
+// Un seul « commencé » à la fois, lié à sa fiche : il disparaît dès qu'on la quitte (« Annuler » ailleurs supprimerait une
+// fiche que l'utilisateur a gardée). Un seul « gardé » à la fois aussi. Ids uniques : Mantine ignore un `show` dont l'id
+// est déjà affiché.
+let started: { id: string; path: string } | null = null
+let keptId: string | null = null
+
+const hideStarted = () => {
+  if (started) notifications.hide(started.id, startedNotificationsStore)
+  started = null
+}
 
 /** Message lancé après la navigation vers la fiche créée : il porte tout ce qu'il faut pour « Annuler » (la vue est démontée). */
-export function showStartedNotification({ kind, imat, onUndo }: Started) {
-  const id = startedNotificationId(kind)
+export function showStartedNotification({ kind, id: sheetId, imat, onUndo }: Started) {
+  hideStarted()
+  const id = `sheet-started-${kind}-${sheetId}`
+  started = { id, path: `${SHEET_KINDS[kind].route}/${sheetId}` }
   notifications.show(
     {
       id,
@@ -32,7 +43,7 @@ export function showStartedNotification({ kind, imat, onUndo }: Started) {
             px={8}
             style={{ flexShrink: 0 }}
             onClick={() => {
-              notifications.hide(id, startedNotificationsStore)
+              hideStarted()
               onUndo()
             }}
           >
@@ -48,9 +59,10 @@ export function showStartedNotification({ kind, imat, onUndo }: Started) {
 /** « Contrôle gardé » : la fiche a été fermée par la croix de la barre, elle reste ouverte et se reprend plus tard
  * (story 9.1, revue de Simon du 22/12). Même place que « commencé », en haut. */
 export function showKeptNotification(kind: SheetKind, imat: string) {
-  notifications.show(
+  hideStarted()
+  if (keptId) notifications.hide(keptId, startedNotificationsStore)
+  keptId = notifications.show(
     {
-      id: `sheet-kept-${kind}`,
       autoClose: 4000,
       color: SHEET_KINDS[kind].mantineColor,
       icon: <IconCircleCheck size={22} aria-hidden />,
@@ -64,4 +76,9 @@ export function showKeptNotification(kind: SheetKind, imat: string) {
     },
     startedNotificationsStore,
   )
+}
+
+/** Retire « commencé » si l'on n'est plus sur sa fiche (appelé à chaque changement de page). */
+export function hideStartedIfLeft(pathname: string) {
+  if (started && pathname !== started.path) hideStarted()
 }

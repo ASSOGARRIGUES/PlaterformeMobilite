@@ -28,7 +28,7 @@ export function useRearCamera(active: boolean) {
     }
     let cancelled = false
     let stream: MediaStream | null = null
-    const video = videoRef.current
+    let video: HTMLVideoElement | null = null
     navigator.mediaDevices
       .getUserMedia({ video: { facingMode: 'environment' }, audio: false })
       .then((media) => {
@@ -37,6 +37,8 @@ export function useRearCamera(active: boolean) {
           return
         }
         stream = media
+        // Lue ici, pas au lancement : la `<video>` peut avoir été montée pendant la demande d'autorisation
+        video = videoRef.current
         if (video) video.srcObject = media
         setState('live')
       })

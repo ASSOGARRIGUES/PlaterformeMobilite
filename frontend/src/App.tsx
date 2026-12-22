@@ -27,7 +27,7 @@ import ContractIcon from "./assets/contract.svg";
 import ContractShow from "./pages/contract/ContractShow";
 import ContractForm from "./pages/contract/ContractForm";
 import {Notifications} from "@mantine/notifications";
-import {startedNotificationsStore} from "./components/garage/start/startedNotification";
+import {StartedNotifications} from "./components/garage/start/StartedNotifications";
 import {Authenticated} from "./components/forkedFromRefine/Authenticated";
 import dayjs from "dayjs";
 import customParseFormat from "dayjs/plugin/customParseFormat";
@@ -103,7 +103,7 @@ function App() {
                 <ModalsProvider>
                     <Notifications position="bottom-right" zIndex={9999}/>
                     {/* « Contrôle commencé · Annuler » (story 9.1) : en haut, pour ne pas couvrir les boutons du bas de la fiche */}
-                    <Notifications store={startedNotificationsStore} position="top-center" zIndex={9999} style={{top: 'calc(64px + env(safe-area-inset-top))'}}/>
+                    <StartedNotifications/>
                     <Refine
                         dataProvider={dataProvider(API_URL)}
                         routerProvider={routerBindings}

@@ -446,6 +446,9 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
 
   const goHome = () => go({ to: '/garage' })
 
+  /** Croix « Fermer » : écrit l'étape en cours (comme un retour, sans les dégâts) puis `onSaved` ; échec : on reste. */
+  const saveCurrentStep = (onSaved: () => void) => transition(activeStep, onSaved, false)
+
   return {
     sheet,
     vehicle,
@@ -485,5 +488,6 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
     jumpToStep,
     validateSheet,
     goHome,
+    saveCurrentStep,
   }
 }

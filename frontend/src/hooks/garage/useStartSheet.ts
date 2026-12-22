@@ -63,7 +63,8 @@ export function useStartSheet(kind: SheetKind) {
   }
 
   // Une fiche du même type a été ouverte sur ce véhicule entre-temps : on l'ouvre
-  const { data: conflictData, isFetched: conflictFetched } = useList({
+  // Même requête que la carte du véhicule : on attend la réponse fraîche, pas le « aucune fiche » gardé en cache
+  const { data: conflictData, isFetched: conflictFetched, isFetching: conflictFetching, isError: conflictFailed } = useList({
     resource,
     filters: [
       { field: 'vehicle', operator: 'eq', value: conflictVehicle },
@@ -73,15 +74,17 @@ export function useStartSheet(kind: SheetKind) {
     queryOptions: { enabled: conflictVehicle != null },
   })
   useEffect(() => {
-    if (conflictVehicle == null || !conflictFetched) return
+    if (conflictVehicle == null || !conflictFetched || conflictFetching) return
     const existing = conflictData?.data?.[0]
     if (existing) go({ to: `${route}/${existing.id}`, type: 'replace' })
     else {
       setConflictVehicle(null)
-      setError(genericError)
+      // Recherche en échec : on peut réessayer. Sinon, le 400 a une autre cause (véhicule archivé ou hors de portée) :
+      // réessayer rejouerait la même erreur
+      setError(conflictFailed ? genericError : { message: `Impossible de créer la fiche ${of} sur ce véhicule.`, canRetry: false })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conflictVehicle, conflictData, conflictFetched])
+  }, [conflictVehicle, conflictData, conflictFetched, conflictFetching])
 
   const retry = () => {
     setError(null)
