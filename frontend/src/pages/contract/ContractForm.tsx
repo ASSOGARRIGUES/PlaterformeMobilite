@@ -54,6 +54,7 @@ import {PageBar} from "../../components/layout/PageBar";
 import {useGoBack} from "../../hooks/useReturnTo";
 import BeneficiaryBadge from "../../components/beneficiary/BeneficiaryBadge";
 import {useContractBlockingCheck} from "../../hooks/contract/useContractBlockingCheck";
+import {useUserActions} from "../../context/UserActionsProvider";
 
 // ---------------------------------------------------------------------------
 // ContractForm — handles both creation and renewal in a single component.
@@ -65,6 +66,8 @@ const ContractForm = () => {
     const {id} = useParsed();
     const isRenew = id !== undefined;
     const goBack = useGoBack(isRenew ? `/contract/${id}` : "/contract");
+    // Story 5.3 : la liste des véhicules couvre toutes les Actions d'un garagiste ; un contrat reste sur l'Action courante
+    const {current_action} = useUserActions();
 
     const apiUrl = useApiUrl();
     const {mutateAsync: renewMutate, isLoading: isRenewSaving} = useCustomMutation<Contract>();
@@ -611,7 +614,10 @@ const ContractForm = () => {
                 value={vehicleValue}
                 {...vehicleInputProps}
                 error={errors.vehicle}
-                filters={[{field: "status", operator: "in", value: ["available"]}]}
+                filters={[
+                    {field: "status", operator: "in", value: ["available"]},
+                    ...(current_action ? [{field: "action", operator: "eq" as const, value: current_action.id}] : []),
+                ]}
                 onChangeCompleteVehicle={setSelectedVehicle}
             />
             <NumberInput

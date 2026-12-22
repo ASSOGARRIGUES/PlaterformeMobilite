@@ -14,7 +14,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.filters import SearchFilter, OrderingFilter
 from rest_framework.response import Response
 
-from .filters import StableOrderingFilter, VehicleFilter
+from .filters import StableOrderingFilter, VehicleFilter, VehicleSearchFilter
 from .permissions import CanAddContract, CanViewContract, ModelPermissionsWithView
 from .models import Vehicle, Beneficiary, Contract, Parking, Payment
 from .serializers import VehicleSerializer, BeneficiarySerializer, ContractSerializer, UserSerializer, \
@@ -153,7 +153,7 @@ class VehicleViewSet(ArchivableModelViewSet):
     serializer_class = VehicleSerializer
     permission_classes = (permissions.DjangoModelPermissions,)
 
-    filter_backends = [SearchFilter, StableOrderingFilter, DjangoFilterBackend]
+    filter_backends = [VehicleSearchFilter, StableOrderingFilter, DjangoFilterBackend]
     search_fields = ['brand', 'fleet_id', 'fuel_type', 'imat', 'kilometer', 'modele', 'status', 'transmission', 'type', 'year', 'color']
     filterset_class = VehicleFilter
 
@@ -168,10 +168,31 @@ class VehicleViewSet(ArchivableModelViewSet):
                 to_attr='prefetched_technical_controls',
             ),
         )
+        if self.action in ('retrieve', 'list', 'update', 'partial_update', 'archive', 'unarchive', 'get_archived'):
+            # Story 5.3 : lecture, modification et archivage sur toutes ses Actions avec garage.view_all_actions (le
+            # garagiste n'a pas de sélecteur d'Action) ; transfert et suppression restent sur l'Action courante
+            from garage.scope import garage_actions
+            return queryset.filter(action__in=garage_actions(self.request.user))
         user_currect_action = self.request.user.current_action
         if user_currect_action:
             return queryset.filter(action=user_currect_action)
         return queryset.none()
+
+    def list(self, request, *args, **kwargs):
+        # Story 5.3 : « À faire » calculé sur la page renvoyée seulement, en un nombre constant de requêtes
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        records = list(page if page is not None else queryset)
+        context = self.get_serializer_context()
+        if request.user.has_perm('garage.view_vehicle'):
+            from garage.alerts import get_fleet_alerts
+            # Véhicules archivés : rien « À faire », comme au tableau de bord
+            active = [record for record in records if not record.archived]
+            context['vehicle_alerts'] = {alert['vehicle_id']: alert for alert in get_fleet_alerts(active)}
+        serializer = self.get_serializer_class()(records, many=True, context=context)
+        if page is not None:
+            return self.get_paginated_response(serializer.data)
+        return Response(serializer.data)
 
     def get_serializer_class(self):
         if self.action in MUTATION_ACTION:
@@ -204,6 +225,12 @@ class VehicleViewSet(ArchivableModelViewSet):
         if instance.status == "rented":
             return False, {"error": "bad_status", "message": "Le véhicule est actuellement à dispo", "details": []}
 
+        # Story 5.3 : l'archivage archive aussi ses contrats. Sans api.change_contract (garagistes), refusé dès qu'il en
+        # a, avant la liste des contrats impayés (pas de données de contrat pour qui ne les voit pas)
+        if not self.request.user.has_perm('api.change_contract') and instance.contracts.filter(archived=False).exists():
+            return False, {"error": "contracts_permission", "details": [],
+                           "message": "Ce véhicule est encore enregistré sur des contrats non archivés."}
+
         # retrieve related contracts
         error = []
         for contract in instance.contracts.filter(archived=False):
@@ -221,6 +248,16 @@ class VehicleViewSet(ArchivableModelViewSet):
         from garage.notifications import schedule_refresh
         schedule_refresh(pk)
         return response
+
+    @action(detail=True, methods=['patch'])
+    def unarchive(self, request, pk=None):
+        # Story 5.3 : le désarchivage désarchive aussi ses contrats, même règle que l'archivage
+        if not request.user.has_perm('api.change_contract') and self.get_object().contracts.exists():
+            # Même forme que le refus d'archivage (validate_archived)
+            return Response({'error': 'contracts_permission', 'details': [],
+                             'message': "Ce véhicule a des contrats : seul un référent peut le désarchiver."},
+                            status=400)
+        return super().unarchive(request, pk)
 
     @action(detail=False, methods=['get'])
     def get_all_ids(self, request):

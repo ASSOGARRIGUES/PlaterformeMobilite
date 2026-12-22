@@ -26,6 +26,8 @@ def _setup_garage_groups(sender, **kwargs):
     GROUPS_PERMISSIONS = {
         'Garagiste': [
             'view_dashboard', 'view_vehicle', 'manage_intervention', 'manage_inspection',
+            # Story 5.3 : toutes ses Actions, sans changer d'Action (les référents restent sur l'Action courante)
+            'view_all_actions',
             'add_technicalcontrol', 'view_technicalcontrol', 'change_vehicle_status',
             # Entrée « Interventions » du menu (story 5.2 : /garage n'y mène plus)
             'view_interventionsheet',
@@ -53,6 +55,9 @@ def _setup_garage_groups(sender, **kwargs):
         'inappcom.change_inappbroadcast', 'inappcom.view_inappbroadcast',
     ]
     APP_PERMISSIONS = {
+        # Story 5.3 : entrée « Véhicules » du menu, modification et archivage des véhicules ; les seuls droits api.*
+        # des garagistes
+        'Garagiste': ['api.view_vehicle', 'api.change_vehicle'],
         'Référents': REFERENT_APP_PERMISSIONS,
     }
 

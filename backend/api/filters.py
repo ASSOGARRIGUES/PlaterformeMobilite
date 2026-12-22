@@ -1,7 +1,8 @@
 import django_filters
-from django.db.models import Q
+from django.db.models import Q, Value
+from django.db.models.functions import Replace, Upper
 from django_filters.rest_framework import FilterSet
-from rest_framework.filters import OrderingFilter
+from rest_framework.filters import OrderingFilter, SearchFilter
 
 from .models import Vehicle
 
@@ -47,6 +48,7 @@ class VehicleFilter(OrFilterSet):
         fields = {
             'id': ["in", "exact"],
             'fleet_id': ["in", "exact"],
+            'action': ["in", "exact"],
             'status': ["in", "exact"],
             'contracts': ["in", "exact"],
             'fuel_type': ["in", "exact"],
@@ -57,3 +59,19 @@ class VehicleFilter(OrFilterSet):
 
 
 
+
+
+class VehicleSearchFilter(SearchFilter):
+    """Recherche habituelle, plus la plaque normalisée (story 5.3) : « ab123 », « AB 123 » et « AB-123 » trouvent
+    AB-123-CD comme AB123CD. Comparaison en base, sur la saisie brute normalisée."""
+
+    def filter_queryset(self, request, queryset, view):
+        from garage.plates import normalize_plate
+
+        found = super().filter_queryset(request, queryset, view)
+        plate = normalize_plate(request.query_params.get(self.search_param, ''))
+        if not plate:
+            return found
+        normalized = Upper(Replace(Replace('imat', Value('-'), Value('')), Value(' '), Value('')))
+        by_plate = queryset.annotate(imat_norm=normalized).filter(imat_norm__contains=plate)
+        return queryset.filter(Q(pk__in=found.values('pk')) | Q(pk__in=by_plate.values('pk')))

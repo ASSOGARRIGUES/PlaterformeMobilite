@@ -26,6 +26,7 @@ Les permissions s'attribuent par **groupe**. Quatre groupes existent. Ils sont r
 |---|:-:|:-:|:-:|:-:|
 | `view_dashboard` | ✅ | — | ✅ | — |
 | `view_vehicle` | ✅ | — | ✅ | — |
+| `view_all_actions` | ✅ | — | — | — |
 | `manage_intervention` | ✅ | — | — | — |
 | `manage_inspection` | ✅ | — | — | — |
 | `change_vehicle_status` | ✅ | — | — | — |
@@ -37,26 +38,30 @@ Les permissions s'attribuent par **groupe**. Quatre groupes existent. Ils sont r
 | `view_technicalcontrol` | ✅ | — | ✅ | — |
 | `add_technicalcontrol` | ✅ | — | — | — |
 | `change_technicalcontrol` | — | ✅ | — | — |
-| `api.*` : bénéficiaires, contrats, parkings, paiements, véhicules (ajout, modification, suppression, lecture) | — | — | ✅ | — |
+| `api.view_vehicle`, `api.change_vehicle` | ✅ | — | ✅ | — |
+| Les autres `api.*` : bénéficiaires, contrats, parkings, paiements (ajout, modification, suppression, lecture), véhicules (ajout, suppression, transfert) | — | — | ✅ | — |
 | `bugtracker.*` (bugs) et `inappcom.view/change_inappbroadcast` (annonces) | — | — | ✅ | — |
 
 Un **superutilisateur** a toutes les permissions, y compris celles-ci.
 
 **Les groupes décident aussi des notifications.** Les membres de « Garagiste » et de « Responsable référents » sont prévenus, dans l'application et par e-mail, pour les véhicules de leurs Actions. Le **référent d'un contrat** est prévenu pour le véhicule de ce contrat, quel que soit son groupe. Un superutilisateur qui n'est ni dans ces groupes ni référent d'un contrat ne reçoit rien. Voir [Les notifications](notifications.md).
 
-Les garagistes n'ont **aucune** permission `api.*` : ils n'ouvrent ni les pages contrat ni les pages bénéficiaire, et l'onglet **Contrats** de la fiche véhicule ainsi que les tableaux de contrats du tableau de bord leur sont masqués. Le module Garage leur donne ce dont ils ont besoin (par exemple le nom du bénéficiaire dans l'historique kilométrique).
+Les garagistes n'ont que **deux** permissions `api.*`, `api.view_vehicle` et `api.change_vehicle` (voir et modifier un véhicule, l'archiver) : ils n'ouvrent ni les pages contrat ni les pages bénéficiaire, et l'onglet **Contrats** de la fiche véhicule ainsi que les tableaux de contrats du tableau de bord leur sont masqués. Le module Garage leur donne ce dont ils ont besoin (par exemple le nom du bénéficiaire dans l'historique kilométrique).
 
 ## 3. Ce que chaque permission change
 
 | Permission | Effet |
 |---|---|
-| `garage.view_vehicle` | Voir les véhicules de **toutes ses Actions** (et non de la seule Action courante), et l'onglet **Entretien**, **Contrôles** et **Historique kilométrique** de la fiche véhicule ; l'onglet **Contrôles** d'un contrat. |
-| `garage.view_dashboard` | Ouvrir le [tableau de bord du garagiste](garage-le-tableau-de-bord.md) (`/garage`) : la liste des travaux sur PC (`GET /api/garage/dashboard/` ; avec `garage.view_vehicle`, véhicules de toutes ses Actions, sinon de l'Action courante), les véhicules ouverts récemment sur téléphone. Le statut de ces véhicules récents est relu par `GET /api/garage/vehicles/`, qui demande `garage.view_vehicle` : sans ce droit, la liste s'affiche sans badge de statut. **Tableau d'accueil** (`/`) : celui du garagiste pour qui a `garage.manage_intervention` (groupe « Garagiste »), celui des contrats pour les autres, référents compris, en attendant la page Paramètres où chacun choisira le sien. |
+| `api.view_vehicle` | Afficher l'entrée **Véhicules** du menu. Elle ne protège pas les données : toute personne connectée peut lire les véhicules de sa portée. |
+| `api.change_vehicle` | Modifier la fiche d'un véhicule et l'**archiver** (bouton **Archiver** masqué sans ce droit). Avec `garage.view_all_actions`, sur les véhicules de toutes ses Actions ; sinon, de l'Action courante. Archiver ou désarchiver un véhicule qui a des **contrats** demande aussi `api.change_contract`, car ses contrats sont archivés ou désarchivés avec lui : un garagiste ne peut archiver qu'un véhicule sans contrat. |
+| `garage.view_vehicle` | Malgré son nom, les **informations d'entretien** d'un véhicule : les onglets **Entretien**, **Contrôles** et **Historique kilométrique** de la fiche véhicule ; l'onglet **Contrôles** d'un contrat ; la colonne **À faire** de la [liste des véhicules](la-liste-des-vehicules.md). Les véhicules et fiches vus : ceux de l'Action courante, ou de toutes ses Actions avec `garage.view_all_actions`. |
+| `garage.view_all_actions` | Voir les véhicules et les fiches de **toutes ses Actions**, et ouvrir leur fiche sans changer d'Action (liste des véhicules, tableau de bord, interventions, contrôles, CT). Sans ce droit : l'Action courante. Avec `api.change_vehicle`, modifier et archiver ces véhicules aussi. Le transfert, la suppression et le choix du véhicule d'un contrat restent sur l'Action courante. Le **sélecteur d'Action** est masqué pour qui a ce droit sans `api.view_contract` (garagistes) : il n'aurait rien à changer. |
+| `garage.view_dashboard` | Ouvrir le [tableau de bord du garagiste](garage-le-tableau-de-bord.md) (`/garage`) : la liste des travaux sur PC (`GET /api/garage/dashboard/` ; avec `garage.view_all_actions`, véhicules de toutes ses Actions, sinon de l'Action courante), les véhicules ouverts récemment sur téléphone. Le statut de ces véhicules récents est relu par `GET /api/garage/vehicles/`, qui demande `garage.view_vehicle` : sans ce droit, la liste s'affiche sans badge de statut. **Tableau d'accueil** (`/`) : celui du garagiste pour qui a `garage.manage_intervention` (groupe « Garagiste »), celui des contrats pour les autres, référents compris, en attendant la page Paramètres où chacun choisira le sien. |
 | `garage.view_interventionsheet` | Entrée **Interventions** du menu : la liste des fiches d'intervention (`/garage/intervention`). |
 | `garage.manage_intervention` | Créer, modifier et valider une **fiche d'intervention** ; bouton **Continuer l'intervention** sur la fiche véhicule. |
 | `garage.manage_inspection` | Créer et modifier une **fiche de contrôle** ; bouton **Nouveau contrôle** et le **+** de la barre du bas sur mobile. |
 | `garage.edit_validated_inspection` | Modifier une fiche de contrôle **validée depuis plus de 3 jours**. Avant 3 jours, tout garagiste peut la corriger. |
-| `garage.change_vehicle_status` | Bouton **Placer en maintenance** / **Remettre en disponible** de la fiche véhicule et de la revue des véhicules au parking, pour les véhicules de **toutes ses Actions**, sans pouvoir modifier le reste de la fiche véhicule. Un véhicule loué ou archivé ne change pas de statut. La permission `api.change_vehicle` (référents) donne le même bouton, pour les véhicules de l'**Action active** seulement. Sans l'une des deux, le bouton n'est pas affiché. La remise en disponible d'un véhicule bloqué reste refusée : voir [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md). |
+| `garage.change_vehicle_status` | Bouton **Placer en maintenance** / **Remettre en disponible** de la fiche véhicule et de la revue des véhicules au parking, pour les véhicules de **toutes ses Actions**, sans pouvoir modifier le reste de la fiche véhicule. Un véhicule loué ou archivé ne change pas de statut. La permission `api.change_vehicle` donne le même bouton : pour les véhicules de l'**Action active** chez les référents, de toutes ses Actions chez les garagistes. Sans l'une des deux, le bouton n'est pas affiché. La remise en disponible d'un véhicule bloqué reste refusée : voir [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md). |
 | `garage.correct_mileage` | **Corriger un kilométrage** erroné dans l'historique (lien « Corriger le kilométrage »). |
 | `garage.override_maintenance_block` | **Outrepasser un blocage**, avec une raison obligatoire : remettre en **disponible** un véhicule bloqué, **créer un contrat**, **reporter la date de fin** d'un contrat en cours ou le **renouveler** malgré un blocage. Un véhicule est bloqué tant qu'une condition est active : CT expiré ou contre-visite en attente, usure critique mesurée, plus de 8 000 km sans intervention, tâche critique en retard. L'outrepassement accompagne l'action elle-même et ne vaut **que pour elle** : il est tracé (auteur, date, raison, conditions couvertes, contrat) et rien ne reste couvert ensuite. Il faut aussi le droit de faire l'action (changer le statut du véhicule, créer ou modifier le contrat). **Une immobilisation légale** (CT expiré, défaillances critiques, contre-visite non faite) **et un CT qui expire avant la fin du contrat ne s'outrepassent jamais.** Sans la permission, le panneau des raisons dit qui peut outrepasser. Voir [Pourquoi un véhicule est bloqué](pourquoi-un-vehicule-est-bloque.md). |
 | `api.view_contract`, `api.view_beneficiary`, `api.view_payment` | **Lire** les contrats, bénéficiaires et paiements (pages, tableaux, API). Sans elles, l'API répond 403 et les pages affichent « Vous n'avez pas accès à cette page ». |
@@ -94,7 +99,7 @@ La même fiche véhicule, selon les permissions `api.view_contract` / `api.view_
 
 | Référent (permissions accordées) | Garagiste (permissions absentes) |
 |---|---|
-| ![Fiche véhicule d'un référent : menu avec Bénéficiaires, Véhicules et Contrats ; onglets Entretien, Contrôles, Contrats et Historique kilométrique.](img/vehicule-referent-avec-contrats.png) | ![La même fiche pour un garagiste : menu réduit à Tableau de bord et Interventions ; onglets Entretien, Contrôles et Historique kilométrique, sans Contrats.](img/vehicule-garagiste-sans-contrats.png) |
+| ![Fiche véhicule d'un référent : menu avec Bénéficiaires, Véhicules et Contrats ; onglets Entretien, Contrôles, Contrats et Historique kilométrique.](img/vehicule-referent-avec-contrats.png) | ![La même fiche pour un garagiste : menu réduit à Tableau de bord, Véhicules et Interventions ; onglets Entretien, Contrôles et Historique kilométrique, sans Contrats.](img/vehicule-garagiste-sans-contrats.png) |
 | Menu complet, onglet **Contrats**. | Ni pages Contrats et Bénéficiaires dans le menu, ni onglet **Contrats**. Une adresse `/contract/…` ou `/beneficiary/…` affiche « Vous n'avez pas accès à cette page ». |
 
 ## 7. Exemple : l'onglet « CT »
@@ -115,7 +120,16 @@ Avec `garage.change_vehicle_status` (ou `api.change_vehicle`), la fiche véhicul
 ![Fiche d'un véhicule en maintenance vue par un garagiste : à droite, les boutons « Nouvelle intervention », « Nouveau contrôle » et « Remettre en disponible » en vert.](img/vehicule-garagiste-statut.png)
 *Un garagiste remet le véhicule en disponible sans pouvoir modifier le reste de la fiche.*
 
-## 9. Ajouter une permission
+## 9. Exemple : toutes ses Actions
+
+La même page **Véhicules**, pour un garagiste et un référent rattachés tous les deux à deux Actions (Action courante : « Default ») :
+
+| Garagiste (`view_all_actions`) | Référent (sans `view_all_actions`) |
+|---|---|
+| ![Liste des véhicules d'un garagiste : 43 véhicules, avec les colonnes Plaque et modèle, Action, Statut, Kilométrage et À faire.](img/vehicules-garagiste-pc.png) | ![Liste des véhicules d'un référent : 42 véhicules, les colonnes d'avant.](img/vehicules-referent-pc.png) |
+| Les véhicules de ses deux Actions (43) ; la fiche d'un véhicule de l'autre Action s'ouvre sans changer d'Action. | Les véhicules de l'Action courante (42) ; ceux de l'autre Action n'apparaissent qu'après un changement d'Action, dans la liste comme dans le module Garage. |
+
+## 10. Ajouter une permission
 
 1. Déclarer la permission dans le `Meta.permissions` d'un modèle `garage/models.py`, puis générer la migration.
 2. L'attribuer aux groupes voulus dans `GROUPS_PERMISSIONS` (`garage/apps.py`).

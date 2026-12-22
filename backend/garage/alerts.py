@@ -1222,3 +1222,18 @@ def get_return_check(contract, kilometer=None) -> dict:
         if keys & set(override.condition_keys)
     ]
     return {'blocking_conditions': conditions, 'overrides': overrides}
+
+
+TODO_KINDS = {'blocking': 'stop', 'imminent': 'soon', 'ongoing': 'open'}
+
+
+def vehicle_todo(alert):
+    """Colonne « À faire » de la liste des véhicules (story 5.3), tirée d'une alerte de get_fleet_alerts sans second
+    calcul : {kind: stop|soon|open, label} ou None (rien, ou seulement « à prévoir »)."""
+    kind = TODO_KINDS.get(alert['level']) if alert else None
+    if kind is None:
+        return None
+    if kind == 'open':
+        return {'kind': kind, 'label': 'Fiche ouverte'}
+    triggers = alert['triggers']
+    return {'kind': kind, 'label': triggers[0]['label'] if len(triggers) == 1 else f'{len(triggers)} travaux'}

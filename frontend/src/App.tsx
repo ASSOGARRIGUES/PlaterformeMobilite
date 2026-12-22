@@ -11,6 +11,7 @@ import * as Sentry from "@sentry/react";
 import { BrowserRouter, Outlet, Route, Routes } from "react-router-dom";
 import { HistoryTracker } from "./hooks/useReturnTo";
 import { authProvider } from "./providers/auth-provider";
+import { queryClient } from "./providers/queryClient";
 import { Login } from "./pages/login";
 import {API_URL, APP_TITLE} from "./constants";
 import BeneficiaryList from "./pages/beneficiary/BeneficiaryList";
@@ -196,16 +197,7 @@ function App() {
                             useNewQueryKeys: true,
                             disableTelemetry: true,
                             projectId: "CqrvHj-EYqRMF-oCbV7s",
-                            reactQuery:{clientConfig:{defaultOptions:{queries:{
-                                            retry:(failureCount, error: any)=> {
-                                                if(error.statusCode === 401 || error.statusCode === 404){
-                                                    return failureCount < 1
-                                                }else {
-                                                    return failureCount < 3
-                                                }
-                                            }
-                                        }
-                                    } } }
+                            reactQuery:{clientConfig: queryClient}
                         }}
 
                     >

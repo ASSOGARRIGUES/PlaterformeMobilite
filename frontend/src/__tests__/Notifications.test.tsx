@@ -30,9 +30,10 @@ vi.mock('@refinedev/core', () => ({
   },
 }))
 let onMutation: (event: unknown) => void = () => {}
-vi.mock('@tanstack/react-query', () => {
+vi.mock('@tanstack/react-query', async (importOriginal) => {
   const client = { getMutationCache: () => ({ subscribe: (listener: typeof onMutation) => { onMutation = listener; return () => {} } }) }
-  return { useQueryClient: () => client }
+  // QueryClient réel : le cache partagé (providers/queryClient.ts) est créé à l'import
+  return { ...(await importOriginal<typeof import('@tanstack/react-query')>()), useQueryClient: () => client }
 })
 vi.mock('@mantine/notifications', () => ({ showNotification: vi.fn() }))
 

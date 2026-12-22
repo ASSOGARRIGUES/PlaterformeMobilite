@@ -257,6 +257,9 @@ class VehicleViewSetTest(BaseAPITest):
         other_parking = make_parking('OtherParking', action=other_action)
         self.new_vehicle()  # belongs to self.action
         make_vehicle(other_action, other_parking, fleet_id=99)
+        # Story 5.3 : le superutilisateur (garage.view_all_actions) voit toutes les Actions ; un compte sans ce droit,
+        # l'Action courante
+        self.client.force_authenticate(user=make_user('plain@test.com', action=self.action))
         r = self.client.get('/api/vehicle/')
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data['count'], 1)
@@ -582,6 +585,16 @@ class ContractViewSetTest(BaseAPITest):
         self.assertEqual(r.status_code, status.HTTP_201_CREATED)
         v.refresh_from_db()
         self.assertEqual(v.status, 'rented')
+
+    def test_create_refuses_vehicle_of_other_action(self):
+        # Story 5.3 : la liste des véhicules couvre toutes les Actions d'un superutilisateur ou d'un garagiste
+        other = make_action('AutreAction')
+        self.user.actions.add(other)
+        v = make_vehicle(other, make_parking('AutreParking', action=other))
+        r = self.client.post('/api/contract/', self._payload(v, self.new_beneficiary()))
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('vehicle', r.data)
+        self.assertFalse(Contract.objects.filter(vehicle=v).exists())
 
     def test_create_sets_start_kilometer_from_vehicle(self):
         v = self.new_vehicle(kilometer=12345)

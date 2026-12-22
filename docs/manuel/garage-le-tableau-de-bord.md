@@ -3,7 +3,7 @@
 **Pour qui ?** Les garagistes (groupe « Garagiste »).
 **À quoi ça sert ?** Sur le PC de l'atelier : savoir ce qu'il y a à faire au garage. Sur le téléphone : reprendre une fiche ou rouvrir vite un véhicule.
 
-C'est ma page d'accueil : je la trouve en ouvrant l'application, avec **Tableau de bord** dans le menu, ou avec **Accueil** en bas de l'écran du téléphone. Il n'y a aucun bouton pour créer une intervention : un clic sur un véhicule ouvre **sa fiche**, et c'est depuis la fiche que je travaille.
+C'est ma page d'accueil : je la trouve en ouvrant l'application, avec **Tableau de bord** dans le menu, ou avec **Accueil** en bas de l'écran du téléphone. Pour retrouver un véhicule par sa plaque, voir [La liste des véhicules](la-liste-des-vehicules.md). Il n'y a aucun bouton pour créer une intervention : un clic sur un véhicule ouvre **sa fiche**, et c'est depuis la fiche que je travaille.
 
 Si une fiche d'intervention ou de contrôle que j'ai commencée est encore ouverte, un bandeau **Reprendre** s'affiche en haut, sur le PC comme sur le téléphone.
 

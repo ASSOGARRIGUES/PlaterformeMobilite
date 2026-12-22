@@ -9,6 +9,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied, NotFound
 from rest_framework.filters import SearchFilter
+from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from django_filters.rest_framework import DjangoFilterBackend
@@ -31,10 +32,11 @@ from .serializers import (
     MaintenanceConfigSerializer, get_measurable_tasks, check_measurements, VehicleStatusSerializer,
     TechnicalControlSerializer, MutationTechnicalControlSerializer, can_edit_technical_control,
     ValidateSheetSerializer, ValidateInterventionSheetSerializer, MaintenanceConfirmationSerializer,
-    DashboardVehicleSerializer, GarageVehicleSerializer,
+    DashboardVehicleSerializer, GarageVehicleSerializer, GarageVehiclePageSerializer,
 )
 from .filters import TaskCatalogFilter, InterventionSheetFilter, InspectionSheetFilter
 from .mixins import GarageMultiActionMixin
+from .scope import garage_actions, vehicle_in_garage_scope
 from .sheet_rules import create_sheet_mileage_entry, sync_sheet_mileage_date, chain_root
 from .alerts import (
     get_config, load_maintenance_data, compute_maintenance_summary, is_signalement_open, get_blocking_conditions,
@@ -119,13 +121,8 @@ class MileageHistoryViewSet(GarageMultiActionMixin, viewsets.ReadOnlyModelViewSe
             vehicle = Vehicle.objects.get(pk=vehicle_pk)
         except (Vehicle.DoesNotExist, ValueError):
             raise NotFound()
-        user = request.user
-        if user.has_perm('garage.view_vehicle'):
-            if not user.get_actions().filter(pk=vehicle.action_id).exists():
-                raise PermissionDenied()
-        else:
-            if vehicle.action_id != user.current_action_id:
-                raise PermissionDenied()
+        if not vehicle_in_garage_scope(request.user, vehicle):
+            raise PermissionDenied()
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -367,12 +364,6 @@ def _delete_photo(photo):
     transaction.on_commit(lambda: storage.delete(name))
 
 
-def _vehicle_in_scope(user, vehicle):
-    if user.has_perm('garage.view_vehicle'):
-        return user.get_actions().filter(pk=vehicle.action_id).exists()
-    return vehicle.action_id == user.current_action_id
-
-
 class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
     queryset = InspectionSheet.objects.select_related(
         'vehicle__parking', 'vehicle__action', 'created_by',
@@ -481,7 +472,7 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         except ValueError:
             raise serializers.ValidationError({'vehicle': "Le paramètre vehicle est requis (identifiant numérique)."})
         vehicle = Vehicle.objects.filter(pk=vehicle_id).first()
-        if vehicle is None or not _vehicle_in_scope(request.user, vehicle):
+        if vehicle is None or not vehicle_in_garage_scope(request.user, vehicle):
             raise NotFound()
         return Response(MeasurableTaskSerializer(get_measurable_tasks(vehicle), many=True).data)
 
@@ -721,7 +712,7 @@ class VehicleStatusView(APIView):
         if not (user.has_perm('garage.change_vehicle_status') or user.has_perm('api.change_vehicle')):
             raise PermissionDenied()
         vehicle = get_object_or_404(Vehicle.objects.select_for_update(), pk=pk)
-        if not _vehicle_in_scope(user, vehicle):
+        if not vehicle_in_garage_scope(user, vehicle):
             raise NotFound()
         serializer = VehicleStatusSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -759,7 +750,7 @@ class MaintenanceViewSet(viewsets.ViewSet):
             vehicle = Vehicle.objects.get(pk=pk)
         except (Vehicle.DoesNotExist, ValueError):
             raise NotFound()
-        if not user.get_actions().filter(pk=vehicle.action_id).exists():
+        if not vehicle_in_garage_scope(user, vehicle):
             raise PermissionDenied()
         data = load_maintenance_data([vehicle])
         summary = compute_maintenance_summary(data, vehicle, timezone.localdate(), get_config())
@@ -772,13 +763,8 @@ VEHICLE_ID_MAX = 2**63 - 1  # bigint
 
 
 def _garage_vehicles(user):
-    """Véhicules non archivés du tableau de bord : toutes ses Actions avec garage.view_vehicle, sinon l'Action courante."""
-    vehicles = Vehicle.objects.filter(archived=False)
-    if user.has_perm('garage.view_vehicle'):
-        return vehicles.filter(action__in=user.get_actions())
-    if user.current_action_id is not None:
-        return vehicles.filter(action_id=user.current_action_id)
-    return vehicles.none()
+    """Véhicules non archivés du tableau de bord, dans la portée garage_actions (garage/scope.py)."""
+    return Vehicle.objects.filter(archived=False, action__in=garage_actions(user))
 
 
 def _vehicle_label(vehicle):
@@ -788,7 +774,7 @@ def _vehicle_label(vehicle):
 class DashboardView(APIView):
     """Tableau de bord garage (story 5.1) : véhicules avec une alerte ou une fiche d'intervention ouverte, du plus grave au
     moins grave puis par immatriculation. Niveaux et déclencheurs : get_fleet_alerts (garage/alerts.py), sans recalcul.
-    Véhicules de toutes ses Actions avec garage.view_vehicle, sinon de l'Action courante (comme _vehicle_in_scope)."""
+    Véhicules de toutes ses Actions avec garage.view_all_actions, sinon de l'Action courante (garage/scope.py)."""
     permission_classes = [IsAuthenticated]
 
     @extend_schema(responses=DashboardVehicleSerializer(many=True))
@@ -818,6 +804,11 @@ class DashboardView(APIView):
         return Response(DashboardVehicleSerializer(items, many=True).data)
 
 
+class GarageVehiclesPagination(LimitOffsetPagination):
+    default_limit = GARAGE_VEHICLES_MAX_IDS
+    max_limit = GARAGE_VEHICLES_MAX_IDS
+
+
 class GarageVehiclesView(APIView):
     """Statut à jour des véhicules ouverts récemment sur le téléphone (story 5.2) : GET ?ids=1,2,3 (20 au plus).
     Même portée que DashboardView ; un véhicule archivé ou hors portée est absent de la réponse."""
@@ -825,7 +816,7 @@ class GarageVehiclesView(APIView):
 
     @extend_schema(
         parameters=[OpenApiParameter('ids', str, description="Ids des véhicules séparés par des virgules (20 au plus).")],
-        responses=GarageVehicleSerializer(many=True),
+        responses=GarageVehiclePageSerializer,
     )
     def get(self, request):
         if not request.user.has_perm('garage.view_vehicle'):
@@ -839,6 +830,9 @@ class GarageVehiclesView(APIView):
             raise serializers.ValidationError({'ids': "Liste d'identifiants invalide."})
         if len(ids) > GARAGE_VEHICLES_MAX_IDS:
             raise serializers.ValidationError({'ids': f"{GARAGE_VEHICLES_MAX_IDS} véhicules au plus."})
-        vehicles = _garage_vehicles(request.user).filter(id__in=ids) if ids else []
-        items = [{'id': v.id, 'imat': v.imat, 'label': _vehicle_label(v), 'status': v.status} for v in vehicles]
-        return Response(GarageVehicleSerializer(items, many=True).data)
+        vehicles = _garage_vehicles(request.user).filter(id__in=ids) if ids else Vehicle.objects.none()
+        # Réponse paginée (story 5.3, D5), une seule page : 20 ids au plus
+        paginator = GarageVehiclesPagination()
+        page = paginator.paginate_queryset(vehicles.order_by('id'), request, view=self)
+        items = [{'id': v.id, 'imat': v.imat, 'label': _vehicle_label(v), 'status': v.status} for v in page]
+        return paginator.get_paginated_response(GarageVehicleSerializer(items, many=True).data)

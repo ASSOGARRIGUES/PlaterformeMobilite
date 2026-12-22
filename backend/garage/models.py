@@ -123,6 +123,7 @@ class MaintenanceConfig(models.Model):
         permissions = [
             ('view_dashboard', "Peut accéder au tableau de bord garage"),
             ('view_vehicle', "Peut voir les véhicules dans le module garage"),
+            ('view_all_actions', "Peut voir les véhicules et les fiches de toutes ses Actions"),
             ('override_maintenance_block', "Peut forcer le passage d'un véhicule en disponible malgré un blocage maintenance"),
             ('change_vehicle_status', "Peut mettre un véhicule en maintenance ou le remettre en disponible"),
             ('dismiss_signalement', "Peut écarter un signalement d'entretien (erreur de saisie uniquement)"),

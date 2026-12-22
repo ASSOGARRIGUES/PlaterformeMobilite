@@ -1,12 +1,10 @@
+from .scope import garage_actions
+
+
 class GarageMultiActionMixin:
     """
-    Remplace le filtrage standard current_action pour les viewsets garage.
-    Si l'utilisateur a garage.view_vehicle, il voit les véhicules de toutes ses Actions.
-    Sinon, filtrage standard par current_action.
+    Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
+    garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
     """
     def get_queryset(self):
-        qs = super().get_queryset()
-        user = self.request.user
-        if user.has_perm('garage.view_vehicle'):
-            return qs.filter(vehicle__action__in=user.get_actions())
-        return qs.filter(vehicle__action=user.current_action)
+        return super().get_queryset().filter(vehicle__action__in=garage_actions(self.request.user))

@@ -59,11 +59,28 @@ class VehicleTechnicalControlSerializer(serializers.Serializer):
     expiry_date_read = serializers.BooleanField()
 
 
+class VehicleTodoSerializer(serializers.Serializer):
+    """Colonne « À faire » de la liste des véhicules (story 5.3) : garage.alerts.vehicle_todo."""
+    kind = serializers.ChoiceField(choices=[('stop', 'Empêche la MàD'), ('soon', 'Bientôt'), ('open', 'Fiche ouverte')])
+    label = serializers.CharField()
+
+
 class VehicleSerializer(DynamicDepthSerializer):
     photo = Base64ImageField(required=False)
     parking = ParkingSerializer(read_only=True)
     action = ActionSerializer(read_only=True)
     technical_control = serializers.SerializerMethodField()
+    todo = serializers.SerializerMethodField()
+
+    @extend_schema_field(VehicleTodoSerializer(allow_null=True))
+    def get_todo(self, obj):
+        """« À faire » (story 5.3) : seulement dans la liste des véhicules, pour qui a garage.view_vehicle. Les alertes
+        de la page sont calculées une fois par VehicleViewSet.list et passées par le contexte ; None ailleurs."""
+        alerts = self.context.get('vehicle_alerts')
+        if alerts is None:
+            return None
+        from garage.alerts import vehicle_todo
+        return vehicle_todo(alerts.get(obj.id))
 
     @extend_schema_field(VehicleTechnicalControlSerializer(allow_null=True))
     def get_technical_control(self, obj):
@@ -131,9 +148,24 @@ class VehicleSerializer(DynamicDepthSerializer):
 class MutationVehicleSerializer(VehicleSerializer):
     parking = serializers.PrimaryKeyRelatedField(queryset=Parking.objects.all(), required=False)
 
+    class Meta(VehicleSerializer.Meta):
+        # Story 5.3 : l'archivage passe par archive/unarchive (règles des contrats, cascade), jamais par un PATCH
+        read_only_fields = ['archived']
+
     def validate_status(self, value):
         if self.instance is not None and self.instance.status == 'rented' and value != 'rented':
             raise serializers.ValidationError("Ce véhicule est loué : son statut changera au retour du contrat.")
+        # Story 5.3 : « loué » vient seulement d'un contrat ; posé à la main, le véhicule ne pourrait plus en sortir
+        if value == 'rented' and (self.instance is None or self.instance.status != 'rented'):
+            raise serializers.ValidationError("Un véhicule passe en MàD par un contrat.")
+        return value
+
+    def validate_parking(self, value):
+        # Story 5.3 : la modification couvre toutes les Actions d'un garagiste ; le parking reste un de l'Action du véhicule
+        request = self.context['request']
+        action_id = self.instance.action_id if self.instance is not None else request.user.current_action_id
+        if value is not None and not value.actions.filter(pk=action_id).exists():
+            raise serializers.ValidationError("Ce parking n'appartient pas à l'Action du véhicule.")
         return value
 
 class VehicleActionTransferSerializer(serializers.ModelSerializer):
@@ -364,6 +396,9 @@ class ContractSerializer(serializers.ModelSerializer):
         # outrepassable par un responsable). Un véhicule loué reste refusé.
         if value.status not in ('available', 'maintenance'):
             raise serializers.ValidationError("Le véhicule n'est pas disponible")
+        # Story 5.3 : un garagiste voit les véhicules de toutes ses Actions ; un contrat reste sur l'Action courante
+        if value.action_id != self.context['request'].user.current_action_id:
+            raise serializers.ValidationError("Le véhicule n'est pas sur l'Action courante.")
         return value
 
     def validate_referent(self, value):

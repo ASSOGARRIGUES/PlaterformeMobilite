@@ -21,10 +21,13 @@ vi.mock('../hooks/useAccessControl', () => ({
 }))
 
 const VEHICLES = [1, 2].map((id) => ({ id, imat: `AA-00${id}-AA`, kilometer: 10000 }))
+vi.mock('../context/UserActionsProvider', () => ({ useUserActions: () => ({ current_action: { id: 1, name: 'A' }, actions: [] }) }))
+let vehicleFilters: unknown
 vi.mock('../components/Vehicle/VehicleSelect', () => ({
-  default: ({ onChange, onChangeCompleteVehicle }: { onChange: (v: string) => void; onChangeCompleteVehicle: (v: unknown) => void }) => (
-    <>{VEHICLES.map((v) => <button key={v.id} onClick={() => { onChange(String(v.id)); onChangeCompleteVehicle(v) }}>véhicule {v.id}</button>)}</>
-  ),
+  default: ({ onChange, onChangeCompleteVehicle, filters }: { onChange: (v: string) => void; onChangeCompleteVehicle: (v: unknown) => void; filters: unknown }) => {
+    vehicleFilters = filters
+    return <>{VEHICLES.map((v) => <button key={v.id} onClick={() => { onChange(String(v.id)); onChangeCompleteVehicle(v) }}>véhicule {v.id}</button>)}</>
+  },
 }))
 vi.mock('../components/beneficiary/BeneficiarySelect', () => ({
   default: ({ onChange }: { onChange: (v: string) => void }) => <button onClick={() => onChange('5')}>bénéficiaire</button>,
@@ -142,6 +145,11 @@ const finish = async (renew = false) => {
 }
 
 describe('Création : blocage annoncé pendant la saisie', () => {
+  it('story 5.3 : le choix du véhicule reste sur l’Action courante', () => {
+    renderForm()
+    expect(vehicleFilters).toContainEqual({ field: 'action', operator: 'eq', value: 1 })
+  })
+
   it('sans blocage : deux vérifications puis une dernière avant l’envoi, sans raison', async () => {
     answers([])
     renderForm()

@@ -1,6 +1,7 @@
 import ArchiveButton from "../ArchiveButton";
 import {Vehicle} from "../../types/vehicle";
 import VehicleBadge from "./VehicleBadge";
+import CanAccess from "../CanAccess";
 
 
 const VehicleArchiveButton = ({vehicle}: {vehicle: Vehicle | undefined}) => {
@@ -14,7 +15,10 @@ const VehicleArchiveButton = ({vehicle}: {vehicle: Vehicle | undefined}) => {
     )
 
     return (
-        <ArchiveButton id={vehicle?.id} ressource={"vehicle"} modalContent={modalContent} color="red" disabled={vehicle?.archived}/>
+        // Le serveur refuse l'archivage sans api.change_vehicle : bouton masqué
+        <CanAccess permKey="api.change_vehicle">
+            <ArchiveButton id={vehicle?.id} ressource={"vehicle"} modalContent={modalContent} color="red" disabled={vehicle?.archived}/>
+        </CanAccess>
     )
 }
 
