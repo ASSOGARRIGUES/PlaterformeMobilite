@@ -205,13 +205,13 @@ function DefectsSection({ control, onSignalements }: { control: TechnicalControl
                 <Badge variant="light" color={SEVERITY_COLOR[defect.severity]} leftSection={<Icon size={13} aria-hidden />} style={{ flexShrink: 0 }}>
                   {defectSeverityLabelMap[defect.severity]}
                 </Badge>
-                <Box style={{ flex: 1 }}>
+                <Box style={{ flex: 1, minWidth: 0 }}>
                   <Text fz={14}>{defect.label}</Text>
                   {(defect.signalements ?? []).length > 0 && (
                     // Story 4.2 : signalements « à prévoir » issus de la défaillance (onglet Entretien), un par tâche
                     <Group gap={4} mt={4}>
                       {(defect.signalements ?? []).map((sig) => (
-                        <Badge key={sig.id} size="sm" variant="outline" color={sig.dismissed_at ? 'gray' : 'orange'} tt="none">
+                        <Badge key={sig.id} size="sm" variant="outline" color={sig.dismissed_at ? 'gray' : 'orange'} tt="none" h="auto" maw="100%" styles={{ label: { whiteSpace: 'normal' } }}>
                           {sig.dismissed_at ? 'Signalement écarté' : 'Signalement'} · {sig.catalog_task_name || sig.name}
                         </Badge>
                       ))}

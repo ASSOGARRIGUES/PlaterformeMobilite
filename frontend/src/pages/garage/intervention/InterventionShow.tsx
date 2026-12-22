@@ -100,7 +100,7 @@ export function InterventionShow({ sheetId }: InterventionShowProps) {
       <PageBar
         title={`Intervention n° ${sheet.id}`}
         badge={<InterventionStatusBadge status={sheet.status} />}
-        crumbs={[{ label: 'Garage', to: '/garage' }, { label: 'Interventions', to: '/garage/intervention' }]}
+        crumbs={[{ label: 'Tableau de bord', to: '/garage' }, { label: 'Interventions', to: '/garage/intervention' }]}
         subtitle={<>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text></>}
         onBack={goBack}
       />
