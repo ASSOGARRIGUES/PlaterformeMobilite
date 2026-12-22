@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
-import { ActionIcon, Indicator, Text, Stack, Popover, UnstyledButton, Box, useMantineTheme } from '@mantine/core'
+import { ActionIcon, Indicator, Text, Popover, UnstyledButton, Box, useMantineTheme } from '@mantine/core'
 import {
   IconLayoutDashboard,
   IconCar,
   IconPlus,
-  IconTool,
-  IconClipboardList,
   IconUserCircle,
 } from '@tabler/icons-react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import CanAccess from '../CanAccess'
+import useAccessControl from '../../hooks/useAccessControl'
+import { useOnlineStatus } from '../../hooks/garage/useOnlineStatus'
+import { NewSheetDrawer } from './start/NewSheetDrawer'
+import { availableKinds, SHEET_KINDS } from './start/sheetKinds'
 import { AccountMenuContent } from '../layout/AccountMenu'
 import { NotificationsDrawer } from '../notifications/NotificationsDrawer'
 import { useUnreadNotifications } from '../../hooks/useNotifications'
@@ -24,9 +25,13 @@ export function GarageBottomNav() {
   const [accountOpen, setAccountOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const { unread, count, critical, label } = useUnreadNotifications()
+  const { isAuthorized } = useAccessControl()
+  const isOnline = useOnlineStatus()
+  // Le + seulement avec au moins un des deux droits de création (story 9.1, R2, R3)
+  const kinds = availableKinds(isAuthorized)
 
-  // Retour Android : la page change sous le menu « Compte » et la liste, qui resteraient ouverts (la barre du bas n'est pas démontée)
-  useEffect(() => { setAccountOpen(false); setNotificationsOpen(false) }, [location.pathname])
+  // Retour Android : la page change sous le menu « Compte », la liste et la feuille du +, qui resteraient ouverts (la barre du bas n'est pas démontée)
+  useEffect(() => { setAccountOpen(false); setNotificationsOpen(false); setFabOpen(false) }, [location.pathname])
 
   const isActive = (path: string) =>
     location.pathname === path || location.pathname.startsWith(path + '/')
@@ -65,78 +70,28 @@ export function GarageBottomNav() {
         </UnstyledButton>
       </Box>
 
-      {/* FAB central absolu */}
-      <Popover
-        opened={fabOpen}
-        onChange={setFabOpen}
-        position="top"
-        withArrow
-        shadow="md"
-        offset={20}
-      >
-        <Popover.Target>
-          <ActionIcon
-            onClick={() => setFabOpen((o) => !o)}
-            size={56}
-            radius="xl"
-            style={{
-              backgroundColor: 'var(--mantine-color-brand-filled)',
-              border: `4px solid ${theme.white}`,
-              position: 'absolute',
-              top: -28,
-              left: '50%',
-              transform: 'translateX(-50%)',
-              zIndex: 10,
-              minWidth: 56,
-              minHeight: 56,
-            }}
-            aria-label="Créer"
-          >
-            <IconPlus size={28} color={theme.white} />
-          </ActionIcon>
-        </Popover.Target>
-
-        <Popover.Dropdown>
-          <Stack gap="xs">
-            <UnstyledButton
-              onClick={() => {
-                setFabOpen(false)
-                navigate('/garage/intervention/create')
-              }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                padding: '10px 16px',
-                minHeight: 48,
-                borderRadius: 8,
-              }}
-            >
-              <IconTool size={18} />
-              <Text size="sm">Nouvelle intervention</Text>
-            </UnstyledButton>
-            <CanAccess permKey="garage.manage_inspection">
-              <UnstyledButton
-                onClick={() => {
-                  setFabOpen(false)
-                  navigate('/garage/inspection/create')
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: '10px 16px',
-                  minHeight: 48,
-                  borderRadius: 8,
-                }}
-              >
-                <IconClipboardList size={18} />
-                <Text size="sm">Nouveau contrôle</Text>
-              </UnstyledButton>
-            </CanAccess>
-          </Stack>
-        </Popover.Dropdown>
-      </Popover>
+      {/* FAB central absolu : ouvre la feuille du + (story 9.1) */}
+      {kinds.length > 0 && (
+        <ActionIcon
+          onClick={() => setFabOpen(true)}
+          size={56}
+          radius="xl"
+          style={{
+            backgroundColor: 'var(--mantine-color-brand-filled)',
+            border: `4px solid ${theme.white}`,
+            position: 'absolute',
+            top: -28,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 10,
+            minWidth: 56,
+            minHeight: 56,
+          }}
+          aria-label="Nouvelle fiche"
+        >
+          <IconPlus size={28} color={theme.white} />
+        </ActionIcon>
+      )}
 
       {/* Groupe droite */}
       <Box style={{ flex: 1, display: 'flex', justifyContent: 'space-around' }}>
@@ -177,6 +132,16 @@ export function GarageBottomNav() {
       </Box>
 
       <NotificationsDrawer opened={notificationsOpen} onClose={() => setNotificationsOpen(false)} />
+      <NewSheetDrawer
+        opened={fabOpen}
+        onClose={() => setFabOpen(false)}
+        kinds={kinds}
+        online={isOnline}
+        onPick={(kind) => {
+          setFabOpen(false)
+          navigate(`${SHEET_KINDS[kind].route}/create`)
+        }}
+      />
     </Box>
   )
 }

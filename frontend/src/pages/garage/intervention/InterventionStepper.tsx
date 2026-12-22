@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { useBack, useList } from '@refinedev/core'
+import { useGo, useList } from '@refinedev/core'
 import { Button, Center, Loader, Text } from '@mantine/core'
 import {
   IconArrowRight,
   IconCalendar,
   IconCalendarTime,
-  IconClipboardCheck,
+  IconListCheck,
   IconGauge,
   IconTool,
 } from '@tabler/icons-react'
@@ -22,17 +22,20 @@ import { InterventionSidePanel } from '../../../components/garage/stepper/Interv
 import { SaveButton } from '../../../components/SaveButton'
 import { InterventionShow } from './InterventionShow'
 import { MileageEntry } from '../../../types/garage'
+import { useStepBackButton } from '../../../hooks/garage/useStepBackButton'
+import { closeMaintenanceConfirmation, isMaintenanceConfirmationOpen } from '../../../hooks/garage/useBlockingPanel'
+import { showKeptNotification } from '../../../components/garage/start/startedNotification'
 
 // Même découpage 5 étapes sur mobile et desktop (cf. story 2.8 + revue mobile/desktop) : "Récapitulatif"
 // est une sous-vue locale de l'étape modèle 3 (cf. `recapView` ci-dessous) — le modèle persisté
 // (current_step) reste sur 4 étapes.
 const STEP_LABELS = ['Kilométrage', 'Tâches réalisées', 'À prévoir', 'Dates', 'Récapitulatif']
-const STEP_ICONS = [IconGauge, IconTool, IconCalendar, IconCalendarTime, IconClipboardCheck]
+const STEP_ICONS = [IconGauge, IconTool, IconCalendar, IconCalendarTime, IconListCheck]
 
 const InterventionStepper = () => {
   const { id } = useParams<{ id: string }>()
   const sheetId = Number(id)
-  const back = useBack()
+  const go = useGo()
   const {
     sheet,
     vehicle,
@@ -90,6 +93,24 @@ const InterventionStepper = () => {
     latestMileageEntry && startDate && dayjs(latestMileageEntry.date).isAfter(startDate, 'day')
       ? latestMileageEntry
       : null
+
+  // Bouton retour du téléphone : l'étape précédente, pas la sortie de la fiche (revue de Simon, 22/12)
+  const leave = useStepBackButton(sheet?.status === 'open' && viewStep > 0, () => {
+    // Avertissement d'entretien ouvert : le retour le ferme (« Modifier la saisie »), l'étape ne bouge pas sous la modale
+    if (isMaintenanceConfirmationOpen()) {
+      closeMaintenanceConfirmation()
+      return
+    }
+    if (isSavingStep || isMutating || isValidating) return
+    if (viewStep === 4) setRecapView(false)
+    else void goToStep(activeStep - 1)
+  })
+
+  // Croix de la barre : la fiche reste ouverte, on la reprend plus tard
+  const close = () => {
+    leave(() => go({ to: '/garage' }))
+    if (vehicle) showKeptNotification('intervention', vehicle.imat)
+  }
 
   if (isLoading || !sheet || !vehicle) {
     return (
@@ -182,7 +203,7 @@ const InterventionStepper = () => {
       <InterventionStepperShell
         title="Fiche d'intervention"
         subtitle={<>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text></>}
-        onBack={back}
+        onClose={close}
         stepError={stepError}
         stepLabels={STEP_LABELS}
         stepIcons={STEP_ICONS}

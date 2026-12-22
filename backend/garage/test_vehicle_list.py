@@ -127,3 +127,40 @@ class GarageVehiclesPaginatedTestCase(DashboardBase):
         data = response.json()
         self.assertEqual(data['count'], 20)
         self.assertEqual({item['id'] for item in data['results']}, {v.id for v in vehicles})
+
+
+class VehiclePlateFilterTestCase(DashboardBase):
+    """Story 9.1 : filtre `plate`, la plaque seule, même comparaison que `search` (D10)."""
+
+    def setUp(self):
+        super().setUp()
+        self.dashed = self.make_vehicle('AB-123-CD', 61, self.action_a, 1000)
+        self.compact = self.make_vehicle('AB123CD', 62, self.action_b, 1000)
+        self.fleet_only = self.make_vehicle('ZZ-999-ZZ', 1200, self.action_a, 1000)
+        self.client.force_authenticate(user=self.garagiste)
+
+    def plate(self, text, user=None):
+        if user is not None:
+            self.client.force_authenticate(user=user)
+        response = self.client.get(URL, {'plate': text})
+        self.assertEqual(response.status_code, 200, response.content)
+        return {item['id'] for item in response.json()['results']}
+
+    def test_plate_is_tolerant_across_actions(self):
+        for text in ('ab 12', 'AB-12', 'ab12', 'b123c'):
+            self.assertEqual(self.plate(text), {self.dashed.id, self.compact.id}, text)
+
+    def test_plate_ignores_other_fields(self):
+        self.assertNotIn(self.fleet_only.id, self.plate('12'))
+
+    def test_referent_sees_current_action_only(self):
+        self.referent.actions.add(self.action_b)
+        self.assertEqual(self.plate('ab12', self.referent), {self.dashed.id})
+
+    def test_archived_absent(self):
+        self.compact.archived = True
+        self.compact.save(update_fields=['archived'])
+        self.assertEqual(self.plate('ab12'), {self.dashed.id})
+
+    def test_separator_only_does_not_filter(self):
+        self.assertIn(self.fleet_only.id, self.plate(' - '))

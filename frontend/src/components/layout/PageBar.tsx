@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom'
 import { useGo, useResource } from '@refinedev/core'
 import { ActionIcon, Anchor, Box, Breadcrumbs, Group, Text, Title, Tooltip, useMantineTheme } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
-import { IconArrowLeft, IconRefresh } from '@tabler/icons-react'
+import { IconArrowLeft, IconRefresh, IconX } from '@tabler/icons-react'
 import { useRefreshPage } from '../../hooks/useRefreshPage'
 import { useGoBack } from '../../hooks/useReturnTo'
 
@@ -59,6 +59,9 @@ export type PageBarProps = {
   crumbs?: Crumb[]
   onBack?: () => void
   backLabel?: string
+  /** Croix « Fermer » à droite, contre l'avatar : **réservée aux fiches en cours de saisie** (contrôle, intervention), pour
+   * sortir de la fiche sans la perdre. Seule exception à « pas d'action de page dans la barre » (Simon, 22/12/2026). */
+  onClose?: () => void
   /** Faux sur un écran de saisie : recharger pourrait écraser ce qui est en cours. */
   refreshable?: boolean
   /** Passage obligé de toute sortie par la barre (retour, fil d'Ariane), ex. enregistrer avant de quitter. */
@@ -79,7 +82,7 @@ function RefreshButton() {
   )
 }
 
-export function PageBarContent({ title, subtitle, badge, crumbs, onBack, backLabel = 'Retour', refreshable = true, leave = direct }: PageBarProps) {
+export function PageBarContent({ title, subtitle, badge, crumbs, onBack, backLabel = 'Retour', onClose, refreshable = true, leave = direct }: PageBarProps) {
   const go = useGo()
   const theme = useMantineTheme()
   const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
@@ -114,6 +117,12 @@ export function PageBarContent({ title, subtitle, badge, crumbs, onBack, backLab
         </Group>
         {!withCrumbs && subtitle && <Text fz={12} lh={1.35} truncate>{subtitle}</Text>}
       </Box>
+      {onClose && (
+        // Écart avec l'avatar : on ne touche pas l'un pour l'autre
+        <ActionIcon variant="transparent" c="white" size={isMobile ? 48 : 40} mr={8} aria-label="Fermer" onClick={() => leave(onClose)}>
+          <IconX size={24} />
+        </ActionIcon>
+      )}
     </Group>
   )
 }

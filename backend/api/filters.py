@@ -1,6 +1,5 @@
 import django_filters
-from django.db.models import Q, Value
-from django.db.models.functions import Replace, Upper
+from django.db.models import Q
 from django_filters.rest_framework import FilterSet
 from rest_framework.filters import OrderingFilter, SearchFilter
 
@@ -42,6 +41,13 @@ class OrFilterSet(FilterSet):
 class VehicleFilter(OrFilterSet):
     status__or = django_filters.ChoiceFilter("status", choices=Vehicle.STATUS_CHOICES, method="OR", label="Status or")
     contracts__or = django_filters.NumberFilter("contracts", method="OR")
+    plate = django_filters.CharFilter(method='filter_plate', label="Plaque, avec ou sans tirets")
+
+    def filter_plate(self, queryset, name, value):
+        from garage.plates import filter_by_plate
+
+        by_plate = filter_by_plate(queryset, value)
+        return queryset if by_plate is None else by_plate
 
     class Meta:
         model = Vehicle
@@ -66,12 +72,10 @@ class VehicleSearchFilter(SearchFilter):
     AB-123-CD comme AB123CD. Comparaison en base, sur la saisie brute normalisée."""
 
     def filter_queryset(self, request, queryset, view):
-        from garage.plates import normalize_plate
+        from garage.plates import filter_by_plate
 
         found = super().filter_queryset(request, queryset, view)
-        plate = normalize_plate(request.query_params.get(self.search_param, ''))
-        if not plate:
+        by_plate = filter_by_plate(queryset, request.query_params.get(self.search_param, ''))
+        if by_plate is None:
             return found
-        normalized = Upper(Replace(Replace('imat', Value('-'), Value('')), Value(' '), Value('')))
-        by_plate = queryset.annotate(imat_norm=normalized).filter(imat_norm__contains=plate)
         return queryset.filter(Q(pk__in=found.values('pk')) | Q(pk__in=by_plate.values('pk')))
