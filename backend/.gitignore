@@ -143,3 +143,4 @@ media/report/*
 ldap_data/*
 pg_data/*
 /media/
+preprod/assets/pv/
