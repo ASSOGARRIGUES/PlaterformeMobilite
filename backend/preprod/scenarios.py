@@ -22,14 +22,14 @@ from garage.models import (
 SCENARIOS = {
     'CD-234-EF': ("CT qui expire dans 10 jours, véhicule en MàD : alerte au référent", ['ct_expiring_soon']),
     'EF-345-GH': ("Intervention ouverte hier, travaux à prévoir", ['open_sheet']),
-    'GH-456-IJ': ("MàD en cours, retour en retard de 3 jours", []),
-    'IJ-567-KL': ("Vidange dépassée d'environ 500 km (tâche non critique)", ['task_overdue']),
+    'GH-456-JK': ("MàD en cours, retour en retard de 3 jours", []),
+    'JK-567-LM': ("Vidange dépassée d'environ 500 km (tâche non critique)", ['task_overdue']),
     'KL-678-MN': ("CT défavorable (défaillances majeures) il y a 10 jours : contre-visite à faire, outrepassable",
                   ['ct_counter_visit_pending']),
     # Une fiche de contrôle ouverte ne compte pas « en cours » sur le tableau de bord (fiches d'intervention seules)
-    'MN-789-OP': ("Scooter sain, contrôle commencé il y a une heure (« Reprendre »)", []),
+    'MN-789-PQ': ("Scooter sain, contrôle commencé il y a une heure (« Reprendre »)", []),
     'QR-901-ST': ("Signalement en attente (pneus) relevé au dernier contrôle", []),
-    'ST-012-UV': ("CT expiré hier : immobilisé, non outrepassable", ['ct_immobilized']),
+    'ST-012-VW': ("CT expiré hier : immobilisé, non outrepassable", ['ct_immobilized']),
     'WX-234-YZ': ("Scooter : plaquettes mesurées à 2/10 (usure critique), contrôle de plus de 24 h expiré",
                   ['wear_critical']),
     'BA-456-CD': ("Pneus mesurés à 4/10 : remplacement à prévoir", ['wear_alert']),
@@ -53,15 +53,15 @@ def apply_scenarios(vehicles, users):
     for i, vehicle in enumerate(vehicles):
         _drop_open_history_sheets(vehicle)
         _recent_service(vehicle, mechanics[i % 3], today, days_ago=20 + (i * 7) % 60,
-                        skip=('Vidange',) if vehicle.imat == 'IJ-567-KL' else ())
+                        skip=('Vidange',) if vehicle.imat == 'JK-567-LM' else ())
         _technical_controls(vehicle, mechanics[i % 3], rules[vehicle.type], today, i)
 
-    _overdue_oil_change(by_plate['IJ-567-KL'], mechanics[0], catalog['Vidange'], today)
+    _overdue_oil_change(by_plate['JK-567-LM'], mechanics[0], catalog['Vidange'], today)
     _open_intervention(by_plate['EF-345-GH'], mechanics[0], catalog, today)
     _inspection(by_plate['QR-901-ST'], mechanics[1], today - timedelta(days=5), levels={}, planned=[catalog['Pneus']])
     _inspection(by_plate['WX-234-YZ'], mechanics[2], today - timedelta(days=4), levels={'Plaquettes de frein': 2})
     _inspection(by_plate['BA-456-CD'], mechanics[1], today - timedelta(days=6), levels={'Pneus': 4})
-    _open_inspection(by_plate['MN-789-OP'], mechanics[0], hours_ago=1)
+    _open_inspection(by_plate['MN-789-PQ'], mechanics[0], hours_ago=1)
     _open_inspection(by_plate['WX-234-YZ'], mechanics[1], hours_ago=30)
 
 
@@ -159,7 +159,7 @@ def _technical_controls(vehicle, author, rule, today, index):
     if vehicle.imat == 'CD-234-EF':
         # Dernier jour valide = date + périodicité − 1 jour : J+10
         current = add_months(today + timedelta(days=11), -months)
-    elif vehicle.imat == 'ST-012-UV':
+    elif vehicle.imat == 'ST-012-VW':
         current = add_months(today, -months)  # dernier jour valide : J-1
     else:
         current = today - timedelta(days=60 + (index * 37) % 400)
