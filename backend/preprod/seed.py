@@ -60,6 +60,8 @@ VEHICLES = [
     (GARRIGUES, 'voiture', 'Renault', 'Kangoo', 'Blanc', 2015, 'diesel', 'manuelle', 'BA-456-CD', 142600),
     (EN_CHEMIN, 'voiture', 'Dacia', 'Logan', 'Gris', 2017, 'essence', 'manuelle', 'DC-567-EF', 103400),
     (EN_CHEMIN, 'scouter', 'Peugeot', 'Kisbee', 'Blanc', 2020, 'essence', 'automatique', 'FE-678-GH', 7600),
+    # Plaque du PV d'essai (_bmad-output/test-artifacts/pv-ct/pdf-texte/01-favorable-mineures-2025.pdf) : démo de la lecture du PV
+    (GARRIGUES, 'voiture', 'Renault', 'Master', 'Blanc', 2015, 'diesel', 'manuelle', 'DT-044-WJ', 80000),
 ]
 # Index dans VEHICLES : état courant de chaque véhicule
 CURRENTLY_RENTED = {0, 1, 3, 4, 7, 8, 10}

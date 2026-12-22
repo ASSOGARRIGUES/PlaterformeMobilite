@@ -5,7 +5,7 @@ quel que soit le jour de la démo. Chaque véhicule part en bonne santé (révis
 puis reçoit au plus un écart. `SCENARIOS` donne, par plaque, les déclencheurs attendus sur le tableau de bord ;
 les tests le vérifient avec les fonctions de calcul de l'application.
 """
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from django.core.files.base import ContentFile
 from django.utils import timezone
@@ -33,9 +33,14 @@ SCENARIOS = {
     'WX-234-YZ': ("Scooter : plaquettes mesurées à 2/10 (usure critique), contrôle de plus de 24 h expiré",
                   ['wear_critical']),
     'BA-456-CD': ("Pneus mesurés à 4/10 : remplacement à prévoir", ['wear_alert']),
+    # En démo, on enregistre le PV d'essai du 03/04/2025 (64 450 km) : le CT redevient valide et le blocage tombe
+    'DT-044-WJ': ("Dernier CT enregistré : avril 2023, expiré ; le PV d'avril 2025 attend d'être saisi", ['ct_immobilized']),
 }
 
-CENTERS = ['Autosur Centre fictif', 'Contrôle Auto Démo', 'CT des Garrigues (fictif)']
+# Date du PV d'essai à saisir en démo : le CT enregistré par le seed est celui d'avant (périodicité de 2 ans)
+DEMO_PV_DATE = date(2025, 4, 3)
+
+CENTERS = ['Centre de contrôle fictif', 'Contrôle Auto Démo', 'CT des Garrigues (fictif)']
 
 
 def apply_scenarios(vehicles, users):
@@ -148,6 +153,9 @@ def _technical_control(vehicle, author, rule, day, result, index, kind='periodic
 def _technical_controls(vehicle, author, rule, today, index):
     """Deux CT favorables (l'actuel et le précédent), sauf pour les plaques des scénarios CT."""
     months = rule.periodicity_months
+    if vehicle.imat == 'DT-044-WJ':
+        _technical_control(vehicle, author, rule, add_months(DEMO_PV_DATE, -months), 'favorable', index)
+        return
     if vehicle.imat == 'CD-234-EF':
         # Dernier jour valide = date + périodicité − 1 jour : J+10
         current = add_months(today + timedelta(days=11), -months)
