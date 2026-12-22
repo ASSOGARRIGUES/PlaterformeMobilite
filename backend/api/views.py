@@ -14,7 +14,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.filters import SearchFilter, OrderingFilter
 from rest_framework.response import Response
 
-from .filters import VehicleFilter, VehicleSearchFilter
+from .filters import StableOrderingFilter, VehicleFilter, VehicleSearchFilter
 from .permissions import CanAddContract, CanViewContract, ModelPermissionsWithView
 from .models import Vehicle, Beneficiary, Contract, Parking, Payment
 from .serializers import VehicleSerializer, BeneficiarySerializer, ContractSerializer, UserSerializer, \
@@ -153,7 +153,7 @@ class VehicleViewSet(ArchivableModelViewSet):
     serializer_class = VehicleSerializer
     permission_classes = (permissions.DjangoModelPermissions,)
 
-    filter_backends = [VehicleSearchFilter, OrderingFilter, DjangoFilterBackend]
+    filter_backends = [VehicleSearchFilter, StableOrderingFilter, DjangoFilterBackend]
     search_fields = ['brand', 'fleet_id', 'fuel_type', 'imat', 'kilometer', 'modele', 'status', 'transmission', 'type', 'year', 'color']
     filterset_class = VehicleFilter
 
@@ -298,7 +298,7 @@ class BeneficiaryViewSet(ArchivableModelViewSet):
     serializer_class = BeneficiarySerializer
     permission_classes = (ModelPermissionsWithView,)
 
-    filter_backends = [SearchFilter, OrderingFilter, DjangoFilterBackend]
+    filter_backends = [SearchFilter, StableOrderingFilter, DjangoFilterBackend]
     search_fields = ['first_name', 'last_name', 'email', 'phone', 'address', 'city', 'postal_code']
     filterset_fields = {
         'id': ['in', 'exact'],
@@ -349,7 +349,7 @@ class ContractViewSet(ArchivableModelViewSet):
     serializer_class = ContractSerializer
     permission_classes = (ModelPermissionsWithView,)
 
-    filter_backends = [SearchFilter, OrderingFilter,DjangoFilterBackend]
+    filter_backends = [SearchFilter, StableOrderingFilter,DjangoFilterBackend]
     search_fields = ['id', 'vehicle__brand', 'vehicle__modele', 'vehicle__fleet_id', 'beneficiary__first_name',
                      'beneficiary__last_name', 'start_date', 'end_date', 'referent__first_name', 'referent__last_name']
     filterset_fields = {
@@ -364,6 +364,12 @@ class ContractViewSet(ArchivableModelViewSet):
     def get_queryset(self):
         queryset = super().get_queryset()
         queryset = queryset.select_related('renewed_from').prefetch_related('renewals')
+        if self.action in RETRIEVE_ACTION:
+            # Every relation nested by ContractSerializer, otherwise each contract costs about ten queries
+            queryset = queryset.select_related(
+                'action', 'vehicle__action', 'vehicle__parking', 'beneficiary__action',
+                'referent', 'created_by', 'ended_by',
+            ).prefetch_related('vehicle__parking__actions')
         user_currect_action = self.request.user.current_action
         if user_currect_action:
             return queryset.filter(action=user_currect_action)
