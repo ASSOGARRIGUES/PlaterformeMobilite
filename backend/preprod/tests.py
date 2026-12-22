@@ -135,3 +135,17 @@ class SeedTests(TestCase):
         blocked = [v for v in vehicles if compute_alert_level(data, v, today, config)['level'] == 'blocking']
         self.assertLessEqual(len(blocked), len(vehicles) // 4)
         self.assertTrue(all(v.status == 'maintenance' for v in blocked))  # le contrôle quotidien les y a mis
+
+    def test_reset_after_a_counter_visit(self):
+        """Une contre-visite saisie pendant la démo ne doit pas bloquer le reset suivant."""
+        from unittest import mock
+        from django.core.files.base import ContentFile
+        from garage.models import TechnicalControl
+        failed = TechnicalControl.objects.get(vehicle__imat='KL-678-MN', result='major_defects')
+        TechnicalControl.objects.create(
+            vehicle=failed.vehicle, created_by=failed.created_by, kind='counter_visit', original=failed,
+            date=failed.date, result='favorable', mileage=failed.mileage, scan=ContentFile(b'%PDF', name='cv.pdf'),
+        )
+        with mock.patch.dict('os.environ', {'DEFAULT_SUPER_EMAIL': '', 'DEFAULT_SUPER_PASSWORD': ''}):
+            run(ResetCommand(), '--yes')
+        self.assertEqual(Vehicle.objects.count(), len(VEHICLES))

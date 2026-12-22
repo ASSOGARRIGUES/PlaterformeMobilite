@@ -27,6 +27,8 @@ class Command(BaseCommand):
                 photo.image.delete(save=False)
             # Clés génériques : pas de cascade depuis le véhicule
             GaragePhoto.objects.all().delete()
+            # Une contre-visite protège son CT d'origine : elles partent d'abord
+            TechnicalControl.objects.filter(original__isnull=False).delete()
             AuditLog.objects.all().delete()
             # Les véhicules emportent contrats, paiements, relevés km, fiches d'intervention et de contrôle
             Vehicle.objects.all().delete()
