@@ -29,11 +29,11 @@ La première fois, le téléphone demande l'autorisation d'utiliser l'appareil p
 
 ### Ou je la tape
 
-La plaque est **en bas**, sous le pouce. Si elle a été vue mais mal lue, elle est déjà remplie avec ce qui a été lu : je corrige.
+La plaque est **en bas**, sous le pouce. Si elle a été vue mais mal lue, elle est déjà remplie avec ce qui a été lu : je corrige, ou je touche le véhicule dans la liste. Si je referme le clavier sans rien changer, la plaque se vide et l'appareil photo reprend.
 
 Je touche la plaque : le clavier s'ouvre et la liste des véhicules apparaît dès 2 caractères. Je tape la plaque comme elle me vient, en majuscules ou minuscules, avec ou sans tirets : `ab12`, `AB 12` et `AB-12` trouvent `AB-123-CD` comme `AB123CD`. La partie tapée est surlignée. Chaque ligne montre la photo, la plaque, la marque, le modèle, la couleur et l'**Action** : c'est elle qui départage deux véhicules qui ont la même plaque. Je touche la bonne ligne : c'est comme si j'avais tapé la plaque en entier, la carte du véhicule apparaît (étape suivante).
 
-![Vue clavier : en haut la plaque « AB12 » entourée de bleu, puis « 2 véhicules » et une ligne « AB-123-CD, Peugeot 208 · grise, Default » avec AB-12 surligné en jaune ; le clavier du téléphone occupe le bas.](img/plus-vue-clavier.png)
+![Vue clavier : en haut la plaque « AB12 » entourée de bleu, puis une ligne « AB-123-CD, Renault Clio · Blanc, Garrigues » avec AB-12 surligné en jaune ; le clavier du téléphone occupe le bas.](img/plus-vue-clavier.png)
 
 ## 3. Je vérifie le véhicule et je commence
 
@@ -51,7 +51,7 @@ Deux véhicules ont la même plaque ? Ils sont proposés tous les deux, avec leu
 
 ![Plaque AB-123-CD lue, et une carte « 2 véhicules ont cette plaque » : AB-123-CD, Peugeot 208 · grise, Default ; AB123CD, Renault Clio · rouge, Action test 5.3.](img/plus-deux-vehicules.png)
 
-**Recherche impossible** : le réseau a coupé. La plaque reste affichée, **Réessayer** relance la recherche.
+**Recherche impossible** : le réseau est trop faible, ou le serveur ne répond pas. La plaque reste affichée, **Réessayer** relance la recherche. Si le téléphone n'a plus de réseau du tout, l'écran le dit à la place de l'appareil photo : quand le réseau revient, je vise la plaque à nouveau.
 
 ## 4. Une fiche est déjà ouverte sur ce véhicule
 
