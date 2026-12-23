@@ -1961,19 +1961,25 @@ def _catalog(id=1, name='Vidange', km=None, months=None, soon_km=None, soon_mont
 
 
 def _occurrence(task_id, sheet_id, type='done', catalog_task_id=1, date=datetime.date(2026, 1, 1), km=40000,
-                name='Vidange', description='', wear_level=None, dismissed=False, sheet_kind='intervention'):
+                name='Vidange', description='', wear_level=None, dismissed=False, sheet_kind='intervention',
+                validated_at=None):
     return TaskOccurrence(
         task_id=task_id, sheet_id=sheet_id, vehicle_id=VEHICLE.id, type=type, catalog_task_id=catalog_task_id,
         name=name, description=description, wear_level=wear_level, sheet_start_date=date, sheet_start_mileage=km,
-        dismissed=dismissed, sheet_kind=sheet_kind,
+        dismissed=dismissed, sheet_kind=sheet_kind, sheet_validated_at=validated_at,
     )
 
 
-def _measurement(sheet_id, level, catalog_task_id=1, date=datetime.date(2026, 1, 1), km=40000):
+def _measurement(sheet_id, level, catalog_task_id=1, date=datetime.date(2026, 1, 1), km=40000, validated_at=None):
     return WearMeasurement(
         catalog_task_id=catalog_task_id, sheet_id=sheet_id, vehicle_id=VEHICLE.id, level=level,
-        sheet_start_date=date, sheet_start_mileage=km,
+        sheet_start_date=date, sheet_start_mileage=km, sheet_validated_at=validated_at,
     )
+
+
+def _at(day, hour, minute=0):
+    """Heure de validation (UTC) d'une fiche du jour `day`."""
+    return datetime.datetime(day.year, day.month, day.day, hour, minute, tzinfo=datetime.timezone.utc)
 
 
 def _data(catalog, occurrences, measurements=()):
@@ -2180,11 +2186,55 @@ class WearMeasurementStatusTestCase(SimpleTestCase):
         self.assertEqual(row['status'], 'up_to_date')
         self.assertIsNone(row['source'])
 
-    def test_same_date_pose_prevails_over_measure(self):
+    def test_same_date_pose_prevails_over_measure_without_times(self):
+        # Sans heure de validation (donnée ancienne) : repli sur KIND_RANK, la pose l'emporte
         row = self._row([self._pose(wear_level=10)], [_measurement(2, 1, date=self.POSE)])
         self.assertEqual(row['status'], 'up_to_date')
         row = self._row([self._pose(wear_level=4)], [_measurement(2, 9, date=self.POSE)])
         self.assertEqual((row['status'], row['source']), ('to_plan', 'usure'))
+
+    def test_same_date_critical_measure_validated_after_pose_is_overdue(self):
+        # Story 5.7 (démo du 22/12) : pneus posés à 19 h 35, mesurés à 1/10 à 19 h 51
+        pose = _occurrence(1, 1, date=self.POSE, wear_level=10, validated_at=_at(self.POSE, 19, 35))
+        measure = _measurement(2, 1, date=self.POSE, validated_at=_at(self.POSE, 19, 51))
+        row = self._row([pose], [measure])
+        self.assertEqual(row['status'], 'overdue')
+        self.assertIs(row['measure_critical'], True)
+        self.assertEqual(row['critical_measurement'], {'sheet_id': 2, 'date': self.POSE, 'level': 1})
+        self.assertEqual(row['last_measurement']['level'], 1)
+
+    def test_same_date_pose_validated_after_critical_measure_lifts_it(self):
+        pose = _occurrence(1, 1, date=self.POSE, wear_level=10, validated_at=_at(self.POSE, 11))
+        measure = _measurement(2, 1, date=self.POSE, validated_at=_at(self.POSE, 9))
+        row = self._row([pose], [measure])
+        self.assertEqual(row['status'], 'up_to_date')
+        self.assertIsNone(row['critical_measurement'])
+
+    def test_same_date_with_one_time_missing_falls_back_to_kind_rank(self):
+        pose = _occurrence(1, 1, date=self.POSE, wear_level=10)
+        row = self._row([pose], [_measurement(2, 1, date=self.POSE, validated_at=_at(self.POSE, 19, 51))])
+        self.assertEqual(row['status'], 'up_to_date')
+        pose = _occurrence(1, 1, date=self.POSE, wear_level=10, validated_at=_at(self.POSE, 9))
+        row = self._row([pose], [_measurement(2, 1, date=self.POSE)])
+        self.assertEqual(row['status'], 'up_to_date')
+
+    def test_different_dates_ignore_validation_times(self):
+        # La date de la fiche décide : une fiche saisie après coup ne passe pas devant
+        pose = _occurrence(1, 1, date=self.POSE, wear_level=10, validated_at=_at(self.POSE + datetime.timedelta(days=5), 8))
+        measure = _measurement(2, 1, date=self.POSE + datetime.timedelta(days=1), validated_at=_at(self.POSE, 7))
+        self.assertEqual(self._row([pose], [measure])['status'], 'overdue')
+        pose = _occurrence(1, 1, date=self.POSE + datetime.timedelta(days=1), wear_level=10, validated_at=_at(self.POSE, 7))
+        measure = _measurement(2, 1, date=self.POSE, validated_at=_at(self.POSE, 20))
+        self.assertEqual(self._row([pose], [measure])['status'], 'up_to_date')
+
+    def test_last_measurement_of_same_day_is_the_latest_validated(self):
+        measures = [
+            _measurement(5, 9, date=self.POSE, validated_at=_at(self.POSE, 18)),
+            _measurement(4, 4, date=self.POSE, validated_at=_at(self.POSE, 19)),
+        ]
+        row = self._row([], measures)
+        self.assertEqual(row['last_measurement']['sheet_id'], 4)
+        self.assertEqual((row['status'], row['source']), ('to_plan', 'mesure'))
 
     def test_measure_without_pose_drives_status(self):
         row = self._row([], [_measurement(2, 2)])
@@ -2329,6 +2379,33 @@ class ComputeOpenSignalementsTestCase(SimpleTestCase):
         self.assertEqual(self._open_ids(closed), ([], []))
         still_open = [_occurrence(1, 6, type='planned', date=same_day), _occurrence(2, 5, date=same_day)]
         self.assertEqual(self._open_ids(still_open), ([1], []))
+
+    def test_same_day_done_closes_signalement_only_if_validated_after(self):
+        day = datetime.date(2026, 2, 1)
+        for kind in ('inspection', 'technical_control'):
+            with self.subTest(kind=kind):
+                signalement = _occurrence(1, 9, type='planned', date=day, sheet_kind=kind, validated_at=_at(day, 14))
+                after = _occurrence(2, 3, date=day, validated_at=_at(day, 15))
+                before = _occurrence(2, 3, date=day, validated_at=_at(day, 13))
+                self.assertEqual(self._open_ids([signalement, after]), ([], []))
+                self.assertEqual(self._open_ids([signalement, before]), ([1], []))
+
+    def test_same_day_done_without_time_closes_signalement(self):
+        # Une heure manque : ancienne règle (KIND_RANK), l'intervention clôt le signalement du CT ou du contrôle
+        day = datetime.date(2026, 2, 1)
+        for kind in ('inspection', 'technical_control'):
+            with self.subTest(kind=kind):
+                signalement = _occurrence(1, 9, type='planned', date=day, sheet_kind=kind, validated_at=_at(day, 14))
+                self.assertEqual(self._open_ids([signalement, _occurrence(2, 3, date=day)]), ([], []))
+                untimed = _occurrence(1, 9, type='planned', date=day, sheet_kind=kind)
+                done = _occurrence(2, 3, date=day, validated_at=_at(day, 9))
+                self.assertEqual(self._open_ids([untimed, done]), ([], []))
+
+    def test_signalement_from_earlier_day_is_closed_whatever_the_times(self):
+        signalement = _occurrence(1, 9, type='planned', date=datetime.date(2026, 2, 1), sheet_kind='technical_control',
+                                  validated_at=_at(datetime.date(2026, 2, 3), 20))
+        done = _occurrence(2, 3, date=datetime.date(2026, 2, 2), validated_at=_at(datetime.date(2026, 2, 2), 8))
+        self.assertEqual(self._open_ids([signalement, done]), ([], []))
 
     def test_free_signalement_is_never_closed_by_a_realization(self):
         occurrences = [
@@ -3316,9 +3393,16 @@ class MeasurePrevailsTestCase(SimpleTestCase):
         pose = _occurrence(1, 1, date=self.POSE)
         self.assertIs(self._prevails([pose], [_measurement(2, 4, date=datetime.date(2026, 4, 1))]), True)
 
-    def test_same_date_pose_prevails(self):
+    def test_same_date_pose_prevails_without_times(self):
         pose = _occurrence(1, 1, date=self.POSE)
         self.assertIs(self._prevails([pose], [_measurement(2, 4, date=self.POSE)]), False)
+
+    def test_same_date_measure_validated_after_pose_prevails(self):
+        pose = _occurrence(1, 1, date=self.POSE, validated_at=_at(self.POSE, 10))
+        later = _measurement(2, 4, date=self.POSE, validated_at=_at(self.POSE, 11))
+        earlier = _measurement(2, 4, date=self.POSE, validated_at=_at(self.POSE, 9))
+        self.assertIs(self._prevails([pose], [later]), True)
+        self.assertIs(self._prevails([pose], [earlier]), False)
 
     def test_older_measure_does_not_prevail(self):
         pose = _occurrence(1, 1, date=self.POSE)
@@ -3569,6 +3653,31 @@ class ValidatedAtBackfillTestCase(TestCase):
             vehicle=vehicle, created_by=user, status='validated', start_mileage=1, start_date=datetime.date(2026, 1, 1),
         )
         opened = InspectionSheet.objects.create(vehicle=vehicle, created_by=user)
+        migration.backfill_validated_at(apps, None)
+        validated.refresh_from_db()
+        opened.refresh_from_db()
+        self.assertEqual(validated.validated_at, validated.updated_at)
+        self.assertIsNone(opened.validated_at)
+
+
+class InterventionValidatedAtBackfillTestCase(TestCase):
+    """Story 5.7 : les interventions déjà validées prennent updated_at ; les ouvertes restent sans heure."""
+
+    def test_validated_sheets_get_updated_at_and_open_sheets_stay_empty(self):
+        import importlib
+        migration = importlib.import_module('garage.migrations.0031_interventionsheet_validated_at')
+        action = Action.objects.create(name='Action A')
+        parking = Parking.objects.create(name='Dépôt')
+        user = User.objects.create_user(username='b@test.com', email='b@test.com', password='pass', phone='0600000041')
+        vehicle = Vehicle.objects.create(
+            brand='Renault', modele='Clio', year=2020, imat='BF-001-BF', fleet_id=41, kilometer=1,
+            status='available', parking=parking, action=action, fuel_type='essence', transmission='manuelle',
+            type='voiture',
+        )
+        validated = InterventionSheet.objects.create(
+            vehicle=vehicle, created_by=user, status='validated', start_mileage=1, start_date=datetime.date(2026, 1, 1),
+        )
+        opened = InterventionSheet.objects.create(vehicle=vehicle, created_by=user)
         migration.backfill_validated_at(apps, None)
         validated.refresh_from_db()
         opened.refresh_from_db()

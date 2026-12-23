@@ -233,6 +233,8 @@ class InterventionSheet(models.Model):
     end_date = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # Heure de la validation, gardée si la fiche est modifiée ensuite (story 2.7) ; départage deux fiches du même jour
+    validated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['-created_at']
