@@ -30,18 +30,20 @@ import {
   damageToUpdatePayload,
   draftFromSheet,
   emptyDraft,
+  firstUnansweredStep,
   groupFieldErrors,
   lastWearByTask,
   localDamageFromApi,
   localPlannedTaskFromApi,
   markStepSaved,
 } from './inspectionStepperUtils'
+import type { DamageChoice } from './inspectionStepperUtils'
 
 const RESOURCE = 'garage/inspection'
 const DAMAGES_STEP = 4
 const PLANNED_STEP = INSPECTION_STEP_COUNT - 1
 
-export type DamageChoice = 'none' | 'report' | null
+export type { DamageChoice }
 
 /** Erreur « métier » levée localement (pas une réponse HTTP) : dégât sans description. */
 class LocalValidationError extends Error {
@@ -137,11 +139,16 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
     const initialDamages = sheet.damages.map(localDamageFromApi)
     setDamagesState(initialDamages)
     setSavedDamages(initialDamages)
-    setDamageChoice(initialDamages.length ? 'report' : null)
+    const initialChoice: DamageChoice = initialDamages.length ? 'report' : null
+    setDamageChoice(initialChoice)
     const initialPlanned = sheet.tasks.map((task) => localPlannedTaskFromApi(task, catalogById))
     setPlannedTasks(initialPlanned)
     setSyncedPlanned(initialPlanned)
-    const step = Math.min(Math.max(sheet.current_step ?? 1, 1), INSPECTION_STEP_COUNT) - 1
+    const savedStep = Math.min(Math.max(sheet.current_step ?? 1, 1), INSPECTION_STEP_COUNT) - 1
+    // Reprise au-delà d'une étape restée sans réponse (« Aucun dégât » n'est pas enregistré) : on y revient
+    const step = firstUnansweredStep(
+      { lightsOk: initial.lightsOk, damageChoice: initialChoice, roadTestDone: initial.roadTestDone }, savedStep,
+    ) ?? savedStep
     setActiveStep(step)
     if (step > 0) setResumedFromStep(step + 1)
     setReady(true)
@@ -338,8 +345,13 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
     }
   }
 
+  /** Étape « l'un ou l'autre » sans réponse avant `target` (story 5.7) : aucun chemin ne la contourne. */
+  const unansweredBefore = (target: number) =>
+    firstUnansweredStep({ lightsOk: draft.lightsOk, damageChoice, roadTestDone: draft.roadTestDone }, target)
+
   const goNext = async () => {
     lastMoveRef.current = 'next'
+    if (unansweredBefore(activeStep + 1) !== null) return
     if (activeStep === WEAR_STEP && currentWearPage < pageCount - 1) {
       setWearPage(currentWearPage + 1)
       return
@@ -395,7 +407,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
     setSaveFailed(false)
     setInvalidDamageIndex(null)
     setRecapView(false)
-    setActiveStep(step)
+    setActiveStep(unansweredBefore(step) ?? step)
     setWearPage(0)
   }
 
@@ -482,6 +494,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
     stepError,
     isBusy: isBusy || isMutating,
     isOnline,
+    missingAnswer: !recapView && unansweredBefore(activeStep + 1) !== null,
     goNext,
     goBack,
     retry,

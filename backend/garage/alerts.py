@@ -37,9 +37,9 @@ SHEET_KIND_CHOICES = [
     ('inspection', 'Fiche de contrôle'),
     ('technical_control', 'Contrôle technique'),
 ]
-# À date égale : le CT, puis le contrôle, puis l'intervention (hypothèse métier : on constate avant de réparer ;
-# une réparation faite le jour du CT clôt donc son signalement, story 4.2 D9).
-# Les ids des trois tables ne se comparent jamais : le genre départage avant l'id.
+# À date égale, la fiche validée le plus tard est la plus récente (story 5.7). Si l'une des deux n'a pas d'heure
+# (donnée ancienne), repli sur ce rang : le CT, puis le contrôle, puis l'intervention (on constate avant de réparer,
+# story 4.2 D9). Les ids des trois tables ne se comparent jamais : le genre départage avant l'id.
 KIND_RANK = {'technical_control': 0, 'inspection': 1, 'intervention': 2}
 AXIS_CHOICES = [
     ('km', 'Kilométrage'),
@@ -80,6 +80,7 @@ class TaskOccurrence:
     dismissed: bool = False  # signalement écarté (dismissed_at renseigné) : n'est plus ouvert
     sheet_kind: str = 'intervention'  # 'intervention' | 'inspection' | 'technical_control' (signalement d'une défaillance de CT)
     author_display: str = ''  # auteur de la fiche de contrôle (les fiches d'intervention : voir SheetSummary)
+    sheet_validated_at: datetime | None = None  # heure de validation de la fiche (CT : sa saisie) ; None : donnée ancienne
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,8 @@ class WearMeasurement:
     level: int
     sheet_start_date: date
     sheet_start_mileage: int | None
+    sheet_validated_at: datetime | None = None
+    sheet_kind: str = 'inspection'  # toujours une fiche de contrôle : permet de comparer avec une occurrence
 
 
 @dataclass(frozen=True)
@@ -182,7 +185,7 @@ def load_maintenance_data(vehicles) -> dict:
             sheet_start_date=task.sheet.start_date, sheet_start_mileage=task.sheet.start_mileage,
             catalog_icon=task.catalog_task.icon if task.catalog_task else None,
             photo_urls=tuple(photo_urls.get(('interventiontask', task.id), ())),
-            dismissed=task.dismissed_at is not None,
+            dismissed=task.dismissed_at is not None, sheet_validated_at=task.sheet.validated_at,
         ))
     for task in inspection_tasks:
         occurrences_by_vehicle[task.sheet.vehicle_id].append(TaskOccurrence(
@@ -195,6 +198,7 @@ def load_maintenance_data(vehicles) -> dict:
             photo_urls=tuple(photo_urls.get(('inspectiontask', task.id), ())),
             dismissed=task.dismissed_at is not None, sheet_kind='inspection',
             author_display=f"{task.sheet.created_by.first_name} {task.sheet.created_by.last_name}".strip(),
+            sheet_validated_at=task.sheet.validated_at,
         ))
 
     # Signalements de CT (story 4.2) : sheet_id = id du CT, task_id = id du signalement (plusieurs par défaillance)
@@ -219,6 +223,7 @@ def load_maintenance_data(vehicles) -> dict:
             catalog_icon=task.icon if task else None,
             dismissed=signalement.dismissed_at is not None, sheet_kind='technical_control',
             author_display=f"{control.created_by.first_name} {control.created_by.last_name}".strip(),
+            sheet_validated_at=control.created_at,  # un CT n'a pas de validation : l'heure de sa saisie
         ))
 
     measurements_by_vehicle = {vehicle_id: [] for vehicle_id in vehicle_ids}
@@ -232,6 +237,7 @@ def load_maintenance_data(vehicles) -> dict:
             catalog_task_id=measurement.catalog_task_id, sheet_id=measurement.sheet_id,
             vehicle_id=measurement.sheet.vehicle_id, level=measurement.level,
             sheet_start_date=measurement.sheet.start_date, sheet_start_mileage=measurement.sheet.start_mileage,
+            sheet_validated_at=measurement.sheet.validated_at,
         ))
 
     sheets_by_vehicle = {vehicle_id: [] for vehicle_id in vehicle_ids}
@@ -260,14 +266,35 @@ def load_maintenance_data(vehicles) -> dict:
     }
 
 
-def _sheet_key(start_date, kind, sheet_id):
-    """Ordre chronologique de deux fiches de genres différents : (date, rang du genre, id)."""
-    return start_date, KIND_RANK[kind], sheet_id
+def _sheet_key(item):
+    """Clé de tri chronologique de la fiche d'une occurrence ou d'une mesure : (date, heure de validation, genre, id).
+
+    Une fiche sans heure passe avant une fiche avec heure du même jour. Ce cas mixte ne vient que de données
+    anciennes (la migration 0031 remplit les interventions validées, les CT prennent created_at) ; quand deux
+    fiches précises sont comparées, _is_later applique la règle exacte.
+    """
+    validated_at = item.sheet_validated_at
+    return (item.sheet_start_date, validated_at is not None, validated_at or datetime.min,
+            KIND_RANK[item.sheet_kind], item.sheet_id)
+
+
+def _is_later(a, b):
+    """La fiche de `a` est-elle strictement postérieure à celle de `b` ?
+
+    La date de la fiche décide (une fiche peut être saisie après coup). À date égale, l'heure de validation ;
+    si l'une des deux n'en a pas, le rang du genre (KIND_RANK) puis l'id.
+    """
+    if a.sheet_start_date != b.sheet_start_date:
+        return a.sheet_start_date > b.sheet_start_date
+    if a.sheet_validated_at is not None and b.sheet_validated_at is not None \
+            and a.sheet_validated_at != b.sheet_validated_at:
+        return a.sheet_validated_at > b.sheet_validated_at
+    return (KIND_RANK[a.sheet_kind], a.sheet_id) > (KIND_RANK[b.sheet_kind], b.sheet_id)
 
 
 def _occurrence_key(occurrence):
     """Ordre chronologique d'une occurrence : clé de sa fiche, puis id de la tâche."""
-    return _sheet_key(occurrence.sheet_start_date, occurrence.sheet_kind, occurrence.sheet_id), occurrence.task_id
+    return _sheet_key(occurrence), occurrence.task_id
 
 
 def _tracked_tasks(data, vehicle):
@@ -293,8 +320,8 @@ def compute_open_signalements(data, vehicle) -> dict:
     """Signalements (tâches « à prévoir » des fiches validées) encore ouverts.
 
     Un signalement sur une tâche du catalogue est clos par une réalisation (done) du même
-    catalog_task dans la même fiche, ou dans une fiche validée postérieure selon (start_date, genre de fiche, id) : les ids des fiches
-    d'intervention et de contrôle ne se comparent jamais.
+    catalog_task dans la même fiche, ou dans une fiche validée postérieure (_is_later : date, puis heure de validation,
+    puis genre de fiche et id) : les ids des fiches d'intervention et de contrôle ne se comparent jamais.
     Un signalement libre n'est jamais clos par une réalisation (FR-4.9).
 
     Renvoie {'by_task': {catalog_task_id: [...]}, 'standalone': [...]} : les signalements
@@ -313,10 +340,9 @@ def compute_open_signalements(data, vehicle) -> dict:
         if planned.dismissed:
             continue
         if planned.catalog_task_id is not None:
-            planned_key = _sheet_key(planned.sheet_start_date, planned.sheet_kind, planned.sheet_id)
             closed = any(
                 (done.sheet_kind, done.sheet_id) == (planned.sheet_kind, planned.sheet_id)
-                or _sheet_key(done.sheet_start_date, done.sheet_kind, done.sheet_id) > planned_key
+                or _is_later(done, planned)
                 for done in done_by_catalog.get(planned.catalog_task_id, [])
             )
             if closed:
@@ -337,8 +363,8 @@ def compute_task_statuses(data, vehicle, today, config, signalements=None) -> li
     """Une ligne par tâche suivie applicable au véhicule, triée par nom.
 
     Une tâche d'usure dont la pièce a été posée à `config.wear_alert_threshold` ou moins passe
-    « à prévoir » (D4). Une mesure de contrôle validée plus récente que la dernière pose (strictement),
-    ou sans aucune pose, prévaut sur la pose (E7) : ≤ seuil critique → en retard, ≤ seuil d'alerte →
+    « à prévoir » (D4). Une mesure de contrôle validée plus récente que la dernière pose (strictement, selon
+    _is_later : le même jour, celle validée le plus tard), ou sans aucune pose, prévaut sur la pose (E7) : ≤ seuil critique → en retard, ≤ seuil d'alerte →
     « à prévoir » (source `mesure`). Elle n'efface pas un dépassement d'échéance km/mois.
     `signalements` est le résultat de compute_open_signalements (recalculé s'il n'est pas fourni).
     """
@@ -350,10 +376,10 @@ def compute_task_statuses(data, vehicle, today, config, signalements=None) -> li
     for task, last_done, lifespan in _tracked_tasks(data, vehicle):
         task_measurements = [m for m in measurements if m.catalog_task_id == task.id]
         last_measurement = (
-            max(task_measurements, key=lambda m: (m.sheet_start_date, m.sheet_id)) if task_measurements else None
+            max(task_measurements, key=_sheet_key) if task_measurements else None
         )
         measure_prevails = last_measurement is not None and (
-            last_done is None or last_measurement.sheet_start_date > last_done.sheet_start_date
+            last_done is None or _is_later(last_measurement, last_done)
         )
         attached = signalements['by_task'].get(task.id, [])
         km_axis = months_axis = last_realization = None
@@ -395,9 +421,9 @@ def compute_task_statuses(data, vehicle, today, config, signalements=None) -> li
         # haute a suivi ; seule une nouvelle pose la lève. L'alerte (« à prévoir ») suit la dernière mesure.
         critical_measures = sorted(
             (m for m in task_measurements
-             if (last_done is None or m.sheet_start_date > last_done.sheet_start_date)
+             if (last_done is None or _is_later(m, last_done))
              and m.level <= config.wear_critical_threshold),
-            key=lambda m: (m.sheet_start_date, m.sheet_id),
+            key=_sheet_key,
         )
         measure_critical = bool(critical_measures)
         measure_alert = measure_prevails and last_measurement.level <= config.wear_alert_threshold

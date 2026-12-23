@@ -39,6 +39,25 @@ export function packWearPages(heights: number[], available: number, gap: number)
   return sizes
 }
 
+/** Réponse à l'étape Dégâts : « Aucun » n'est pas enregistré côté serveur (seule la liste des dégâts l'est). */
+export type DamageChoice = 'none' | 'report' | null
+
+/** Réponses des étapes « l'un ou l'autre » (Éclairage, Dégâts, Essai routier) : `null` tant qu'aucun choix n'est fait. */
+export type RequiredAnswers = { lightsOk: boolean | null; damageChoice: DamageChoice; roadTestDone: boolean | null }
+
+/**
+ * Première étape à réponse obligatoire restée sans réponse avant `target` (exclue ; le récapitulatif vaut
+ * INSPECTION_STEP_COUNT), ou null. Les Niveaux gardent « Non vérifié » ; l'Usure a sa propre règle (toutes mesurées).
+ */
+export function firstUnansweredStep(answers: RequiredAnswers, target: number): number | null {
+  const missing: [number, boolean][] = [
+    [3, answers.lightsOk === null],
+    [4, answers.damageChoice === null],
+    [5, answers.roadTestDone === null],
+  ]
+  return missing.find(([step, isMissing]) => step < target && isMissing)?.[0] ?? null
+}
+
 /** Saisies du garagiste sur les champs de la fiche elle-même (dégâts et « à prévoir » passent par des sous-ressources). */
 export type InspectionDraft = {
   startMileage: number | null
