@@ -1,7 +1,8 @@
 name: Preprod
 
 # Construit les images « :preprod » (backend, frontend, toolbox) puis redéploie la préprod.
-# Aucun accès à la prod : environnement GitHub « preprod », clé SSH et dossier distincts.
+# Ignoré (ni déploiement ni erreur) tant que la variable de DÉPÔT PREPROD_BASE_URL n'existe pas.
+# Secrets préfixés PREPROD_ : sans préfixe, GitHub se rabattrait sur ceux du dépôt, donc sur la prod.
 on:
   push:
     branches: [develop]
@@ -16,6 +17,7 @@ env:
 
 jobs:
   build:
+    if: vars.PREPROD_BASE_URL != ''
     runs-on: ubuntu-latest
     environment: preprod
     permissions:
@@ -72,27 +74,27 @@ jobs:
       - name: Copier le docker-compose sur le serveur
         uses: appleboy/scp-action@v0.1.7
         with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: ${{ secrets.SSH_PORT }}
-          fingerprint: ${{ secrets.SSH_FINGERPRINT }}
+          host: ${{ secrets.PREPROD_SSH_HOST }}
+          username: ${{ secrets.PREPROD_SSH_USER }}
+          key: ${{ secrets.PREPROD_SSH_PRIVATE_KEY }}
+          port: ${{ secrets.PREPROD_SSH_PORT }}
+          fingerprint: ${{ secrets.PREPROD_SSH_FINGERPRINT }}
           source: CD/preprod/docker-compose.yml
-          target: ${{ secrets.WORK_DIR }}
+          target: ${{ secrets.PREPROD_WORK_DIR }}
           strip_components: 2
           overwrite: true
 
       - name: Tirer les images et redémarrer
         uses: appleboy/ssh-action@v1.0.3
         with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          port: ${{ secrets.SSH_PORT }}
-          fingerprint: ${{ secrets.SSH_FINGERPRINT }}
+          host: ${{ secrets.PREPROD_SSH_HOST }}
+          username: ${{ secrets.PREPROD_SSH_USER }}
+          key: ${{ secrets.PREPROD_SSH_PRIVATE_KEY }}
+          port: ${{ secrets.PREPROD_SSH_PORT }}
+          fingerprint: ${{ secrets.PREPROD_SSH_FINGERPRINT }}
           script: |
             echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            cd ${{ secrets.WORK_DIR }}
+            cd ${{ secrets.PREPROD_WORK_DIR }}
             docker compose pull
             docker compose up -d
             # Pas de « docker system prune » : l'hôte héberge aussi la prod
