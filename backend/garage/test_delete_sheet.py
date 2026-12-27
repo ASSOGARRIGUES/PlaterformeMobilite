@@ -15,8 +15,8 @@ from rest_framework.test import APITestCase
 from api.models import Parking, Vehicle
 from core.models import Action, User
 from .models import (
-    AuditLog, GaragePhoto, InspectionDamage, InspectionSheet, InspectionTask, InterventionSheet, InterventionTask,
-    InterventionTaskPart, MileageEntry,
+    AuditLog, GaragePhoto, InspectionDamage, InspectionSheet, InspectionTask, InspectionWearMeasurement, InterventionSheet,
+    InterventionTask, InterventionTaskPart, MileageEntry, TaskCatalog,
 )
 
 MEDIA_ROOT = tempfile.mkdtemp(prefix='media-tests-')
@@ -161,6 +161,40 @@ class DeleteSheetTestCase(APITestCase):
                     response = self.client.post(f'/api/garage/{kind}/{stale.pk}/validate/', {}, format='json')
                 self.assertEqual(response.status_code, 404)
 
+    def test_update_never_recreates_a_deleted_sheet(self):
+        """PATCH lu avant la suppression, écrit après : sans verrou, `save()` recréait la fiche (INSERT)."""
+        for kind, model in self.KINDS:
+            with self.subTest(kind):
+                sheet = self._sheet(model)
+                stale = model.objects.get(pk=sheet.pk)
+                sheet.delete()
+                with mock.patch('garage.mixins.GarageMultiActionMixin.get_object', return_value=stale, create=True):
+                    response = self.client.patch(f'/api/garage/{kind}/{stale.pk}/', {'current_step': 2}, format='json')
+                self.assertEqual(response.status_code, 404)
+                self.assertFalse(model.objects.filter(pk=stale.pk).exists())
+
+    def test_update_never_reopens_a_validated_sheet(self):
+        """La fiche est relue après le verrou : le statut lu avant une validation simultanée n'est pas réécrit."""
+        sheet = self._sheet(InterventionSheet, start_mileage=10100, start_date=datetime.date(2026, 12, 1))
+        stale = InterventionSheet.objects.get(pk=sheet.pk)
+        InterventionSheet.objects.filter(pk=sheet.pk).update(status='validated', validated_at=timezone.now())
+        fresh = InterventionSheet.objects.get(pk=sheet.pk)
+        with mock.patch('garage.mixins.GarageMultiActionMixin.get_object', side_effect=[stale, fresh], create=True):
+            self.client.patch(f'/api/garage/intervention/{sheet.pk}/', {'current_step': 2}, format='json')
+        sheet.refresh_from_db()
+        self.assertEqual(sheet.status, 'validated')
+
+    def test_kept_end_date_can_be_cleared_while_start_date_moves_past_it(self):
+        sheet = self._sheet(
+            InterventionSheet, start_date=datetime.date(2026, 12, 1), end_date=datetime.date(2026, 12, 2),
+        )
+        url = f'/api/garage/intervention/{sheet.pk}/'
+        self.assertEqual(self.client.patch(url, {'start_date': '2026-12-05'}, format='json').status_code, 400)
+        response = self.client.patch(url, {'start_date': '2026-12-05', 'end_date': None}, format='json')
+        self.assertEqual(response.status_code, 200)
+        sheet.refresh_from_db()
+        self.assertEqual((sheet.start_date, sheet.end_date), (datetime.date(2026, 12, 5), None))
+
     # ── Photos ──
 
     def test_photos_and_files_are_deleted_only_for_this_sheet(self):
@@ -170,11 +204,16 @@ class DeleteSheetTestCase(APITestCase):
         inspection = self._sheet(InspectionSheet)
         damage = InspectionDamage.objects.create(sheet=inspection, description='Rayure')
         operation = InspectionTask.objects.create(sheet=inspection, name='Phares')
+        # Gardées : même id mais autre type, et autre fiche du même type
+        other_task = InterventionTask.objects.create(
+            sheet=self._sheet(InterventionSheet, vehicle=self.out_of_scope), type='done', name='Freins')
+        other_damage = InspectionDamage.objects.create(
+            sheet=self._sheet(InspectionSheet, vehicle=self.out_of_scope), description='Choc')
         cases = (
             ('intervention', intervention, [self._photo(done), self._photo(planned)],
-             self._photo(InspectionTask(), object_id=done.pk)),  # même id, autre type
+             [self._photo(InspectionTask(), object_id=planned.pk), self._photo(other_task)]),
             ('inspection', inspection, [self._photo(damage), self._photo(operation)],
-             self._photo(InterventionTask(), object_id=operation.pk + 1000)),
+             [self._photo(TaskCatalog(), object_id=damage.pk), self._photo(other_damage)]),
         )
         for kind, sheet, photos, kept in cases:
             with self.subTest(kind):
@@ -183,8 +222,8 @@ class DeleteSheetTestCase(APITestCase):
                     self.assertEqual(self._delete(kind, sheet).status_code, 204)
                 self.assertFalse(GaragePhoto.objects.filter(pk__in=[p.pk for p in photos]).exists())
                 self.assertEqual([default_storage.exists(name) for name in names], [False, False])
-                self.assertTrue(GaragePhoto.objects.filter(pk=kept.pk).exists())
-                self.assertTrue(default_storage.exists(kept.image.name))
+                self.assertEqual(GaragePhoto.objects.filter(pk__in=[p.pk for p in kept]).count(), 2)
+                self.assertEqual([default_storage.exists(p.image.name) for p in kept], [True, True])
 
     def test_failed_deletion_keeps_files_and_leaves_no_trace(self):
         self.client.raise_request_exception = False
@@ -235,6 +274,21 @@ class DeleteSheetTestCase(APITestCase):
         self.assertTrue(d['change'].startswith('Commencé le '))
         for text in (f'Dégâts : {description}', 'À prévoir : Phares', '2 photos', 'étape 5'):
             self.assertIn(text, d['change'])
+
+    def test_inspection_trace_keeps_the_answers(self):
+        sheet = self._sheet(
+            InspectionSheet, oil_ok=True, washer_ok=False, lights_ok=False, lights_notes='Feu avant droit',
+            road_test_done=True, road_test_notes='Bruit à droite',
+        )
+        tires = TaskCatalog.objects.create(name='Pneus de test')
+        InspectionWearMeasurement.objects.create(sheet=sheet, catalog_task=tires, level=4)
+        self._delete('inspection', sheet)
+        lines = self._describe()['change'].split('\n')
+        for line in ("Niveau d'huile : OK", 'Niveau de lave-glace : Défaut', 'Usure : Pneus de test : 4/10',
+                     'Éclairage : Défaut', "Notes d'éclairage : Feu avant droit", 'Essai routier : Réalisé',
+                     "Observations de l'essai : Bruit à droite"):
+            self.assertIn(line, lines)
+        self.assertFalse([line for line in lines if 'refroidissement' in line])  # sans réponse : omis
 
     def test_trace_in_admin(self):
         sheet = self._sheet(InterventionSheet)

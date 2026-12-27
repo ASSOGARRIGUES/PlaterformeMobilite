@@ -121,6 +121,13 @@ def log_sheet_deleted(sheet, photo_count, user):
         sections = [('Réalisées', [_task_text(t) for t in done])]
     else:
         planned = tasks
+        for field in ('oil_ok', 'coolant_ok', 'washer_ok', 'lights_ok', 'lights_notes', 'road_test_done', 'road_test_notes'):
+            value = getattr(sheet, field)
+            if value not in (None, ''):
+                lines.append(f"{AUDIT_FIELD_LABELS[field]} : {format_audit_value(field, str(value))}")
+        measurements = [(m.catalog_task.name, m.level) for m in sheet.wear_measurements.select_related('catalog_task')]
+        if measurements:
+            lines.append(f"{AUDIT_FIELD_LABELS['wear_measurements']} : {format_measurements(measurements)}")
         sections = [('Dégâts', [damage.description for damage in sheet.damages.all()])]
     sections.append(('À prévoir', [_task_text(t) for t in planned]))
     lines += [f"{title} : {' ; '.join(texts)}" for title, texts in sections if texts]

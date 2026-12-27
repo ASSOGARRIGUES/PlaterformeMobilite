@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/no-empty-function */
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, act, waitFor } from '@testing-library/react'
+import { render, renderHook, screen, cleanup, fireEvent, act, waitFor } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -17,6 +17,8 @@ let sheet: Record<string, unknown> | undefined
 let loadError: unknown = null
 let permissions: string[] = []
 let openSheets: unknown[] = []
+let query: Record<string, unknown> = {}
+let catalog: Record<string, unknown> = {}
 vi.mock('@refinedev/core', () => ({
   useApiUrl: () => 'http://api',
   useGo: () => go,
@@ -24,14 +26,15 @@ vi.mock('@refinedev/core', () => ({
   useGetIdentity: () => ({ data: { id: 1 } }),
   useShow: (options: unknown) => {
     showOptions(options)
-    return { queryResult: { data: sheet && { data: sheet }, isLoading: !sheet && !loadError, isError: !!loadError, error: loadError, refetch } }
+    return { queryResult: { data: sheet && { data: sheet }, isLoading: !sheet && !loadError, isError: !!loadError, error: loadError, refetch, ...query } }
   },
   useCustom: ({ url }: { url: string }) => ({
     data: { data: url.endsWith('/config/') ? { wear_critical_threshold: 2, wear_alert_threshold: 5 } : url.endsWith('/whoami/') ? { permissions } : [] },
     isLoading: false, isInitialLoading: false, isError: false, refetch: vi.fn(),
   }),
-  useList: ({ filters = [] }: { filters?: { field: string; value: unknown }[] }) => ({
+  useList: ({ resource, filters = [] }: { resource: string; filters?: { field: string; value: unknown }[] }) => ({
     data: { data: filters.some((filter) => filter.value === 'open') ? openSheets : [] }, isLoading: false, isError: false, refetch: vi.fn(),
+    ...(resource === 'garage/task-catalog' && catalog),
   }),
   useOne: () => ({ data: undefined, isLoading: false, isError: false }),
   useCreate: () => ({ mutateAsync: vi.fn() }),
@@ -58,7 +61,7 @@ import InspectionStepper from '../pages/garage/inspection/InspectionStepper'
 import InterventionStepper from '../pages/garage/intervention/InterventionStepper'
 import { DeleteSheetConfirm, sheetLosses } from '../components/garage/start/DeleteSheetConfirm'
 import { showKeptNotification, showStartedNotification } from '../components/garage/start/startedNotification'
-import { freshSheet } from '../hooks/garage/sheetSave'
+import { useFreshSheet } from '../hooks/garage/sheetSave'
 
 let online = true
 beforeAll(() => {
@@ -90,6 +93,8 @@ beforeEach(() => {
   online = true
   loadError = null
   openSheets = []
+  query = {}
+  catalog = {}
   permissions = ['garage.manage_intervention', 'garage.manage_inspection']
   window.history.replaceState(null, '')
 })
@@ -233,6 +238,30 @@ describe.each(KINDS)('sortir d’une fiche en cours : $kind (story 5.6)', ({ kin
     await confirm()
     await waitFor(() => expect(refetch).toHaveBeenCalled())
     expect(go).not.toHaveBeenCalled()
+    expect((show.mock.lastCall?.[0] as { message: string }).message).toMatch(/vient d'être validée? : .* ne peut plus être supprimée?/)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('fiche validée : consultation, ni bouton ni question', async () => {
+    sheet = make({ status: 'validated' })
+    open(Page)
+    expect(await screen.findByText(kind === 'intervention' ? 'consultation' : 'ailleurs')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Supprimer|Fermer/ })).toBeNull()
+  })
+
+  it('garder une fiche sans droit : la question reste ; supprimée ailleurs : la fiche est relue', async () => {
+    sheet = make()
+    open(Page)
+    fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
+    await click('Fermer')
+    update.mockRejectedValueOnce({ statusCode: 403 })
+    await click('Garder pour plus tard')
+    expect((await screen.findByRole('alert')).textContent).toContain("Vous n'avez pas la permission")
+    expect(refetch).not.toHaveBeenCalled()
+    update.mockRejectedValueOnce({ statusCode: 404 })
+    await click('Garder pour plus tard')
+    await waitFor(() => expect(refetch).toHaveBeenCalled())
+    expect(go).not.toHaveBeenCalled()
   })
 
   it('hors ligne : suppression désactivée, avec le motif', async () => {
@@ -280,7 +309,71 @@ describe.each(KINDS)('sortir d’une fiche en cours : $kind (story 5.6)', ({ kin
   })
 })
 
+describe('intervention : garder', () => {
+  it('ouverte hors ligne : la saisie survit au retour du réseau', async () => {
+    sheet = intervention()
+    query = { fetchStatus: 'paused', isFetchedAfterMount: false }
+    const page = () => (
+      <MantineProvider>
+        <MemoryRouter initialEntries={['/fiche/9']}><Routes><Route path="/fiche/:id" element={<InterventionStepper />} /></Routes></MemoryRouter>
+      </MantineProvider>
+    )
+    const { rerender } = render(page())
+    fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
+    query = { fetchStatus: 'fetching', isFetchedAfterMount: false }
+    rerender(page())
+    expect(screen.getByDisplayValue(/1\s?300/)).toBeTruthy()
+    query = { fetchStatus: 'idle', isFetchedAfterMount: true }
+    rerender(page())
+    expect(screen.getByDisplayValue(/1\s?300/)).toBeTruthy()
+  })
+
+  it('une tâche modifiée : la fiche est relue pour la prochaine ouverture', async () => {
+    sheet = intervention({ current_step: 2, tasks: [task] })
+    mutate.mockResolvedValue({ data: { ...task, description: 'Huile propre' } })
+    open(InterventionStepper)
+    fireEvent.click(await screen.findByText('Vidange'))
+    fireEvent.change(await screen.findByPlaceholderText(/Détails complémentaires/), { target: { value: 'Huile propre' } })
+    await click('Fermer')
+    await click('Garder pour plus tard')
+    await waitFor(() => expect(mutate).toHaveBeenCalledOnce())
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ resource: 'garage/intervention', id: 9, invalidates: ['detail'] }))
+  })
+
+  it('date de fin refusée au récapitulatif : retour à l’étape Dates', async () => {
+    sheet = intervention({ current_step: 4, end_date: '2026-12-21' })
+    open(InterventionStepper)
+    await click('Vérifier')
+    expect(await button("Valider l'intervention")).toBeTruthy()
+    update.mockRejectedValueOnce({ statusCode: 400, response: { status: 400, data: { end_date: ['Date refusée.'] } } })
+    // La fiche relue n'a pas de date de fin : celle de l'écran est à envoyer
+    sheet = intervention({ current_step: 4, end_date: null })
+    await click('Fermer')
+    await click('Garder pour plus tard')
+    expect(await screen.findByText(/Date refusée/)).toBeTruthy()
+    expect(await button('Vérifier')).toBeTruthy()
+  })
+
+  it('catalogue pas encore chargé : on attend ; en échec : réessayer. Jamais « vide » à tort', async () => {
+    sheet = intervention({ tasks: [task] })
+    catalog = { data: undefined, isLoading: true }
+    open(InterventionStepper)
+    expect(screen.queryByRole('button', { name: 'Supprimer' })).toBeNull()
+    cleanup()
+    catalog = { data: undefined, isError: true }
+    open(InterventionStepper)
+    expect(await button('Réessayer')).toBeTruthy()
+  })
+})
+
 describe('contrôle : garder', () => {
+  it('fiche expirée : ni bouton ni question, la croix ferme', async () => {
+    sheet = inspection({ is_expired: true })
+    open(InspectionStepper)
+    expect(await screen.findByText(/expiré/i)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Supprimer/ })).toBeNull()
+  })
+
   it('envoie les dégâts depuis une autre étape que « Dégâts »', async () => {
     sheet = inspection({ current_step: 5, damages: [{ id: 4, description: 'Rayure', photos: [] }], road_test_done: true })
     open(InspectionStepper)
@@ -336,11 +429,19 @@ describe('confirmation : ce qui sera perdu', () => {
   })
 })
 
-describe('freshSheet', () => {
-  it('attend la relecture en cours ; en pause (hors ligne), sert le cache', () => {
-    const data = { data: { id: 9 } }
-    expect(freshSheet({ data, fetchStatus: 'fetching', isFetchedAfterMount: false })).toBeUndefined()
-    expect(freshSheet({ data, fetchStatus: 'fetching', isFetchedAfterMount: true })).toBe(data.data)
-    expect(freshSheet({ data, fetchStatus: 'paused', isFetchedAfterMount: false })).toBe(data.data)
+describe('useFreshSheet', () => {
+  const data = { data: { id: 9 } }
+  const fetching = { data, fetchStatus: 'fetching', isFetchedAfterMount: false }
+  it('attend la relecture en cours ; une fois lue, rend la fiche', () => {
+    const { result, rerender } = renderHook((props) => useFreshSheet(props), { initialProps: fetching })
+    expect(result.current).toBeUndefined()
+    rerender({ ...fetching, isFetchedAfterMount: true })
+    expect(result.current).toBe(data.data)
+  })
+  it('hors ligne, sert le cache, et ne le retire plus au retour du réseau', () => {
+    const { result, rerender } = renderHook((props) => useFreshSheet(props), { initialProps: { ...fetching, fetchStatus: 'paused' } })
+    expect(result.current).toBe(data.data)
+    rerender(fetching)
+    expect(result.current).toBe(data.data)
   })
 })

@@ -279,7 +279,8 @@ class MutationInterventionSheetSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 'end_date': "La date de fin ne peut pas être postérieure à aujourd'hui."
             })
-        effective_end_date = end_date if end_date is not None else (self.instance.end_date if self.instance else None)
+        # `null` explicite : la date gardée est effacée (story 5.6)
+        effective_end_date = end_date if 'end_date' in attrs else (self.instance.end_date if self.instance else None)
         if (
             (start_date is not None or end_date is not None)
             and effective_start_date is not None

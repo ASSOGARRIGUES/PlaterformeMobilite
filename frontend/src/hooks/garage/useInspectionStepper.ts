@@ -18,7 +18,7 @@ import { StepErrorState } from '../../components/garage/inspection/SaveErrorAler
 import { useGarageConfig } from './useGarageConfig'
 import { useOnlineStatus } from './useOnlineStatus'
 import { useStepperView } from './useStepperView'
-import { freshSheet, requireOnline, SaveResult } from './sheetSave'
+import { requireOnline, saveFailure, SaveResult, useFreshSheet } from './sheetSave'
 import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
 import { errorStatus, extractFieldErrors, extractStepError, isRetryableError, localTaskToUpdatePayload } from './interventionStepperUtils'
 import {
@@ -69,7 +69,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
   const { queryResult } = useShow<InspectionSheet>({
     resource: RESOURCE, id: sheetId, queryOptions: { enabled }, errorNotification: false,
   })
-  const sheet = freshSheet(queryResult)
+  const sheet = useFreshSheet(queryResult)
   const vehicle = sheet?.vehicle
   const { config, isError: configError, refetch: refetchConfig } = useGarageConfig()
 
@@ -494,11 +494,14 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
       setSaveFailed(false)
       return 'saved'
     } catch (error) {
-      if (isRetryableError(error)) {
+      const failure = saveFailure(error)
+      if (failure !== 'invalid') {
         setSaveFailed(true)
-        return 'failed'
+        return failure
       }
       await handleError(error)
+      // Fiche supprimée ailleurs : la relecture affiche « n'existe plus »
+      if (errorStatus(error) === 404) void queryResult.refetch()
       // La description manquante se corrige à l'étape Dégâts
       if (error instanceof LocalValidationError) {
         setRecapView(false)

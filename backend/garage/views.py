@@ -233,6 +233,11 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         if self.action == 'dismiss_task' and not request.user.has_perm('garage.dismiss_signalement'):
             raise PermissionDenied()
 
+    def update(self, request, *args, **kwargs):
+        with transaction.atomic():
+            _lock_sheet(self.get_object())
+            return super().update(request, *args, **kwargs)  # relit la fiche, verrou pris
+
     def destroy(self, request, *args, **kwargs):
         return _delete_open_sheet(request, self.get_object(), "Une intervention validée ne peut pas être supprimée.")
 
@@ -371,13 +376,19 @@ def _delete_photo(photo):
     transaction.on_commit(lambda: storage.delete(name))
 
 
+def _lock_sheet(sheet):
+    """Verrouille la fiche et la relit ; 404 si elle vient d'être supprimée. Sans ce verrou, un PATCH simultané la
+    recréerait (`save()` insère quand la ligne n'existe plus) ou rouvrirait une fiche qui vient d'être validée."""
+    return get_object_or_404(type(sheet).objects.select_for_update(), pk=sheet.pk)
+
+
 def _delete_open_sheet(request, sheet, validated_message):
     """Supprime une fiche ouverte (intervention ou contrôle) avec ses photos, et laisse une trace au journal d'audit.
 
     La fiche est relue sous verrou avant de vérifier son statut : une validation simultanée ne doit pas être effacée
     (son relevé kilométrique resterait orphelin)."""
     with transaction.atomic():
-        sheet = get_object_or_404(type(sheet).objects.select_for_update(), pk=sheet.pk)
+        sheet = _lock_sheet(sheet)
         if sheet.status != 'open':
             raise serializers.ValidationError(validated_message)
         contents = [sheet.tasks] + ([sheet.damages] if isinstance(sheet, InspectionSheet) else [])
@@ -451,8 +462,10 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             )
 
     def update(self, request, *args, **kwargs):
-        self._ensure_editable(self.get_object())
-        return super().update(request, *args, **kwargs)
+        with transaction.atomic():
+            _lock_sheet(self.get_object())
+            self._ensure_editable(self.get_object())
+            return super().update(request, *args, **kwargs)  # relit la fiche, verrou pris
 
     def destroy(self, request, *args, **kwargs):
         return _delete_open_sheet(request, self.get_object(), "Une fiche de contrôle validée ne peut pas être supprimée.")

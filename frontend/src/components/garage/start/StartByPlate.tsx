@@ -1,6 +1,7 @@
 import { CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDelete, useGetIdentity, useGo, useList } from '@refinedev/core'
 import { Box, Button, Group, ScrollArea, Stack, Text } from '@mantine/core'
+import { notifications } from '@mantine/notifications'
 import { IconArrowDown, IconCamera, IconCameraOff, IconKeyboard, IconPlayerPause, IconPlayerPlay, IconTrash } from '@tabler/icons-react'
 import { PAGE_HEIGHT } from '../../layout/PageBar'
 import VehicleAvatar from '../../Vehicle/VehicleAvatar'
@@ -81,7 +82,11 @@ function FoundCard({ kind, vehicle, start, isCreating }: { kind: SheetKind; vehi
       const status = errorStatus(caught)
       // 404 : déjà supprimée ailleurs, on peut commencer la nouvelle
       if (status !== 404) {
-        setDeleteError(status === 400 ? validatedMeanwhile : `Impossible de supprimer ${the}. Réessayez.`)
+        // 400 : la liste relue n'a plus cette fiche, la fenêtre disparaît ; le motif reste dans une notification
+        if (status === 400) {
+          setConfirming(false)
+          notifications.show({ color: 'orange', message: validatedMeanwhile })
+        } else setDeleteError(`Impossible de supprimer ${the}. Réessayez.`)
         setIsDeleting(false)
         return
       }

@@ -133,8 +133,12 @@ const InterventionStepper = () => {
       if (viewStep === 4) setRecapView(false)
       else void goToStep(activeStep - 1)
     },
-    save: () => saveAll(unsavedSheetValues()),
-    reload: () => void reload(),
+    save: async () => {
+      const result = await saveAll(unsavedSheetValues())
+      if (result === 'invalid') setRecapView(false) // l'erreur se corrige à son étape
+      return result
+    },
+    reload,
     isDeleting,
     setIsDeleting,
   })
@@ -145,7 +149,7 @@ const InterventionStepper = () => {
     return (
       <Stack align="center" gap="md" p="lg" ta="center">
         <Text>Impossible de charger la fiche d&apos;intervention. Vérifiez la connexion.</Text>
-        <Button mih={48} leftSection={<IconRefresh size={18} />} onClick={() => void reload()}>Réessayer</Button>
+        <Button mih={48} leftSection={<IconRefresh size={18} />} onClick={reload}>Réessayer</Button>
         <Button mih={48} variant="default" onClick={() => go({ to: '/garage' })}>Retour au garage</Button>
       </Stack>
     )
@@ -195,7 +199,7 @@ const InterventionStepper = () => {
           c="red.8"
           mih={48}
           leftSection={<IconTrash size={18} />}
-          disabled={isBusy}
+          disabled={isBusy || isValidating}
           onClick={exit.askDelete}
         >
           Supprimer

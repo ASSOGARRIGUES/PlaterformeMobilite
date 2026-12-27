@@ -94,6 +94,10 @@ export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack,
       setError("Impossible d'enregistrer. Vérifiez la connexion et réessayez.")
       return
     }
+    if (result === 'forbidden') {
+      setError("Vous n'avez pas la permission d'enregistrer cette fiche.")
+      return
+    }
     // Saisie refusée : l'erreur est affichée sur la fiche
     setView(null)
     if (result === 'saved') exitKept()

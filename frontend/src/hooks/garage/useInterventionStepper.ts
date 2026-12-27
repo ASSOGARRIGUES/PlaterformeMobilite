@@ -11,10 +11,10 @@ import {
   localTaskFromApiTask,
   pendingSuggestions,
   errorStatus,
+  extractFieldErrors,
   extractStepError,
-  isRetryableError,
 } from './interventionStepperUtils'
-import { freshSheet, requireOnline, SaveResult } from './sheetSave'
+import { requireOnline, saveFailure, SaveResult, useFreshSheet } from './sheetSave'
 import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
 
 type Section = 'done' | 'planned'
@@ -28,11 +28,11 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
   const { queryResult } = useShow<InterventionSheet>({
     resource: 'garage/intervention', id: sheetId, queryOptions: { enabled }, errorNotification: false,
   })
-  const sheet = freshSheet(queryResult)
+  const sheet = useFreshSheet(queryResult)
   const vehicle = sheet?.vehicle
 
   // Catalogue de tâches du véhicule (pour reconstruction + périodicités)
-  const { data: catalogData } = useList<TaskCatalogItem>({
+  const { data: catalogData, isError: catalogError, refetch: refetchCatalog } = useList<TaskCatalogItem>({
     resource: 'garage/task-catalog',
     filters: vehicle ? [{ field: 'vehicle_types', operator: 'eq', value: vehicle.type }] : [],
     pagination: { mode: 'off' },
@@ -63,6 +63,7 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
   const [activeStep, setActiveStep] = useState(0)
   const [stepError, setStepError] = useState<string | null>(null)
   const initializedRef = useRef(false)
+  const [ready, setReady] = useState(false)
 
   // Fiches validées précédentes (hors fiche courante) — réutilisées pour
   // la carte "Historique" du panneau latéral desktop (story 2.8, pas de nouvel appel réseau)
@@ -98,6 +99,7 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
     setSyncedPlannedTasks(planned)
     setActiveStep(Math.max(0, (sheet.current_step ?? 1) - 1))
     initializedRef.current = true
+    setReady(true)
   }, [sheet, catalogData, catalogById])
 
   const { mutateAsync: customMutate, isLoading: isMutating } = useCustomMutation<InterventionTask>()
@@ -225,19 +227,34 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
    * les seuls champs de la fiche modifiés à l'écran. */
   const saveAll = async (sheetValues: PatchInterventionPayload = {}): Promise<SaveResult> => {
     setStepError(null)
+    let errorStep = 1
+    let tasksSent = false
+    const beforeTask = () => {
+      requireOnline()
+      tasksSent = true
+    }
     try {
-      await syncTasks('done', requireOnline)
-      await syncTasks('planned', requireOnline)
+      await syncTasks('done', beforeTask)
+      errorStep = 2
+      await syncTasks('planned', beforeTask)
+      errorStep = 0
       if (Object.keys(sheetValues).length) {
         requireOnline()
         await updateSheet({
           resource: 'garage/intervention', id: sheetId, values: sheetValues, successNotification: false, errorNotification: false,
         })
       }
+      // L'envoi d'une tâche ne relit pas la fiche : rouverte hors ligne, elle montrerait l'ancien contenu
+      if (tasksSent) void invalidate({ resource: 'garage/intervention', id: sheetId, invalidates: ['detail'] })
       return 'saved'
     } catch (error) {
-      if (isRetryableError((error as { cause?: unknown }).cause ?? error)) return 'failed'
+      const cause = (error as { cause?: unknown }).cause ?? error
+      const failure = saveFailure(cause)
+      if (failure !== 'invalid') return failure
       setStepError(extractStepError(error))
+      // Fiche supprimée ailleurs : la relecture affiche « n'existe plus »
+      if (errorStatus(cause) === 404) void queryResult.refetch()
+      else setActiveStep(extractFieldErrors(cause).some(({ field }) => field === 'end_date') ? 3 : errorStep)
       return 'invalid'
     }
   }
@@ -293,10 +310,14 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
   return {
     sheet,
     vehicle,
-    isLoading: queryResult.isLoading || (!sheet && !queryResult.isError),
+    // Fiche ouverte : sans le catalogue, ses tâches ne sont pas encore reprises (elle paraîtrait vide)
+    isLoading: queryResult.isLoading || (!sheet && !queryResult.isError) || (sheet?.status === 'open' && !ready),
     notFound: errorStatus(queryResult.error) === 404,
-    loadFailed: queryResult.isError && !sheet,
-    reload: queryResult.refetch,
+    loadFailed: (queryResult.isError && !sheet) || (sheet?.status === 'open' && !ready && catalogError),
+    reload: () => {
+      void queryResult.refetch()
+      if (catalogError) void refetchCatalog()
+    },
     isMutating,
     isSavingStep,
     isValidating,

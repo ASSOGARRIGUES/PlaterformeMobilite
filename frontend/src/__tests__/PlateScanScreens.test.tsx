@@ -11,6 +11,10 @@ type ListArgs = { resource: string; filters?: { field: string; value: unknown }[
 const go = vi.fn()
 const refetch = vi.fn()
 const useList = vi.fn()
+const notify = vi.fn()
+vi.mock('@mantine/notifications', async (original) => ({
+  ...(await original<typeof import('@mantine/notifications')>()), notifications: { show: (notification: unknown) => notify(notification), hide: vi.fn() },
+}))
 const remove = vi.fn()
 let openSheets: unknown[] = []
 let fleet: { id: number; imat: string }[] = []
@@ -111,6 +115,15 @@ describe('Bouton + : fiche déjà ouverte (story 5.6)', () => {
     remove.mockRejectedValueOnce({ statusCode: 404 })
     await click('Supprimer')
     expect(start).toHaveBeenCalledOnce()
+  })
+
+  it('validé entre-temps : la fenêtre se ferme, le motif est dans une notification', async () => {
+    await openConfirm()
+    remove.mockRejectedValueOnce({ statusCode: 400 })
+    await click('Supprimer')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(notify.mock.lastCall?.[0]).toMatchObject({ message: expect.stringContaining('ne peut plus être supprimé') })
+    expect(start).not.toHaveBeenCalled()
   })
 
   it('intervention : « Reprendre » seul', async () => {

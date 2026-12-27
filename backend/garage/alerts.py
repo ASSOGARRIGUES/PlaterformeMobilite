@@ -701,7 +701,7 @@ TRIGGER_ACTIONS = {
     'ct_counter_visit_pending': "Réparer les défaillances puis faire la contre-visite.",
     'wear_alert': "Prévoir le remplacement à la prochaine intervention.",
     'task_overdue': "Réaliser la tâche et valider l'intervention.",
-    'open_sheet_stale': "Finir et valider la fiche, ou l'abandonner.",
+    'open_sheet_stale': "Finir et valider la fiche, ou la supprimer.",
     'open_sheet': "Reprendre la fiche depuis la fiche véhicule.",
 }
 MILEAGE_RATE_DAYS = 90  # relevés pris pour la moyenne km/jour de l'échéance comparable (story 5.2)
