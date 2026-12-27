@@ -32,7 +32,8 @@ export function useVehicleScanField(): SearchInputProps {
     inputRef.current?.focus()
   }, [opened])
 
-  if (!isMobile || !canScanPlates()) return {}
+  // Téléphone tourné, scanner ouvert : il reste affiché
+  if ((!isMobile && !opened) || !canScanPlates()) return {}
   return {
     ref: inputRef,
     // Sans largeur naturelle : les boutons du tableau restent à côté du champ, qui grandit pour remplir la ligne

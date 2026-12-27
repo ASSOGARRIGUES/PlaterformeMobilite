@@ -9,6 +9,7 @@ import runtimeMjs from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url'
 import runtimeWasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url'
 import detectorUrl from '../../../assets/plate/yolo-v9-t-384-license-plates-end2end.q8.opt.onnx?url'
 import readerUrl from '../../../assets/plate/cct_s_v2_global.q8.opt.onnx?url'
+import { withTimeout } from './loadPlateEngine'
 import { Box, fixPlate, isAccepted, Reading } from './plateReading'
 
 export type FrameReading = Reading & { box: Box | null; accepted: boolean }
@@ -20,12 +21,15 @@ const CROP_HEIGHT = 64
 /** Élargissement de la zone relue d'une image à l'autre, sans redétection. */
 const REREAD_MARGIN = 0.15
 const TILTS = [20, -20]
+/** Réseau qui ne répond plus, sans échouer : large, 6 Mo passent en 1 min sur un réseau lent. */
+const DOWNLOAD_TIMEOUT_MS = 120_000
+const START_TIMEOUT_MS = 30_000
 const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_'
 
 /** Fichier téléchargé en entier. À faire avant de démarrer le moteur : s'il échoue à s'initialiser (réseau coupé), il
  * refuse tout nouvel essai jusqu'au rechargement de la page. */
 async function download(url: string) {
-  const response = await fetch(url)
+  const response = await fetch(url, { signal: AbortSignal.timeout?.(DOWNLOAD_TIMEOUT_MS) })
   if (!response.ok) throw new Error(`Lecture de plaque : fichier indisponible (${response.status})`)
   return new Uint8Array(await response.arrayBuffer())
 }
@@ -47,10 +51,10 @@ export async function createPlateEngine() {
   ort.env.wasm.wasmPaths = { mjs: runtimeMjs, wasm: runtimeWasm }
   // Modèles déjà optimisés à la fabrication
   const options: ort.InferenceSession.SessionOptions = { executionProviders: ['wasm'], graphOptimizationLevel: 'disabled' }
-  const [detector, reader] = await Promise.all([
+  const [detector, reader] = await withTimeout(Promise.all([
     ort.InferenceSession.create(detectorModel, options),
     ort.InferenceSession.create(readerModel, options),
-  ])
+  ]), START_TIMEOUT_MS)
   const square = drawingCanvas(DETECTOR_SIZE, DETECTOR_SIZE)
   square.imageSmoothingQuality = 'low' // réglage par défaut du navigateur, celui de la mesure du spike
   const crop = drawingCanvas(CROP_WIDTH, CROP_HEIGHT)
@@ -172,6 +176,10 @@ export async function createPlateEngine() {
         if (isAccepted(tilted) && tilted.conf > (best?.conf ?? 0)) best = tilted
       }
       return { ...(best ?? straight), box, accepted: !!best }
+    },
+    /** Rend la mémoire des deux modèles. */
+    async release() {
+      await Promise.all([detector.release(), reader.release()])
     },
   }
 }

@@ -18,7 +18,8 @@ export function usePlateSearch(value: string) {
     ],
     pagination: { pageSize: 20 },
     sorters: [{ field: 'imat', order: 'asc' }],
-    queryOptions: { enabled: searched.length >= MIN_CHARS },
+    // Un seul nouvel essai (3 par défaut, soit 7 s d'écran figé) : l'échec est dit, avec « Réessayer »
+    queryOptions: { enabled: searched.length >= MIN_CHARS, retry: 1 },
     errorNotification: false,
   })
   // Résultats de la saisie actuelle seulement (pas ceux de la frappe précédente). Un rechargement en arrière-plan (retour

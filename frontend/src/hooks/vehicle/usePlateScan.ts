@@ -2,7 +2,7 @@ import { RefObject, useCallback, useEffect, useRef, useState } from 'react'
 import { useDocumentVisibility } from '@mantine/hooks'
 import * as Sentry from '@sentry/react'
 import type { FrameReading, PlateEngine } from '../../components/Vehicle/plateScan/plateEngine'
-import { canScanPlates, forgetPlateEngine, loadPlateEngine } from '../../components/Vehicle/plateScan/loadPlateEngine'
+import { canScanPlates, forgetPlateEngine, loadPlateEngine, withTimeout } from '../../components/Vehicle/plateScan/loadPlateEngine'
 import { betterRejected, Box, confirmedPlate, formatPlate, GravitySample, Reading, scanZone, sensorAngle } from '../../components/Vehicle/plateScan/plateReading'
 
 /** « Préparation », « Visez la plaque », « Rapprochez-vous », « Plaque lue », ou lecture impossible (la saisie reste). */
@@ -10,6 +10,10 @@ export type PlateScanStatus = 'loading' | 'aiming' | 'unsure' | 'read' | 'unavai
 
 /** Un message reste affiché le temps d'être lu. */
 const MIN_MESSAGE_MS = 1200
+/** Plaque sortie de l'image depuis ce temps : la lecture refusée est oubliée, la suivante est peut-être celle d'une autre voiture. */
+const FORGET_REJECTED_MS = 1000
+/** Bien plus que la lecture d'une image sur un téléphone lent. */
+const READ_TIMEOUT_MS = 10_000
 /** En dessous, l'image n'est pas redressée. */
 const MIN_ANGLE = 3
 
@@ -97,17 +101,20 @@ export function usePlateScan({ videoRef, active, onConfirmed }: Options) {
       let previous: Box | null = null
       let shown: 'aiming' | 'unsure' = 'aiming'
       let shownAt = performance.now()
+      let seenAt = performance.now()
+      let frameTime = -1
       if (!cancelled) setAim('aiming')
       while (!cancelled) {
         const video = videoRef.current
-        // La caméra est branchée avant sa première image
-        if (!video || video.readyState < 2 || !video.videoWidth || !video.clientWidth) {
+        // La caméra est branchée avant sa première image ; une même image ne vote pas deux fois
+        if (!video || video.readyState < 2 || !video.videoWidth || !video.clientWidth || video.currentTime === frameTime) {
           await nextFrame()
           continue
         }
+        frameTime = video.currentTime
         const angle = sensorAngle(gravity, performance.now(), window.screen.orientation?.angle ?? 0)
         drawZone(video, zone, angle)
-        const reading: FrameReading = await engine.readFrame(zone, { previous, tryTilts: angle === null })
+        const reading: FrameReading = await withTimeout(engine.readFrame(zone, { previous, tryTilts: angle === null }), READ_TIMEOUT_MS)
         if (cancelled) return
         previous = reading.accepted ? reading.box : null
         readings.push(reading.accepted ? reading.plate : null)
@@ -118,6 +125,8 @@ export function usePlateScan({ videoRef, active, onConfirmed }: Options) {
           onConfirmedRef.current(formatPlate(plate))
           return
         }
+        if (reading.box) seenAt = performance.now()
+        else if (performance.now() - seenAt > FORGET_REJECTED_MS) rejected.current = null
         if (!reading.accepted) rejected.current = betterRejected(rejected.current, reading)
         const next: 'aiming' | 'unsure' = reading.box && !reading.accepted ? 'unsure' : reading.box ? shown : 'aiming'
         if (next !== shown && performance.now() - shownAt >= MIN_MESSAGE_MS) {
@@ -148,7 +157,7 @@ export function usePlateScan({ videoRef, active, onConfirmed }: Options) {
     setRun((count) => count + 1)
   }, [])
 
-  /** Meilleure lecture refusée depuis le début de la visée, « AB-123-CD », pour aider à taper. */
+  /** Meilleure lecture refusée tant que la plaque reste dans l'image, « AB-123-CD », pour aider à taper. */
   const rejectedPlate = useCallback(() => (rejected.current ? formatPlate(rejected.current.plate) : null), [])
 
   const status: PlateScanStatus = failed ? 'unavailable' : confirmed ? 'read' : !engine ? 'loading' : aim

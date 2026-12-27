@@ -4,12 +4,13 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { FrameReading } from '../components/Vehicle/plateScan/plateEngine'
 
 const readFrame = vi.hoisted(() => vi.fn())
+const release = vi.hoisted(() => vi.fn())
 const createPlateEngine = vi.hoisted(() => vi.fn())
 const captureException = vi.hoisted(() => vi.fn())
 vi.mock('../components/Vehicle/plateScan/plateEngine', () => ({ createPlateEngine }))
 vi.mock('@sentry/react', () => ({ captureException }))
 
-import { forgetPlateEngine, loadPlateEngine } from '../components/Vehicle/plateScan/loadPlateEngine'
+import { forgetPlateEngine, loadPlateEngine, withTimeout } from '../components/Vehicle/plateScan/loadPlateEngine'
 import { usePlateScan } from '../hooks/vehicle/usePlateScan'
 
 const BOX = { x1: 0, y1: 0, x2: 100, y2: 30 }
@@ -19,8 +20,12 @@ const vibrate = vi.fn()
 const setOnline = (online: boolean) => Object.defineProperty(navigator, 'onLine', { value: online, configurable: true })
 
 const video = document.createElement('video')
+// Une nouvelle image à chaque lecture de l'heure, sauf caméra figée
+let frozen = false
+let frameTime = 0
 Object.defineProperties(video, {
   readyState: { value: 4 }, videoWidth: { value: 1080 }, videoHeight: { value: 1920 }, clientWidth: { value: 360 }, clientHeight: { value: 500 },
+  currentTime: { get: () => (frozen ? frameTime : ++frameTime) },
 })
 const videoRef = { current: video }
 const onConfirmed = vi.fn()
@@ -29,11 +34,12 @@ const pause = (ms = 60) => act(async () => { await new Promise((resolve) => setT
 
 beforeEach(() => {
   forgetPlateEngine()
+  frozen = false
   setOnline(true)
   Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn() }, configurable: true })
   Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as never)
-  createPlateEngine.mockImplementation(async () => ({ readFrame }))
+  createPlateEngine.mockImplementation(async () => ({ readFrame, release }))
   readFrame.mockResolvedValue(NOTHING)
 })
 afterEach(() => {
@@ -62,6 +68,13 @@ describe('loadPlateEngine', () => {
     await loadPlateEngine()
     setOnline(false)
     await expect(loadPlateEngine()).resolves.toBeTruthy()
+  })
+})
+
+describe('withTimeout', () => {
+  it('rend le résultat à temps, échoue sinon', async () => {
+    await expect(withTimeout(Promise.resolve(1), 20)).resolves.toBe(1)
+    await expect(withTimeout(new Promise(() => undefined), 20)).rejects.toThrow('pas de réponse')
   })
 })
 
@@ -143,6 +156,40 @@ describe('usePlateScan', () => {
     const again = renderScan()
     await waitFor(() => expect(again.result.current.status).toBe('aiming'))
     expect(createPlateEngine).toHaveBeenCalledTimes(2)
+    expect(release).toHaveBeenCalledOnce()
+  })
+
+  it('moteur qui ne répond plus : indisponible après 10 s, le prochain écran recharge le moteur', async () => {
+    readFrame.mockImplementation(() => new Promise(() => undefined))
+    const timeouts = vi.spyOn(globalThis, 'setTimeout')
+    const { result } = renderScan()
+    await waitFor(() => expect(readFrame).toHaveBeenCalledOnce())
+    const watchdog = timeouts.mock.calls.find(([, ms]) => ms === 10_000)?.[0] as () => void
+    await act(async () => watchdog())
+    await waitFor(() => expect(result.current.status).toBe('unavailable'))
+    await loadPlateEngine()
+    expect(createPlateEngine).toHaveBeenCalledTimes(2)
+  })
+
+  it('même image de la caméra : lue une seule fois', async () => {
+    frozen = true
+    readFrame.mockResolvedValue(read('AB123CD'))
+    renderScan()
+    await waitFor(() => expect(readFrame).toHaveBeenCalledOnce())
+    await pause()
+    expect(readFrame).toHaveBeenCalledOnce()
+    expect(onConfirmed).not.toHaveBeenCalled()
+    frozen = false
+    await waitFor(() => expect(onConfirmed).toHaveBeenCalledOnce())
+  })
+
+  it("lecture refusée : oubliée quand la plaque a quitté l'image depuis 1 s", async () => {
+    readFrame.mockResolvedValueOnce(read('AB123CD', 0.7)).mockResolvedValue(NOTHING)
+    const { result } = renderScan()
+    await waitFor(() => expect(result.current.rejectedPlate()).toBe('AB-123-CD'))
+    await pause(500)
+    expect(result.current.rejectedPlate()).toBe('AB-123-CD')
+    await waitFor(() => expect(result.current.rejectedPlate()).toBeNull(), { timeout: 2000 })
   })
 
   it('sans appareil photo : rien à charger', () => {

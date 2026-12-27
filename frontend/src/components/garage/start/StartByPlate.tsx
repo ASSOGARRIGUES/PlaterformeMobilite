@@ -173,12 +173,16 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
     }
   }, [exact.length, typed])
 
+  // Lecture peu sûre mise dans le champ, pas encore retouchée
+  const prefilled = useRef(false)
   const type = (text: string) => {
+    prefilled.current = false
     setPicked(null)
     setValue(text)
   }
 
   const pick = (vehicle: Vehicle) => {
+    prefilled.current = false
     setPicked(vehicle)
     setValue(vehicle.imat)
     closedFor.current = normalizePlate(vehicle.imat)
@@ -215,15 +219,27 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
   }, [focused])
 
   const onFocus = () => {
+    // La fiche est en train d'être créée : trop tard pour changer de véhicule
+    if (isCreating) return inputRef.current?.blur()
     // Lecture pas assez sûre pour chercher toute seule : elle aide à taper. Le clavier reste ouvert même si elle
     // correspond à un véhicule
     const rejected = value === '' ? scan.rejectedPlate() : null
     if (rejected) {
       type(rejected)
+      prefilled.current = true
       closedFor.current = normalizePlate(rejected)
     }
     scan.restart()
     switchView(true)
+  }
+
+  const onBlur = () => {
+    // Refermé sans y toucher : une lecture peu sûre n'ouvre pas la carte toute seule, la visée reprend
+    if (prefilled.current) {
+      type('')
+      closedFor.current = ''
+    }
+    switchView(false)
   }
 
   // Chrome Android ne réduit pas la page quand le clavier s'ouvre : la vue clavier suit la partie visible (visualViewport)
@@ -267,7 +283,7 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
     : raised ? { top: '30%', transform: 'translateY(-50%)' } : { bottom: 18 }
 
   return (
-    <Stack ref={rootRef} gap={0} h={PAGE_HEIGHT} mah={focused ? visibleHeight ?? undefined : undefined} onBlur={(event) => { if (event.target === inputRef.current) switchView(false) }}>
+    <Stack ref={rootRef} gap={0} h={PAGE_HEIGHT} mah={focused ? visibleHeight ?? undefined : undefined} onBlur={(event) => { if (event.target === inputRef.current) onBlur() }}>
       <Box
         ref={bandRef}
         h={focused ? 80 : undefined}
@@ -284,11 +300,11 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', display: light ? 'none' : undefined }}
         />
         <KindChip kind={kind} compact={focused} />
-        {canScan && !focused && (found || samePlate || none) && <ScanAgainButton onClick={scanAgain} />}
+        {canScan && !isCreating && !focused && (found || samePlate || none) && <ScanAgainButton onClick={scanAgain} />}
         {!focused && !raised && !unreadable && <Viewfinder status={light || scan.status === 'unavailable' ? undefined : scan.status} />}
         <Stack ref={plateRef} gap={10} align="center" style={{ position: 'absolute', left: 12, right: 12, zIndex: 2, ...platePlace }}>
           {!focused && !raised && (
-            <Group gap={8} wrap="nowrap" bg={light ? 'white' : ON_IMAGE} c={light ? 'dimmed' : 'white'} px={14} py={7} style={{ borderRadius: 20 }}>
+            <Group gap={8} wrap="nowrap" role={unreadable ? 'status' : undefined} bg={light ? 'white' : ON_IMAGE} c={light ? 'dimmed' : 'white'} px={14} py={7} style={{ borderRadius: 20 }}>
               {unreadable ? <IconKeyboard size={20} aria-hidden /> : <IconArrowDown size={20} aria-hidden />}
               <Text size="sm" fw={600} inherit>{unreadable ? 'Lecture indisponible : tapez la plaque' : 'Ou tapez la plaque'}</Text>
             </Group>
@@ -299,6 +315,7 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
               value={value}
               onChange={type}
               onFocus={onFocus}
+              readOnly={isCreating}
               state={none ? 'none' : focused ? 'focus' : 'idle'}
               small={focused}
             />
@@ -313,7 +330,7 @@ export function StartByPlate({ kind, start, isCreating }: Props) {
         {found && <FoundCard kind={kind} vehicle={found} start={start} isCreating={isCreating} />}
         {samePlate && <SamePlateCard vehicles={exact} color={color} onPick={pick} />}
         {!focused && none && <BottomCard label="Aucun véhicule">{noVehicle}</BottomCard>}
-        {!focused && failed && <BottomCard label="Recherche impossible"><SearchFailed read={scan.status === 'read'} onRetry={retry} isRetrying={isRetrying} /></BottomCard>}
+        {!focused && failed && !found && <BottomCard label="Recherche impossible"><SearchFailed read={scan.status === 'read'} onRetry={retry} isRetrying={isRetrying} /></BottomCard>}
       </Box>
       {focused && (
         <ScrollArea style={{ flex: 1 }} bg="white">
