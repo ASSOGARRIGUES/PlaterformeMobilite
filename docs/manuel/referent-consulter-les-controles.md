@@ -52,7 +52,7 @@ Seul un garagiste peut corriger un contrôle, et seulement :
 
 Passé le délai, un garagiste voit « Modification réservée aux responsables après 3 jours » (voir [les permissions](permissions.md#5-exemple--modifier-un-contrôle-validé)). Un référent ne voit rien : il consulte, il ne modifie pas. Depuis la fiche d'un contrat, on ne modifie jamais.
 
-*Les modifications sont tracées (qui, quand, avant, après). Un responsable les lit dans l'administration, rubrique « Journal d'audit ».*
+*Les modifications sont tracées (qui, quand, avant, après), et la suppression d'une fiche en cours aussi (qui, quand, ce qu'elle contenait). Un responsable les lit dans l'administration, rubrique « Journal d'audit ».*
 
 ## 5. Dans l'onglet Entretien
 

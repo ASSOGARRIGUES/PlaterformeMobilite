@@ -94,6 +94,53 @@ def log_damage_deleted(damage, user):
     )
 
 
+def _task_text(task):
+    """« Vidange : huile propre [Filtre (2 × 12.50 €)] » (pièces : tâches d'intervention seulement)."""
+    text = task.catalog_task.name if task.catalog_task else task.name
+    if task.description:
+        text = f"{text} : {task.description}" if text else task.description
+    parts = list(task.parts.values('name', 'unit_price', 'quantity')) if isinstance(task, InterventionTask) else []
+    return f"{text} [{format_parts(parts)}]" if parts else text
+
+
+def log_sheet_deleted(sheet, photo_count, user):
+    """Trace d'une fiche ouverte supprimée (story 5.6), à écrire avant la suppression. La fiche n'existera plus :
+    tout est dans `old_value`. La première ligne (plaque et date) est lue par `describe_audit_entry`."""
+    started_on = timezone.localtime(sheet.created_at)
+    author = f"{sheet.created_by.first_name} {sheet.created_by.last_name}".strip() or sheet.created_by.email
+    started = 'Commencé' if isinstance(sheet, InspectionSheet) else 'Commencée'
+    lines = [
+        f"{sheet.vehicle.imat} — {sheet.start_date or started_on.date():%d/%m/%Y}",
+        f"{started} le {started_on:%d/%m/%Y à %H:%M} par {author} · étape {sheet.current_step}",
+    ]
+    if sheet.start_mileage is not None:
+        lines.append(f"Kilométrage : {sheet.start_mileage} km")
+    tasks = list(sheet.tasks.select_related('catalog_task'))
+    if isinstance(sheet, InterventionSheet):
+        done, planned = ([t for t in tasks if t.type == kind] for kind in ('done', 'planned'))
+        sections = [('Réalisées', [_task_text(t) for t in done])]
+    else:
+        planned = tasks
+        for field in ('oil_ok', 'coolant_ok', 'washer_ok', 'lights_ok', 'lights_notes', 'road_test_done', 'road_test_notes'):
+            value = getattr(sheet, field)
+            if value not in (None, ''):
+                lines.append(f"{AUDIT_FIELD_LABELS[field]} : {format_audit_value(field, str(value))}")
+        measurements = [(m.catalog_task.name, m.level) for m in sheet.wear_measurements.select_related('catalog_task')]
+        if measurements:
+            lines.append(f"{AUDIT_FIELD_LABELS['wear_measurements']} : {format_measurements(measurements)}")
+        sections = [('Dégâts', [damage.description for damage in sheet.damages.all()])]
+    sections.append(('À prévoir', [_task_text(t) for t in planned]))
+    lines += [f"{title} : {' ; '.join(texts)}" for title, texts in sections if texts]
+    lines.append(f"{photo_count} photo{'s' if photo_count > 1 else ''}")
+    AuditLog.objects.create(
+        author=user,
+        action='sheet_deleted',
+        old_value='\n'.join(lines),
+        content_type=ContentType.objects.get_for_model(sheet),
+        object_id=sheet.pk,
+    )
+
+
 def format_measurements(measurements):
     """Rendu lisible des mesures d'usure d'une fiche de contrôle pour l'historique."""
     if not measurements:
@@ -121,6 +168,7 @@ AUDIT_ACTION_LABELS = {
     'task_dismissed': "Écartement d'une tâche",
     'damage_added': "Ajout d'un dégât",
     'damage_deleted': "Suppression d'un dégât",
+    'sheet_deleted': "Suppression d'une fiche",
 }
 
 AUDIT_FIELD_LABELS = {
@@ -183,10 +231,16 @@ def describe_audit_entry(entry):
         label = f"{sheet.vehicle.imat} — {sheet.start_date:%d/%m/%Y}" if sheet.start_date else str(sheet.vehicle.imat)
     else:
         kind, label = '', 'objet supprimé'
+    deleted_content = ''
+    if entry.action == 'sheet_deleted':  # la fiche n'existe plus : tout est dans le texte de l'entrée
+        kind = 'Contrôle' if entry.content_type.model_class() is InspectionSheet else 'Intervention'
+        label, _, deleted_content = entry.old_value.partition('\n')
     field = AUDIT_FIELD_LABELS.get(entry.field_name, entry.field_name)
     if entry.action == 'field_modified':
         before = format_audit_value(entry.field_name, entry.old_value)
         after = format_audit_value(entry.field_name, entry.new_value)
+    elif entry.action == 'sheet_deleted':
+        before, after = deleted_content, ''
     else:  # ajout / suppression / écartement : str() de la tâche ou du dégât
         before, after = entry.old_value, entry.new_value
     parts = [p for p in (before, after) if p]

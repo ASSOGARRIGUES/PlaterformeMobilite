@@ -276,7 +276,7 @@ class TriggerActionTestCase(DashboardBase52):
         sheet = self.intervention(None, None, status='open')
         self.assertEqual(self.trigger()['action'], 'Reprendre la fiche depuis la fiche véhicule.')
         InterventionSheet.objects.filter(pk=sheet.pk).update(created_at=timezone.now() - datetime.timedelta(days=30))
-        self.assertEqual(self.trigger()['action'], "Finir et valider la fiche, ou l'abandonner.")
+        self.assertEqual(self.trigger()['action'], "Finir et valider la fiche, ou la supprimer.")
 
     def test_action_in_api(self):
         self.overdue_oil(km=10200)

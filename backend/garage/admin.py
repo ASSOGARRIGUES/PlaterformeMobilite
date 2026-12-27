@@ -4,6 +4,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.db.models import Q
 from django.urls import reverse
+from django.template.defaultfilters import linebreaksbr
 from django.utils.html import format_html
 from api.models import Vehicle
 from .audit import AUDIT_ACTION_LABELS, describe_audit_entry
@@ -136,7 +137,8 @@ class AuditLogAdmin(admin.ModelAdmin):
         if not search_term:
             return found, may_have_duplicates
         # Immatriculation : le journal ne pointe vers le véhicule que par la fiche (générique) -> on remonte.
-        plate_q = Q()
+        # Fiche supprimée (story 5.6) : la plaque n'est plus que dans le texte de l'entrée
+        plate_q = Q(action='sheet_deleted', old_value__icontains=search_term)
         for sheet_model, children in ((InspectionSheet, (InspectionTask, InspectionDamage)),
                                       (InterventionSheet, (InterventionTask,))):
             sheet_ids = list(sheet_model.objects.filter(vehicle__imat__icontains=search_term).values_list('id', flat=True))
@@ -178,13 +180,13 @@ class AuditLogAdmin(admin.ModelAdmin):
         info = self._info(entry)
         sheet = info['sheet']
         if sheet is None:
-            return info['sheet_label']
+            return f"{info['sheet_kind']} {info['sheet_label']}".strip()
         url = reverse(f'admin:garage_{sheet._meta.model_name}_change', args=[sheet.pk])
         return format_html('<a href="{}">{} {}</a>', url, info['sheet_kind'], info['sheet_label'])
 
     @admin.display(description='Avant → Après')
     def change(self, entry):
-        return self._info(entry)['change']
+        return linebreaksbr(self._info(entry)['change'], autoescape=True)  # fiche supprimée : une ligne par information
 
 
 @admin.register(TechnicalControlRule)

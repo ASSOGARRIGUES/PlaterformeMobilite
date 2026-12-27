@@ -10,23 +10,29 @@ import {
   localTaskToUpdatePayload,
   localTaskFromApiTask,
   pendingSuggestions,
+  errorStatus,
+  extractFieldErrors,
   extractStepError,
 } from './interventionStepperUtils'
+import { requireOnline, saveFailure, SaveResult, useFreshSheet } from './sheetSave'
 import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
 
 type Section = 'done' | 'planned'
 
-export function useInterventionStepper(sheetId: number) {
+/** `enabled: false` pendant la suppression de la fiche : la relire répondrait 404. */
+export function useInterventionStepper(sheetId: number, { enabled = true } = {}) {
   const apiUrl = useApiUrl()
   const go = useGo()
   const invalidate = useInvalidate()
 
-  const { queryResult } = useShow<InterventionSheet>({ resource: 'garage/intervention', id: sheetId })
-  const sheet = queryResult.data?.data
+  const { queryResult } = useShow<InterventionSheet>({
+    resource: 'garage/intervention', id: sheetId, queryOptions: { enabled }, errorNotification: false,
+  })
+  const sheet = useFreshSheet(queryResult)
   const vehicle = sheet?.vehicle
 
   // Catalogue de tâches du véhicule (pour reconstruction + périodicités)
-  const { data: catalogData } = useList<TaskCatalogItem>({
+  const { data: catalogData, isError: catalogError, refetch: refetchCatalog } = useList<TaskCatalogItem>({
     resource: 'garage/task-catalog',
     filters: vehicle ? [{ field: 'vehicle_types', operator: 'eq', value: vehicle.type }] : [],
     pagination: { mode: 'off' },
@@ -57,6 +63,7 @@ export function useInterventionStepper(sheetId: number) {
   const [activeStep, setActiveStep] = useState(0)
   const [stepError, setStepError] = useState<string | null>(null)
   const initializedRef = useRef(false)
+  const [ready, setReady] = useState(false)
 
   // Fiches validées précédentes (hors fiche courante) — réutilisées pour
   // la carte "Historique" du panneau latéral desktop (story 2.8, pas de nouvel appel réseau)
@@ -92,6 +99,7 @@ export function useInterventionStepper(sheetId: number) {
     setSyncedPlannedTasks(planned)
     setActiveStep(Math.max(0, (sheet.current_step ?? 1) - 1))
     initializedRef.current = true
+    setReady(true)
   }, [sheet, catalogData, catalogById])
 
   const { mutateAsync: customMutate, isLoading: isMutating } = useCustomMutation<InterventionTask>()
@@ -160,39 +168,43 @@ export function useInterventionStepper(sheetId: number) {
     }
   }
 
+  /** Envoie les éditions locales d'une section (pièces, photos, description, usure…). `beforeRequest` : avant chaque envoi. */
+  const syncTasks = async (section: Section, beforeRequest?: () => void) => {
+    const tasks = section === 'done' ? doneTasks : plannedTasks
+    const synced = section === 'done' ? syncedDoneTasks : syncedPlannedTasks
+    const syncedById = new Map(synced.map((task) => [task.localId, task]))
+    const setter = section === 'done' ? setDoneTasks : setPlannedTasks
+    const syncSetter = section === 'done' ? setSyncedDoneTasks : setSyncedPlannedTasks
+    for (const task of tasks) {
+      if (!task.serverId) continue
+      const previous = syncedById.get(task.localId)
+      if (!previous) continue
+      const payload = localTaskToUpdatePayload(task, previous)
+      if (Object.keys(payload).length === 0) continue
+      beforeRequest?.()
+      let response
+      try {
+        response = await customMutate({
+          url: `${apiUrl}/garage/intervention/${sheetId}/tasks/${task.serverId}/`,
+          method: 'patch',
+          values: payload,
+          successNotification: false,
+        })
+      } catch (error) {
+        throw Object.assign(new Error(`Échec de la synchronisation de "${task.name}" : ${extractStepError(error)}`), { cause: error })
+      }
+      const rebuilt = { ...localTaskFromApiTask(response.data, catalogById), localId: task.localId, type: section, sourceSignalementId: task.sourceSignalementId }
+      setter((prev) => prev.map((item) => (item.localId === task.localId ? rebuilt : item)))
+      syncSetter((prev) => prev.map((item) => (item.localId === task.localId ? rebuilt : item)))
+    }
+  }
+
   /** Synchronise les éditions de la section quittée, puis PATCH la fiche, puis avance. Abandonne sur échec. */
   const performTransition = async (nextStep: number, sheetValues: PatchInterventionPayload) => {
     const leavingStep = activeStep
     const section: Section | null = leavingStep === 1 ? 'done' : leavingStep === 2 ? 'planned' : null
     try {
-      if (section) {
-        const tasks = section === 'done' ? doneTasks : plannedTasks
-        const synced = section === 'done' ? syncedDoneTasks : syncedPlannedTasks
-        const syncedById = new Map(synced.map((task) => [task.localId, task]))
-        const setter = section === 'done' ? setDoneTasks : setPlannedTasks
-        const syncSetter = section === 'done' ? setSyncedDoneTasks : setSyncedPlannedTasks
-        for (const task of tasks) {
-          if (!task.serverId) continue
-          const previous = syncedById.get(task.localId)
-          if (!previous) continue
-          const payload = localTaskToUpdatePayload(task, previous)
-          if (Object.keys(payload).length === 0) continue
-          let response
-          try {
-            response = await customMutate({
-              url: `${apiUrl}/garage/intervention/${sheetId}/tasks/${task.serverId}/`,
-              method: 'patch',
-              values: payload,
-              successNotification: false,
-            })
-          } catch (error) {
-            throw new Error(`Échec de la synchronisation de "${task.name}" : ${extractStepError(error)}`)
-          }
-          const rebuilt = { ...localTaskFromApiTask(response.data, catalogById), localId: task.localId, type: section, sourceSignalementId: task.sourceSignalementId }
-          setter((prev) => prev.map((item) => (item.localId === task.localId ? rebuilt : item)))
-          syncSetter((prev) => prev.map((item) => (item.localId === task.localId ? rebuilt : item)))
-        }
-      }
+      if (section) await syncTasks(section)
       await updateSheet({
         resource: 'garage/intervention',
         id: sheetId,
@@ -209,6 +221,42 @@ export function useInterventionStepper(sheetId: number) {
   const goToStep = async (nextStep: number, sheetValues: PatchInterventionPayload = {}) => {
     setStepError(null)
     await performTransition(nextStep, sheetValues)
+  }
+
+  /** « Garder pour plus tard » : envoie tout ce qui ne l'est pas encore, quelle que soit l'étape affichée. `sheetValues` :
+   * les seuls champs de la fiche modifiés à l'écran. */
+  const saveAll = async (sheetValues: PatchInterventionPayload = {}): Promise<SaveResult> => {
+    setStepError(null)
+    let errorStep = 1
+    let tasksSent = false
+    const beforeTask = () => {
+      requireOnline()
+      tasksSent = true
+    }
+    try {
+      await syncTasks('done', beforeTask)
+      errorStep = 2
+      await syncTasks('planned', beforeTask)
+      errorStep = 0
+      if (Object.keys(sheetValues).length) {
+        requireOnline()
+        await updateSheet({
+          resource: 'garage/intervention', id: sheetId, values: sheetValues, successNotification: false, errorNotification: false,
+        })
+      }
+      // L'envoi d'une tâche ne relit pas la fiche : rouverte hors ligne, elle montrerait l'ancien contenu
+      if (tasksSent) void invalidate({ resource: 'garage/intervention', id: sheetId, invalidates: ['detail'] })
+      return 'saved'
+    } catch (error) {
+      const cause = (error as { cause?: unknown }).cause ?? error
+      const failure = saveFailure(cause)
+      if (failure !== 'invalid') return failure
+      setStepError(extractStepError(error))
+      // Fiche supprimée ailleurs : la relecture affiche « n'existe plus »
+      if (errorStatus(cause) === 404) void queryResult.refetch()
+      else setActiveStep(extractFieldErrors(cause).some(({ field }) => field === 'end_date') ? 3 : errorStep)
+      return 'invalid'
+    }
   }
 
   // Story 4.6 : un seul envoi à la fois (double appui, ou appui pendant l'envoi confirmé), une seule modale
@@ -262,7 +310,14 @@ export function useInterventionStepper(sheetId: number) {
   return {
     sheet,
     vehicle,
-    isLoading: queryResult.isLoading,
+    // Fiche ouverte : sans le catalogue, ses tâches ne sont pas encore reprises (elle paraîtrait vide)
+    isLoading: queryResult.isLoading || (!sheet && !queryResult.isError) || (sheet?.status === 'open' && !ready),
+    notFound: errorStatus(queryResult.error) === 404,
+    loadFailed: (queryResult.isError && !sheet) || (sheet?.status === 'open' && !ready && catalogError),
+    reload: () => {
+      void queryResult.refetch()
+      if (catalogError) void refetchCatalog()
+    },
     isMutating,
     isSavingStep,
     isValidating,
@@ -275,6 +330,7 @@ export function useInterventionStepper(sheetId: number) {
     catalogById,
     activeStep,
     goToStep,
+    saveAll,
     addTask,
     updateTask,
     removeTask,

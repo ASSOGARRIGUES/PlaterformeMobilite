@@ -11,13 +11,19 @@ type ListArgs = { resource: string; filters?: { field: string; value: unknown }[
 const go = vi.fn()
 const refetch = vi.fn()
 const useList = vi.fn()
+const notify = vi.fn()
+vi.mock('@mantine/notifications', async (original) => ({
+  ...(await original<typeof import('@mantine/notifications')>()), notifications: { show: (notification: unknown) => notify(notification), hide: vi.fn() },
+}))
+const remove = vi.fn()
+let openSheets: unknown[] = []
 let fleet: { id: number; imat: string }[] = []
 let failing = false
 let authorized = true
 vi.mock('@refinedev/core', () => ({
   useList: (args: ListArgs) => useList(args),
   useGo: () => go,
-  useDelete: () => ({ mutateAsync: vi.fn() }),
+  useDelete: () => ({ mutateAsync: remove }),
   useGetIdentity: () => ({ data: { id: 1 } }),
   useInfiniteList: () => ({ data: { pages: [{ data: [], total: 0 }] } }),
 }))
@@ -56,6 +62,8 @@ beforeAll(() => {
   Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn() }, configurable: true })
 })
 beforeEach(() => {
+  openSheets = []
+  remove.mockReset().mockResolvedValue({})
   fleet = [vehicle(1, 'AB-123-CD'), vehicle(2, 'EF-456-GH'), vehicle(3, 'EF456GH')]
   failing = false
   authorized = true
@@ -63,7 +71,7 @@ beforeEach(() => {
   status = 'aiming'
   rejected = null
   useList.mockImplementation(({ resource, filters, queryOptions }: ListArgs) => {
-    if (resource !== 'vehicle') return { data: { data: [], total: 0 }, isLoading: false }
+    if (resource !== 'vehicle') return { data: { data: openSheets, total: openSheets.length }, isLoading: false }
     if (!queryOptions?.enabled) return { isFetched: false, refetch }
     if (failing) return { isFetched: true, isFetching: false, refetch }
     const wanted = String(filters?.find(({ field }) => field === 'plate')?.value)
@@ -74,6 +82,57 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+})
+
+describe('Bouton + : fiche déjà ouverte (story 5.6)', () => {
+  const sheet = {
+    id: 7, created_at: '2026-12-20T08:00:00Z', current_step: 5, created_by: { id: 2, first_name: 'paul' },
+    damages: [{ photos: [{}, {}] }], tasks: [],
+  }
+  const openConfirm = async () => {
+    openSheets = [sheet]
+    renderPlus()
+    confirm('AB-123-CD')
+    fireEvent.click(await screen.findByRole('button', { name: 'Supprimer et créer un nouveau' }))
+    return screen.findByRole('dialog')
+  }
+  const click = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })) })
+
+  it('contrôle : confirmation avec les pertes, puis nouvelle fiche', async () => {
+    const dialog = await openConfirm()
+    expect(dialog.textContent).toMatch(/commencé par Paul,.*1 dégât.*2 photos/)
+    await click('Supprimer')
+    expect(remove.mock.calls[0][0]).toMatchObject({ resource: 'garage/inspection', id: 7 })
+    expect(start).toHaveBeenCalledWith({ vehicleId: 1, imat: 'AB-123-CD' })
+  })
+
+  it('échec : rien de créé ; déjà supprimé ailleurs : on crée', async () => {
+    await openConfirm()
+    remove.mockRejectedValueOnce({ statusCode: 500 })
+    await click('Supprimer')
+    expect(screen.getByRole('alert').textContent).toContain('Impossible de supprimer le contrôle')
+    expect(start).not.toHaveBeenCalled()
+    remove.mockRejectedValueOnce({ statusCode: 404 })
+    await click('Supprimer')
+    expect(start).toHaveBeenCalledOnce()
+  })
+
+  it('validé entre-temps : la fenêtre se ferme, le motif est dans une notification', async () => {
+    await openConfirm()
+    remove.mockRejectedValueOnce({ statusCode: 400 })
+    await click('Supprimer')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(notify.mock.lastCall?.[0]).toMatchObject({ message: expect.stringContaining('ne peut plus être supprimé') })
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('intervention : « Reprendre » seul', async () => {
+    openSheets = [{ ...sheet, damages: undefined }]
+    wrap(<StartByPlate kind="intervention" start={start} isCreating={false} />)
+    confirm('AB-123-CD')
+    await screen.findByRole('button', { name: 'Reprendre' })
+    expect(screen.queryByRole('button', { name: /Supprimer/ })).toBeNull()
+  })
 })
 
 describe('Bouton + : plaque scannée (story 9.3)', () => {

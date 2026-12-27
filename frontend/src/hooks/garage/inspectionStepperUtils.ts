@@ -144,6 +144,11 @@ export function buildStepPatch(
   return { ...changedFields(leavingStep, draft, saved), current_step: targetStep + 1 }
 }
 
+/** Champs modifiés de toutes les étapes (« Garder pour plus tard ») ; vide si tout est enregistré. */
+export function unsavedFields(draft: InspectionDraft, saved: InspectionDraft): PatchInspectionPayload {
+  return Object.assign({}, ...INSPECTION_STEP_LABELS.map((_, step) => changedFields(step, draft, saved)))
+}
+
 /** Copie dans `saved` les champs de l'étape quittée une fois le PATCH accepté. */
 export function markStepSaved(step: number, draft: InspectionDraft, saved: InspectionDraft): InspectionDraft {
   const fieldsByStep: Record<number, (keyof InspectionDraft)[]> = {
