@@ -28,7 +28,9 @@ import {
   BoxProps,
   CardProps,
   useMantineTheme, useMantineColorScheme,
+  Alert,
 } from "@mantine/core";
+import {IconAlertTriangle} from "@tabler/icons-react";
 
 import {cardStyles, layoutStyles, pageTitleStyles, titleStyles} from "./styles";
 
@@ -124,6 +126,8 @@ export const LoginPage: React.FC<LoginProps> = ({
   };
 
   const [loginError, setLoginError] = React.useState<string | null>(null);
+  // Sans réseau (story 6.2, N4-3) : le message dans le formulaire, l'e-mail et le mot de passe restent à l'écran
+  const [offlineError, setOfflineError] = React.useState<string | null>(null);
 
   const CardContent = (
     <Card style={cardStyles} {...(contentProps ?? {})}>
@@ -146,8 +150,14 @@ export const LoginPage: React.FC<LoginProps> = ({
 
               login(values, {
                 onSuccess: (data) => {
+                  setOfflineError(null);
                   // @ts-ignore
-                  if(!data.success){
+                  if(!data.success && data.error?.name === "Pas de réseau"){
+                    setLoginError(null);
+                    // @ts-ignore
+                    setOfflineError(data.error.message);
+                  // @ts-ignore
+                  } else if(!data.success){
                     // @ts-ignore
                     if(data.error.message === "No active account found with the given credentials") {
                       setLoginError("Identifiants incorrects. Veuillez réessayer.");
@@ -163,6 +173,11 @@ export const LoginPage: React.FC<LoginProps> = ({
             <Text c="red" mt="md">
               {loginError}
             </Text>
+            {offlineError && (
+              <Alert color="red" variant="light" icon={<IconAlertTriangle size={18} />} title="Pas de réseau" mb="sm" role="alert">
+                {offlineError}
+              </Alert>
+            )}
 
             <TextInput
               name="email"

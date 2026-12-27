@@ -1,18 +1,18 @@
 import { useRef } from 'react'
 import { errorStatus, isRetryableError } from './interventionStepperUtils'
+import { networkFailure } from '../../utils/networkError'
 
 /** Résultat de « Garder pour plus tard » (story 5.6) : tout est enregistré ; une saisie est refusée (l'erreur est sur la
- * fiche) ; ou l'envoi a échoué (réseau, serveur) et l'on peut réessayer ; ou l'utilisateur n'a plus le droit d'enregistrer. */
-export type SaveResult = 'saved' | 'invalid' | 'failed' | 'forbidden'
+ * fiche) ; l'envoi n'est pas parti, faute de réseau (`not_sent`) ; il est parti sans réponse et a peut-être été traité
+ * (`unknown`, story 6.2 : recommencer pourrait créer un dégât ou une photo en double) ; le serveur a échoué (5xx) et
+ * l'on peut réessayer ; ou l'utilisateur n'a plus le droit d'enregistrer. */
+export type SaveResult = 'saved' | 'invalid' | 'not_sent' | 'unknown' | 'failed' | 'forbidden'
 
 export function saveFailure(error: unknown): Exclude<SaveResult, 'saved'> {
+  const network = networkFailure(error)
+  if (network) return network
   if (isRetryableError(error)) return 'failed'
   return errorStatus(error) === 403 ? 'forbidden' : 'invalid'
-}
-
-/** Avant chaque envoi de « Garder » : hors ligne, React Query mettrait la requête en pause et l'écran attendrait sans fin. */
-export function requireOnline() {
-  if (!navigator.onLine) throw Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
 }
 
 type SheetQuery<T> = { data?: { data: T }; isFetchedAfterMount?: boolean; fetchStatus?: string }

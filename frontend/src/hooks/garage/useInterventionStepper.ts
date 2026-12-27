@@ -14,7 +14,7 @@ import {
   extractFieldErrors,
   extractStepError,
 } from './interventionStepperUtils'
-import { requireOnline, saveFailure, SaveResult, useFreshSheet } from './sheetSave'
+import { saveFailure, SaveResult, useFreshSheet } from './sheetSave'
 import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
 
 type Section = 'done' | 'planned'
@@ -230,7 +230,6 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
     let errorStep = 1
     let tasksSent = false
     const beforeTask = () => {
-      requireOnline()
       tasksSent = true
     }
     try {
@@ -239,7 +238,6 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
       await syncTasks('planned', beforeTask)
       errorStep = 0
       if (Object.keys(sheetValues).length) {
-        requireOnline()
         await updateSheet({
           resource: 'garage/intervention', id: sheetId, values: sheetValues, successNotification: false, errorNotification: false,
         })

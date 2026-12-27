@@ -9,6 +9,7 @@ import { hideKept, hideStarted, showDeletedNotification, showKeptNotification } 
 import { errorStatus } from './interventionStepperUtils'
 import { SaveResult } from './sheetSave'
 import { useStepBackButton } from './useStepBackButton'
+import { NOT_SENT_MESSAGE, UNKNOWN_MESSAGE } from '../../utils/networkError'
 
 type Options = {
   kind: SheetKind
@@ -90,6 +91,15 @@ export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack,
     const result = await save()
     sendingRef.current = false
     setIsKeeping(false)
+    if (result === 'not_sent') {
+      setError(NOT_SENT_MESSAGE)
+      return
+    }
+    // Recommencer pourrait créer un dégât ou une photo en double : pas d'invitation à réessayer (story 6.2)
+    if (result === 'unknown') {
+      setError(UNKNOWN_MESSAGE)
+      return
+    }
     if (result === 'failed') {
       setError("Impossible d'enregistrer. Vérifiez la connexion et réessayez.")
       return

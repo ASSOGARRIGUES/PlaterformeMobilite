@@ -165,24 +165,27 @@ describe.each(KINDS)('sortir d’une fiche en cours : $kind (story 5.6)', ({ kin
     expect(mutate).not.toHaveBeenCalled()
   })
 
-  it('garder envoie le kilométrage ; hors ligne ou en échec, on reste avec un message', async () => {
+  it('garder envoie le kilométrage ; hors ligne, réponse perdue ou en échec, on reste avec un message', async () => {
     sheet = make()
     open(Page)
     fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
     await click('Fermer')
-    online = false
+    // Story 6.2 : hors ligne, l'envoi est refusé avant de partir (intercepteur d'axios)
+    update.mockRejectedValueOnce({ message: "Pas de réseau. Rien n'a été enregistré.", statusCode: 'ERR_NETWORK', network: 'not_sent' })
     await click('Garder pour plus tard')
-    expect((await screen.findByRole('alert')).textContent).toContain("Impossible d'enregistrer")
-    expect(update).not.toHaveBeenCalled()
-    online = true
-    update.mockRejectedValueOnce({ message: 'Network Error', statusCode: 'ERR_NETWORK' })
+    expect((await screen.findByRole('alert')).textContent).toContain("Rien n'a été enregistré")
+    // Réponse perdue : peut-être enregistré, pas d'invitation à réessayer (doublons)
+    update.mockRejectedValueOnce({ message: 'Réponse non reçue.', statusCode: 'ERR_NETWORK', network: 'unknown' })
     await click('Garder pour plus tard')
-    await waitFor(() => expect(update).toHaveBeenCalledOnce())
-    expect((await screen.findByRole('alert')).textContent).toContain("Impossible d'enregistrer")
+    await waitFor(() => expect((screen.getByRole('alert')).textContent).toContain('Réponse non reçue'))
+    expect(screen.getByRole('alert').textContent).not.toContain("Rien n'a été enregistré")
+    update.mockRejectedValueOnce({ statusCode: 502, response: { status: 502 } })
+    await click('Garder pour plus tard')
+    await waitFor(() => expect((screen.getByRole('alert')).textContent).toContain("Impossible d'enregistrer"))
     expect(go).not.toHaveBeenCalled()
     await click('Garder pour plus tard')
     await waitFor(() => expect(go).toHaveBeenCalledWith({ to: '/garage' }))
-    expect(update.mock.calls[1][0].values).toMatchObject({ start_mileage: 1300 })
+    expect(update.mock.calls[3][0].values).toMatchObject({ start_mileage: 1300 })
   })
 
   it('une saisie refusée ferme la question et montre l’erreur sur la fiche', async () => {

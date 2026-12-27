@@ -1,0 +1,45 @@
+/**
+ * Erreurs sans réponse du serveur (story 6.2). Un envoi refusé avant de partir (`not_sent`) n'a rien enregistré ; un envoi
+ * parti sans réponse (`unknown`) a peut-être été traité : on ne dit jamais « rien n'a été enregistré » dans ce cas.
+ */
+export type NetworkFailure = 'not_sent' | 'unknown'
+
+export const NOT_SENT_TITLE = 'Pas de réseau'
+export const NOT_SENT_MESSAGE = "Pas de réseau. Rien n'a été enregistré."
+export const UNKNOWN_TITLE = 'Réponse non reçue'
+export const UNKNOWN_MESSAGE = "Réponse non reçue. L'enregistrement est peut-être passé. Vérifiez avant de recommencer."
+/** Lecture sans réponse (coupure, délai de 20 s dépassé). */
+export const READ_FAILED_MESSAGE = 'Pas de réseau, ou le serveur ne répond pas.'
+
+/** Délai des lectures : au-delà, un serveur muet ne fait plus attendre (jamais sur un envoi, voir axios.ts). */
+export const READ_TIMEOUT_MS = 20_000
+
+type HttpLikeError = { response?: { status?: number }; statusCode?: number | string; code?: string; message?: string; network?: NetworkFailure }
+
+/** Statut HTTP numérique de l'erreur, `undefined` sans réponse du serveur. */
+export function errorStatus(error: unknown): number | undefined {
+  const err = error as HttpLikeError
+  const status = err?.response?.status ?? err?.statusCode
+  return typeof status === 'number' ? status : undefined
+}
+
+/** Pas de réponse HTTP du serveur (axios : `code` ERR_NETWORK, ECONNABORTED… ; le data provider le copie dans `statusCode`). */
+export function isNetworkError(error: unknown): boolean {
+  const err = error as HttpLikeError
+  if (!err || errorStatus(error) !== undefined) return false
+  if (err.network) return true
+  const code = typeof err.statusCode === 'string' ? err.statusCode : err.code
+  return (typeof code === 'string' && /^(ERR_|ECONN|ETIMEDOUT)/.test(code)) || err.message === 'Network Error'
+}
+
+/** Envoi pas parti ou réponse perdue ; `undefined` pour une lecture ou une erreur avec réponse. */
+export function networkFailure(error: unknown): NetworkFailure | undefined {
+  return isNetworkError(error) ? (error as HttpLikeError).network : undefined
+}
+
+/** Titre et texte à montrer pour un envoi en échec réseau. */
+export function networkFailureText(failure: NetworkFailure): { title: string; message: string } {
+  return failure === 'not_sent'
+    ? { title: NOT_SENT_TITLE, message: "Rien n'a été enregistré. Réessayez quand il revient." }
+    : { title: UNKNOWN_TITLE, message: "L'enregistrement est peut-être passé. Vérifiez avant de recommencer." }
+}

@@ -18,7 +18,7 @@ import { StepErrorState } from '../../components/garage/inspection/SaveErrorAler
 import { useGarageConfig } from './useGarageConfig'
 import { useOnlineStatus } from './useOnlineStatus'
 import { useStepperView } from './useStepperView'
-import { requireOnline, saveFailure, SaveResult, useFreshSheet } from './sheetSave'
+import { saveFailure, SaveResult, useFreshSheet } from './sheetSave'
 import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
 import { errorStatus, extractFieldErrors, extractStepError, isRetryableError, localTaskToUpdatePayload } from './interventionStepperUtils'
 import {
@@ -476,11 +476,10 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     setStepError(null)
     setInvalidDamageIndex(null)
     try {
-      await syncDamages(requireOnline)
-      await syncPlanned(requireOnline)
+      await syncDamages()
+      await syncPlanned()
       const values = unsavedFields(draft, saved)
       if (Object.keys(values).length) {
-        requireOnline()
         await updateSheet({
           resource: RESOURCE,
           id: sheetId,
