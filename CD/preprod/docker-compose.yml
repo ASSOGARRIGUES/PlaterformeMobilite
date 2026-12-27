@@ -1,0 +1,117 @@
+# Pile de préprod : indépendante de la prod (projet Compose, réseaux, volumes et base propres).
+# Lancée depuis un dossier dédié du serveur, avec un .env issu de .env-template.
+name: mobilite-preprod
+
+x-backend-env: &backend-env
+  env_file:
+    - .env
+
+services:
+  backend:
+    image: ghcr.io/assogarrigues/platerformemobilite_back:preprod
+    restart: unless-stopped
+    <<: *backend-env
+    # Recopie la sortie dans un journal lisible par la toolbox (volume « logs », plafonné)
+    command: ["bash", "-c", "exec > >(tee --output-error=warn -a /logs/backend.log) 2>&1; exec bash entrypoint.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal, external]
+    volumes:
+      - staticfiles:/backend/static
+      - mediafiles:/backend/media
+      - db-backups:/backend/db_backups
+      - logs:/logs
+    mem_limit: 768m
+    cpus: 1.0
+
+  nginx:
+    image: ghcr.io/assogarrigues/platerformemobilite_front:preprod
+    restart: unless-stopped
+    depends_on: [backend]
+    networks: [internal, external]
+    ports:
+      - "127.0.0.1:8215:80"
+    volumes:
+      - staticfiles:/staticfiles:ro
+      - mediafiles:/mediafiles:ro
+    mem_limit: 128m
+    cpus: 0.5
+
+  postgres:
+    image: postgres:14-alpine
+    restart: unless-stopped
+    networks: [internal]
+    environment:
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d ${DB_NAME}"]
+      start_period: 5s
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    mem_limit: 512m
+    cpus: 0.5
+
+  # Capte tous les e-mails sortants : aucun vrai message ne part de la préprod.
+  # Interface (8025) non publiée : consultée depuis la toolbox avec curl.
+  mailpit:
+    image: axllent/mailpit:v1.21
+    restart: unless-stopped
+    networks: [internal]
+    environment:
+      MP_MAX_MESSAGES: 500
+    mem_limit: 128m
+    cpus: 0.25
+
+  # Seul point d'entrée prévu pour l'accès distant : un conteneur de la pile, sans socket Docker,
+  # sans accès à l'hôte ni à la prod. Joignable uniquement via 127.0.0.1:2222 (tunnel SSH de l'hôte).
+  toolbox:
+    image: ghcr.io/assogarrigues/platerformemobilite_toolbox:preprod
+    restart: unless-stopped
+    <<: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal, external]  # external : requis pour publier le port, donne aussi un accès sortant
+    ports:
+      - "127.0.0.1:2222:2222"
+    volumes:
+      - ./toolbox_authorized_keys:/etc/toolbox/authorized_keys:ro
+      - toolbox-hostkeys:/hostkeys
+      - toolbox-home:/home/claude
+      - mediafiles:/backend/media:ro
+      - logs:/logs:ro
+    tmpfs:
+      - /tmp
+      - /run/toolbox:uid=1000,mode=0700
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 200
+
+networks:
+  internal:
+    internal: true
+  external:
+
+volumes:
+  staticfiles:
+  mediafiles:
+  db-backups:
+  pg-data:
+  toolbox-hostkeys:
+  toolbox-home:
+  logs:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=100m

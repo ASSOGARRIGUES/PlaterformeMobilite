@@ -35,6 +35,7 @@ SECRET_KEY = getenv("SECRET_KEY")
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = getenv("DEBUG", "False") == "True"
 PROD = getenv("PROD", "False") == "True"
+PREPROD = getenv("PREPROD", "False") == "True"
 
 BASE_URL = getenv("BASE_URL", "http://localhost:8000")
 
@@ -101,6 +102,10 @@ INSTALLED_APPS = [
     'garage',
 ]
 
+# Outils de la préprod (seed, reset) : absents de l'application hors PREPROD=True
+if PREPROD:
+    INSTALLED_APPS.append('preprod')
+
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -154,7 +159,8 @@ elif DB_TYPE == "mysql":
     DB_NAME = getenv("DB_NAME", "mysql")
 else:
     DB_ENGINE = "django.db.backends.sqlite3"
-    DB_NAME = str(BASE_DIR / "db.sqlite3")
+    # Préprod ou démo en local : une base à part, pour que preprod_reset ne touche jamais la base de dev
+    DB_NAME = str(BASE_DIR / ("db_preprod.sqlite3" if PREPROD else "db.sqlite3"))
 
 DB_SETTINGS = {
     "NAME": DB_NAME,
@@ -243,8 +249,8 @@ EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 EMAIL_HOST = getenv("EMAIL_HOST", "")
 EMAIL_HOST_USER = getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = getenv("EMAIL_HOST_PASSWORD", "")
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
+EMAIL_PORT = int(getenv("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = getenv("EMAIL_USE_TLS", "True") == "True"
 EMAIL_TIMEOUT = 5  # secondes : un serveur SMTP en panne ne doit pas retenir une requête (gunicorn la coupe à 30 s)
 DEFAULT_FROM_EMAIL = getenv("DEFAULT_FROM_EMAIL", "")
 SERVER_EMAIL = getenv("SERVER_EMAIL", "")
