@@ -346,7 +346,8 @@ class InterventionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
                 raise serializers.ValidationError("La date de début est requise avant de valider la fiche.")
 
             sheet.status = 'validated'
-            sheet.save(update_fields=['status'])
+            sheet.validated_at = timezone.now()
+            sheet.save(update_fields=['status', 'validated_at'])
 
             warnings = create_sheet_mileage_entry(sheet, 'intervention', request.user)
             confirmation = _confirm_maintenance(

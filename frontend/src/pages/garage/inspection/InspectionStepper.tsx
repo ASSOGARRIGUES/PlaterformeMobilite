@@ -52,6 +52,11 @@ function StepHeading({ step }: { step: number }) {
   )
 }
 
+/** Étape « l'un ou l'autre » sans réponse : « Suivant » est grisé (story 5.7). */
+function AnswerHint() {
+  return <Text c="dimmed" size="sm">Choisissez une réponse pour continuer.</Text>
+}
+
 const InspectionStepper = () => {
   const { id } = useParams<{ id: string }>()
   const sheetId = Number(id)
@@ -184,6 +189,7 @@ const InspectionStepper = () => {
           leftSection={<IconCheck size={18} />}
           disabled={offlineOnRecap || s.isBusy}
           aria-disabled={offlineOnRecap || s.isBusy}
+          loading={s.isBusy}
           onClick={() => void s.validateSheet()}
         >
           Valider la fiche
@@ -193,7 +199,8 @@ const InspectionStepper = () => {
           mih={48}
           style={{ flex: 2 }}
           rightSection={retryable ? <IconRefresh size={16} /> : <IconArrowRight size={16} />}
-          disabled={missingMileage || s.isBusy}
+          disabled={missingMileage || (s.missingAnswer && !retryable) || s.isBusy}
+          loading={s.isBusy}
           onClick={() => void (retryable ? s.retry() : s.goNext())}
         >
           {nextLabel}
@@ -302,6 +309,7 @@ const InspectionStepper = () => {
                 autosize
               />
             )}
+            {s.missingAnswer && <AnswerHint />}
           </Stack>
         )}
 
@@ -318,6 +326,7 @@ const InspectionStepper = () => {
             {s.damageChoice === 'report' && (
               <DamageList items={s.damages} onChange={s.setDamages} invalidIndex={s.invalidDamageIndex} />
             )}
+            {s.missingAnswer && <AnswerHint />}
           </Stack>
         )}
 
@@ -341,6 +350,7 @@ const InspectionStepper = () => {
                 autosize
               />
             )}
+            {s.missingAnswer && <AnswerHint />}
           </Stack>
         )}
 

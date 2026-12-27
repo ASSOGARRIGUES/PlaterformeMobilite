@@ -7,6 +7,7 @@ from django.contrib.auth.models import Group, Permission
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from rest_framework import serializers
 
 from api.models import Beneficiary, Contract
 from .alerts import (
@@ -714,6 +715,53 @@ class ValidationWarningTestCase(GuardsBase):
         self.assertNotIn('requires_confirmation', response.data)
         sheet.refresh_from_db()
         self.assertEqual(sheet.status, 'validated')
+
+    def test_critical_measure_validated_after_same_day_fitting_blocks(self):
+        # Story 5.7 (démo du 22/12) : pose validée, puis mesure critique du même jour validée après
+        fitting = InterventionSheet.objects.create(vehicle=self.vehicle, created_by=self.garagiste, status='open',
+                                                   start_date=self.today, start_mileage=10050)
+        InterventionTask.objects.create(sheet=fitting, type='done', catalog_task=self.pads, wear_level=10)
+        self.assertEqual(self.validate(fitting, 'intervention').status_code, 200)
+        fitting.refresh_from_db()
+        self.assertIsNotNone(fitting.validated_at)
+
+        sheet = self.open_inspection(1)
+        self.assertEqual(self.confirm(sheet).status_code, 200)
+        self.assertEqual(self.codes(), ['wear_critical'])
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.status, 'maintenance')
+        response = self.set_available()
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn('wear_critical', str(response.data))
+
+    def test_intervention_keeps_its_validation_time_when_modified(self):
+        sheet = InterventionSheet.objects.create(vehicle=self.vehicle, created_by=self.garagiste, status='open',
+                                                 start_date=self.today, start_mileage=10050)
+        self.assertIsNone(sheet.validated_at)
+        self.assertEqual(self.validate(sheet, 'intervention').status_code, 200)
+        sheet.refresh_from_db()
+        validated_at = sheet.validated_at
+        self.assertIsNotNone(validated_at)
+        response = self.client.patch(f'/api/garage/intervention/{sheet.id}/', {'end_date': str(self.today)}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        shown = self.client.get(f'/api/garage/intervention/{sheet.id}/').data['validated_at']
+        self.assertEqual(shown, serializers.DateTimeField().to_representation(validated_at))
+        sheet.refresh_from_db()
+        self.assertEqual(sheet.validated_at, validated_at)
+        self.assertGreater(sheet.updated_at, validated_at)
+
+    def test_daily_check_puts_vehicle_in_maintenance_after_same_day_critical_measure(self):
+        from io import StringIO
+        from django.core.management import call_command
+        fitting = self.intervention(self.today, 10050, [self.pads])
+        measure = self.measure(self.today, 1, mileage=10100)
+        InterventionSheet.objects.filter(pk=fitting.pk).update(validated_at=timezone.now() - datetime.timedelta(minutes=16))
+        InspectionSheet.objects.filter(pk=measure.pk).update(validated_at=timezone.now())
+        self.assertEqual(self.vehicle.status, 'available')
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command('garage_daily_check', stdout=StringIO(), stderr=StringIO())
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.status, 'maintenance')
 
     def test_overridden_vehicle_goes_back_to_maintenance_after_confirmation(self):
         self.vehicle.status = 'maintenance'

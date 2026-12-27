@@ -125,6 +125,13 @@ const InterventionStepper = () => {
   }
 
   const mileageInvalid = mileage === '' || mileage < 0 || !startDate
+  const isBusy = isSavingStep || isMutating
+
+  // Bouton « Suivant » de l'étape Kilométrage et touche « Suivant » du clavier (même garde)
+  const submitMileage = () => {
+    if (mileageInvalid || isBusy) return
+    void goToStep(1, { start_mileage: Number(mileage), start_date: dayjs(startDate).format('YYYY-MM-DD') })
+  }
 
   const validateWithDates = () =>
     validateSheet({
@@ -138,7 +145,7 @@ const InterventionStepper = () => {
         <Button
           variant="default"
           style={{ minHeight: 48 }}
-          disabled={isSavingStep || isMutating}
+          disabled={isBusy || isValidating}
           onClick={() => (viewStep === 4 ? setRecapView(false) : goToStep(activeStep - 1))}
         >
           Retour
@@ -151,10 +158,9 @@ const InterventionStepper = () => {
         <Button
           style={{ minHeight: 48 }}
           rightSection={<IconArrowRight size={16} />}
-          disabled={mileageInvalid || isSavingStep || isMutating}
-          onClick={() =>
-            goToStep(1, { start_mileage: Number(mileage), start_date: dayjs(startDate).format('YYYY-MM-DD') })
-          }
+          disabled={mileageInvalid || isBusy}
+          loading={isBusy}
+          onClick={submitMileage}
         >
           Suivant
         </Button>
@@ -163,7 +169,8 @@ const InterventionStepper = () => {
         <Button
           style={{ minHeight: 48 }}
           rightSection={<IconArrowRight size={16} />}
-          disabled={isSavingStep || isMutating}
+          disabled={isBusy}
+          loading={isBusy}
           onClick={() => goToStep(activeStep + 1)}
         >
           Suivant
@@ -173,14 +180,19 @@ const InterventionStepper = () => {
         <Button
           style={{ minHeight: 48 }}
           rightSection={<IconArrowRight size={16} />}
-          disabled={isSavingStep || isMutating}
+          disabled={isBusy}
+          loading={isBusy}
           onClick={() => setRecapView(true)}
         >
           Vérifier
         </Button>
       )}
       {viewStep === 4 && (
-        <SaveButton disabled={!startDate || isSavingStep || isMutating || isValidating} onClick={validateWithDates}>
+        <SaveButton
+          disabled={!startDate || isBusy || isValidating}
+          loading={isBusy || isValidating}
+          onClick={validateWithDates}
+        >
           Valider l&apos;intervention
         </SaveButton>
       )}
@@ -233,6 +245,7 @@ const InterventionStepper = () => {
             startDate={startDate}
             onStartDate={setStartDate}
             moreRecentEntry={moreRecentEntry}
+            onSubmit={submitMileage}
           />
         )}
 

@@ -24,7 +24,11 @@ export function PlannedOpsStep({ vehicle, tasks, isMutating, onAdd, onChange, on
 
   return (
     <Stack gap="sm">
-      <Text c="dimmed" size="sm">Opérations à programmer.</Text>
+      <Text c="dimmed" size="sm">
+        {tasks.length === 0
+          ? 'Vous n’avez planifié aucune opération à prévoir pour le moment. Cliquez sur « Ajouter une opération » si quelque chose est à prévoir.'
+          : 'Opérations à programmer.'}
+      </Text>
       {tasks.length > 0 && <Text fw={700} size="sm">À prévoir ({tasks.length})</Text>}
       {tasks.map((task) => (
         <TaskCard

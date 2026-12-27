@@ -6,15 +6,12 @@ import {
   Text,
   ActionIcon,
   Collapse,
-  TextInput,
-  NumberInput,
   Textarea,
   Button,
   FileButton,
   Image,
   Box,
   UnstyledButton,
-  Input,
 } from '@mantine/core'
 import { IconTrash, IconChevronDown, IconChevronUp, IconX, IconCameraFilled, IconPlus } from '@tabler/icons-react'
 import { LocalTask, LocalTaskPart } from '../../types/garage'
@@ -24,6 +21,7 @@ import { wearZoneKey } from './wearUtils'
 import { useGarageConfig } from '../../hooks/garage/useGarageConfig'
 import { PhotoLightbox } from './PhotoLightbox'
 import { PeriodicityBadge } from './PeriodicityBadge'
+import { TaskPartRow } from './TaskPartRow'
 import { taskIcon } from './maintenance/taskIcons'
 
 type TaskCardProps = {
@@ -176,43 +174,13 @@ export function TaskCard({
                     </Group>
                   ))
                 : task.parts.map((part) => (
-                    <Group key={part.localId} wrap="nowrap" align="flex-end">
-                      <TextInput
-                        label="Désignation"
-                        value={part.name}
-                        onChange={(e) => updatePart(part.localId, { name: e.currentTarget.value })}
-                        onBlur={() => onCommit?.(task)}
-                        style={{ flex: 2 }}
-                      />
-                      <NumberInput
-                        label="P.U."
-                        min={0}
-                        decimalScale={2}
-                        value={part.unitPrice}
-                        onChange={(value) => updatePart(part.localId, { unitPrice: Math.max(0, Number(value) || 0) })}
-                        onBlur={() => onCommit?.(task)}
-                        style={{ flex: 1 }}
-                      />
-                      <NumberInput
-                        label="Qté"
-                        min={1}
-                        value={part.quantity}
-                        onChange={(value) => updatePart(part.localId, { quantity: Math.max(1, Number(value) || 1) })}
-                        onBlur={() => onCommit?.(task)}
-                        style={{ flex: 1 }}
-                      />
-                      <Input.Wrapper label=" ">
-                        <ActionIcon
-                          size="lg"
-                          color="red"
-                          variant="subtle"
-                          onClick={() => removePart(part.localId)}
-                          aria-label="Supprimer la pièce"
-                        >
-                          <IconX size={18} stroke={2} />
-                        </ActionIcon>
-                      </Input.Wrapper>
-                    </Group>
+                    <TaskPartRow
+                      key={part.localId}
+                      part={part}
+                      onChange={(patch) => updatePart(part.localId, patch)}
+                      onCommit={() => onCommit?.(task)}
+                      onRemove={() => removePart(part.localId)}
+                    />
                   ))}
               {!readOnly && (
                 <Button variant="light" leftSection={<IconPlus size={16} stroke={2} />} onClick={addPart}>

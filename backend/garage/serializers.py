@@ -204,7 +204,8 @@ class InterventionSheetSerializer(serializers.ModelSerializer):
     class Meta:
         model = InterventionSheet
         fields = ['id', 'vehicle', 'created_by', 'current_step', 'status', 'start_mileage',
-                  'start_date', 'end_date', 'created_at', 'updated_at', 'tasks']
+                  'start_date', 'end_date', 'validated_at', 'created_at', 'updated_at', 'tasks']
+        read_only_fields = ['validated_at']
 
 
 class MutationInterventionSheetSerializer(serializers.ModelSerializer):

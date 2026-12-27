@@ -40,7 +40,8 @@ export function StepTasksPlanned({
     <Stack gap="md">
       {tasks.length === 0 && (
         <Text c="dimmed" size="sm">
-          Aucune tâche à prévoir pour le moment.
+          Vous n&apos;avez planifié aucune tâche à prévoir pour le moment. Cliquez sur « Ajouter une tâche » si quelque
+          chose est à prévoir.
         </Text>
       )}
       {tasks.map((task, index) => (

@@ -1860,6 +1860,8 @@ export interface components {
             /** Format: date */
             end_date?: string | null;
             /** Format: date-time */
+            readonly validated_at: string | null;
+            /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
@@ -2616,6 +2618,8 @@ export interface components {
             start_date?: string | null;
             /** Format: date */
             end_date?: string | null;
+            /** Format: date-time */
+            readonly validated_at?: string | null;
             /** Format: date-time */
             readonly created_at?: string;
             /** Format: date-time */

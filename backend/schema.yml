@@ -5562,6 +5562,11 @@ components:
           type: string
           format: date
           nullable: true
+        validated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         created_at:
           type: string
           format: date-time
@@ -5581,6 +5586,7 @@ components:
       - id
       - tasks
       - updated_at
+      - validated_at
       - vehicle
     InterventionSheetStatusEnum:
       enum:
@@ -7321,6 +7327,11 @@ components:
         end_date:
           type: string
           format: date
+          nullable: true
+        validated_at:
+          type: string
+          format: date-time
+          readOnly: true
           nullable: true
         created_at:
           type: string

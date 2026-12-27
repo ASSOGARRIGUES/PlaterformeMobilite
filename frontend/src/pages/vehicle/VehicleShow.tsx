@@ -93,6 +93,8 @@ const VehicleShowContent = () => {
     };
     const defaultTab = isAuthorized(['garage.view_vehicle', 'garage.manage_intervention']) ? 'maintenance' : 'contracts';
     const activeTab = chosenTab ?? defaultTab;
+    // Onglet actif repérable d'un coup d'œil (story 5.7) : souligné de la couleur de l'appli et libellé en gras
+    const activeFw = (value: string) => activeTab === value ? 700 : undefined;
 
     // Ligne « Entretien » des Informations : bascule sur l'onglet, fait défiler jusqu'aux onglets
     // et éclaire brièvement l'onglet pour montrer où l'on arrive.
@@ -212,7 +214,7 @@ const VehicleShowContent = () => {
 
                 {/* L'onglet Entretien grandit avec son contenu (la page défile) ; les autres onglets restent à la hauteur de l'écran */}
                 <Paper ref={tabsRef} shadow="sm" p={isMobile ? "xs" : "md"} style={{flex: activeTab === 'maintenance' || activeTab === 'inspections' || activeTab === 'technical-controls' ? "0 0 auto" : "auto", minHeight:(smallerThanMd ? "100vh" : 0), display: "flex", flexDirection: "column"}}>
-                    <Tabs variant="outline" value={activeTab} onChange={setChosenTab} keepMounted={false} style={{display: "flex", flexDirection: "column", flex: "1 1 auto"}}>
+                    <Tabs color="brand" value={activeTab} onChange={setChosenTab} keepMounted={false} style={{display: "flex", flexDirection: "column", flex: "1 1 auto"}}>
                         <Tabs.List grow={isMobile} style={isMobile ? {position: "sticky", top: PAGE_BAR_BOTTOM, zIndex: 10, backgroundColor: "white", flexWrap: "nowrap"} : undefined}>
                             <CanAccess permKey="garage.view_vehicle">
                                 <Tabs.Tab
@@ -220,30 +222,31 @@ const VehicleShowContent = () => {
                                     style={{...(isMobile ? MOBILE_TAB_STYLE : {}), backgroundColor: maintenanceTabFlash ? "var(--mantine-color-brand-1)" : undefined, transition: "background-color 600ms ease"}}
                                     rightSection={!isMobile && badge ? <Badge size="sm" circle color={badge.color}>{badge.count}</Badge> : undefined}
                                     value="maintenance"
+                                    fw={activeFw("maintenance")}
                                 >
                                     {isMobile
-                                        ? <MobileTabLabel icon={<IconTool size={20}/>} label="Entretien" badge={badge ? <Badge size="sm" color={badge.color} px={5} styles={{label: {overflow: "visible"}}}>{badge.count}</Badge> : undefined}/>
+                                        ? <MobileTabLabel icon={<IconTool size={20}/>} label="Entretien" active={activeTab === "maintenance"} badge={badge ? <Badge size="sm" color={badge.color} px={5} styles={{label: {overflow: "visible"}}}>{badge.count}</Badge> : undefined}/>
                                         : "Entretien"}
                                 </Tabs.Tab>
                             </CanAccess>
                             <CanAccess permKey="garage.view_vehicle">
-                                <Tabs.Tab leftSection={isMobile ? undefined : <IconClipboardCheck size={18}/>} style={isMobile ? MOBILE_TAB_STYLE : undefined} value="inspections">
-                                    {isMobile ? <MobileTabLabel icon={<IconClipboardCheck size={20}/>} label="Contrôles"/> : "Contrôles"}
+                                <Tabs.Tab leftSection={isMobile ? undefined : <IconClipboardCheck size={18}/>} style={isMobile ? MOBILE_TAB_STYLE : undefined} value="inspections" fw={activeFw("inspections")}>
+                                    {isMobile ? <MobileTabLabel icon={<IconClipboardCheck size={20}/>} label="Contrôles" active={activeTab === "inspections"}/> : "Contrôles"}
                                 </Tabs.Tab>
                             </CanAccess>
                             <CanAccess permKey="garage.view_technicalcontrol">
-                                <Tabs.Tab leftSection={isMobile ? undefined : <IconCertificate size={18}/>} style={isMobile ? MOBILE_TAB_STYLE : undefined} value="technical-controls">
-                                    {isMobile ? <MobileTabLabel icon={<IconCertificate size={20}/>} label="CT"/> : "Contrôle technique"}
+                                <Tabs.Tab leftSection={isMobile ? undefined : <IconCertificate size={18}/>} style={isMobile ? MOBILE_TAB_STYLE : undefined} value="technical-controls" fw={activeFw("technical-controls")}>
+                                    {isMobile ? <MobileTabLabel icon={<IconCertificate size={20}/>} label="CT" active={activeTab === "technical-controls"}/> : "Contrôle technique"}
                                 </Tabs.Tab>
                             </CanAccess>
                             <CanAccess permKey="api.view_contract">
-                                <Tabs.Tab leftSection={isMobile ? undefined : <IconFileText size={18}/>} style={isMobile ? MOBILE_TAB_STYLE : undefined} value="contracts">
-                                    {isMobile ? <MobileTabLabel icon={<IconFileText size={20}/>} label="Contrats"/> : "Contrats"}
+                                <Tabs.Tab leftSection={isMobile ? undefined : <IconFileText size={18}/>} style={isMobile ? MOBILE_TAB_STYLE : undefined} value="contracts" fw={activeFw("contracts")}>
+                                    {isMobile ? <MobileTabLabel icon={<IconFileText size={20}/>} label="Contrats" active={activeTab === "contracts"}/> : "Contrats"}
                                 </Tabs.Tab>
                             </CanAccess>
                             <CanAccess permKey="garage.view_vehicle">
-                                <Tabs.Tab leftSection={isMobile ? undefined : <IconHistory size={18}/>} style={isMobile ? MOBILE_TAB_STYLE : undefined} value="mileage">
-                                    {isMobile ? <MobileTabLabel icon={<IconHistory size={20}/>} label="Km"/> : "Historique kilométrique"}
+                                <Tabs.Tab leftSection={isMobile ? undefined : <IconHistory size={18}/>} style={isMobile ? MOBILE_TAB_STYLE : undefined} value="mileage" fw={activeFw("mileage")}>
+                                    {isMobile ? <MobileTabLabel icon={<IconHistory size={20}/>} label="Km" active={activeTab === "mileage"}/> : "Historique kilométrique"}
                                 </Tabs.Tab>
                             </CanAccess>
                         </Tabs.List>

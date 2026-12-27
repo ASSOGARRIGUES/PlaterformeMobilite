@@ -15,6 +15,8 @@ import {
   localPlannedTaskFromApi,
   lastWearByTask,
   packWearPages,
+  firstUnansweredStep,
+  INSPECTION_STEP_COUNT,
 } from '../hooks/garage/inspectionStepperUtils';
 
 const saved: InspectionDraft = { ...emptyDraft(), startMileage: 100000, oil: true };
@@ -263,3 +265,30 @@ describe('lastWearByTask', () => {
   });
 });
 
+
+describe('firstUnansweredStep (story 5.7 : Éclairage, Dégâts et Essai à réponse obligatoire)', () => {
+  const answered = { lightsOk: true, damageChoice: 'none' as const, roadTestDone: false }
+
+  it('requires an answer on Éclairage, Dégâts and Essai only', () => {
+    const none = { lightsOk: null, damageChoice: null, roadTestDone: null }
+    expect(firstUnansweredStep(none, 3)).toBeNull() // Kilométrage, Niveaux, Usure : rien d'obligatoire ici
+    expect(firstUnansweredStep(none, 4)).toBe(3)
+    expect(firstUnansweredStep({ ...answered, damageChoice: null }, 5)).toBe(4)
+    expect(firstUnansweredStep({ ...answered, roadTestDone: null }, 6)).toBe(5)
+  })
+
+  it('false and « À signaler » are answers', () => {
+    expect(firstUnansweredStep({ lightsOk: false, damageChoice: 'report', roadTestDone: false }, INSPECTION_STEP_COUNT)).toBeNull()
+  })
+
+  it('only looks before the target step (the recap is INSPECTION_STEP_COUNT)', () => {
+    const missingRoadTest = { ...answered, roadTestDone: null }
+    expect(firstUnansweredStep(missingRoadTest, 5)).toBeNull()
+    expect(firstUnansweredStep(missingRoadTest, INSPECTION_STEP_COUNT)).toBe(5)
+  })
+
+  it('returns the earliest unanswered step (resume without « Aucun dégât » saved)', () => {
+    expect(firstUnansweredStep({ lightsOk: true, damageChoice: null, roadTestDone: true }, INSPECTION_STEP_COUNT)).toBe(4)
+    expect(firstUnansweredStep({ lightsOk: null, damageChoice: null, roadTestDone: null }, INSPECTION_STEP_COUNT)).toBe(3)
+  })
+})
