@@ -3421,11 +3421,12 @@ class AuditReadabilityTestCase(TestCase):
     def setUp(self):
         from .audit import (
             log_field_change, log_task_added, log_task_deleted, log_task_dismissed, log_damage_added,
-            log_damage_deleted,
+            log_damage_deleted, log_sheet_deleted,
         )
         self.audit = SimpleNamespace(
             field=log_field_change, task_added=log_task_added, task_deleted=log_task_deleted,
             task_dismissed=log_task_dismissed, damage_added=log_damage_added, damage_deleted=log_damage_deleted,
+            sheet_deleted=log_sheet_deleted,
         )
         TaskCatalog.objects.all().delete()
         action = Action.objects.create(name='Action A')
@@ -3592,6 +3593,9 @@ class AuditReadabilityTestCase(TestCase):
             intervention_task = InterventionTask.objects.create(sheet=self.intervention, type='done', description='x')
             self.audit.field(intervention_task, 'description', 'a', 'b', self.user)
             self.audit.field(self.intervention, 'start_date', datetime.date(2026, 9, 1), datetime.date(2026, 9, 2), self.user)
+            deleted = InterventionSheet.objects.create(vehicle=self.vehicle, created_by=self.user)
+            self.audit.sheet_deleted(deleted, 0, self.user)
+            deleted.delete()
 
         add_entries()
         once = changelist_queries()

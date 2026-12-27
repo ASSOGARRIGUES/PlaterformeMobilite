@@ -8,7 +8,7 @@
 ## 1. Je commence
 
 1. Dans l'application, j'appuie sur le bouton **+** en bas, puis sur la tuile **Contrôle**, et je tape la plaque : voir [Je démarre un contrôle ou une intervention avec le +](garage-demarrer-une-fiche.md). Depuis la fiche d'un véhicule, le bouton **Nouveau contrôle** choisit déjà le véhicule.
-2. Si ce véhicule a déjà un contrôle ouvert, la carte du véhicule le dit : **Reprendre** reprend là où on s'était arrêté, **Abandonner et créer une nouvelle** supprime la fiche en cours (une confirmation est demandée).
+2. Si ce véhicule a déjà un contrôle ouvert, la carte du véhicule le dit : **Reprendre** reprend là où on s'était arrêté, **Supprimer et créer un nouveau** supprime la fiche en cours (une confirmation est demandée).
 
 *Une fiche ouverte reste reprenable pendant 24 h. Au-delà, l'écran « Fiche expirée » apparaît : il faut en créer une nouvelle.*
 

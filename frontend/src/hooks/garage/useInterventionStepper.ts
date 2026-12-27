@@ -10,19 +10,25 @@ import {
   localTaskToUpdatePayload,
   localTaskFromApiTask,
   pendingSuggestions,
+  errorStatus,
   extractStepError,
+  isRetryableError,
 } from './interventionStepperUtils'
+import { freshSheet, requireOnline, SaveResult } from './sheetSave'
 import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
 
 type Section = 'done' | 'planned'
 
-export function useInterventionStepper(sheetId: number) {
+/** `enabled: false` pendant la suppression de la fiche : la relire répondrait 404. */
+export function useInterventionStepper(sheetId: number, { enabled = true } = {}) {
   const apiUrl = useApiUrl()
   const go = useGo()
   const invalidate = useInvalidate()
 
-  const { queryResult } = useShow<InterventionSheet>({ resource: 'garage/intervention', id: sheetId })
-  const sheet = queryResult.data?.data
+  const { queryResult } = useShow<InterventionSheet>({
+    resource: 'garage/intervention', id: sheetId, queryOptions: { enabled }, errorNotification: false,
+  })
+  const sheet = freshSheet(queryResult)
   const vehicle = sheet?.vehicle
 
   // Catalogue de tâches du véhicule (pour reconstruction + périodicités)
@@ -160,39 +166,43 @@ export function useInterventionStepper(sheetId: number) {
     }
   }
 
+  /** Envoie les éditions locales d'une section (pièces, photos, description, usure…). `beforeRequest` : avant chaque envoi. */
+  const syncTasks = async (section: Section, beforeRequest?: () => void) => {
+    const tasks = section === 'done' ? doneTasks : plannedTasks
+    const synced = section === 'done' ? syncedDoneTasks : syncedPlannedTasks
+    const syncedById = new Map(synced.map((task) => [task.localId, task]))
+    const setter = section === 'done' ? setDoneTasks : setPlannedTasks
+    const syncSetter = section === 'done' ? setSyncedDoneTasks : setSyncedPlannedTasks
+    for (const task of tasks) {
+      if (!task.serverId) continue
+      const previous = syncedById.get(task.localId)
+      if (!previous) continue
+      const payload = localTaskToUpdatePayload(task, previous)
+      if (Object.keys(payload).length === 0) continue
+      beforeRequest?.()
+      let response
+      try {
+        response = await customMutate({
+          url: `${apiUrl}/garage/intervention/${sheetId}/tasks/${task.serverId}/`,
+          method: 'patch',
+          values: payload,
+          successNotification: false,
+        })
+      } catch (error) {
+        throw Object.assign(new Error(`Échec de la synchronisation de "${task.name}" : ${extractStepError(error)}`), { cause: error })
+      }
+      const rebuilt = { ...localTaskFromApiTask(response.data, catalogById), localId: task.localId, type: section, sourceSignalementId: task.sourceSignalementId }
+      setter((prev) => prev.map((item) => (item.localId === task.localId ? rebuilt : item)))
+      syncSetter((prev) => prev.map((item) => (item.localId === task.localId ? rebuilt : item)))
+    }
+  }
+
   /** Synchronise les éditions de la section quittée, puis PATCH la fiche, puis avance. Abandonne sur échec. */
   const performTransition = async (nextStep: number, sheetValues: PatchInterventionPayload) => {
     const leavingStep = activeStep
     const section: Section | null = leavingStep === 1 ? 'done' : leavingStep === 2 ? 'planned' : null
     try {
-      if (section) {
-        const tasks = section === 'done' ? doneTasks : plannedTasks
-        const synced = section === 'done' ? syncedDoneTasks : syncedPlannedTasks
-        const syncedById = new Map(synced.map((task) => [task.localId, task]))
-        const setter = section === 'done' ? setDoneTasks : setPlannedTasks
-        const syncSetter = section === 'done' ? setSyncedDoneTasks : setSyncedPlannedTasks
-        for (const task of tasks) {
-          if (!task.serverId) continue
-          const previous = syncedById.get(task.localId)
-          if (!previous) continue
-          const payload = localTaskToUpdatePayload(task, previous)
-          if (Object.keys(payload).length === 0) continue
-          let response
-          try {
-            response = await customMutate({
-              url: `${apiUrl}/garage/intervention/${sheetId}/tasks/${task.serverId}/`,
-              method: 'patch',
-              values: payload,
-              successNotification: false,
-            })
-          } catch (error) {
-            throw new Error(`Échec de la synchronisation de "${task.name}" : ${extractStepError(error)}`)
-          }
-          const rebuilt = { ...localTaskFromApiTask(response.data, catalogById), localId: task.localId, type: section, sourceSignalementId: task.sourceSignalementId }
-          setter((prev) => prev.map((item) => (item.localId === task.localId ? rebuilt : item)))
-          syncSetter((prev) => prev.map((item) => (item.localId === task.localId ? rebuilt : item)))
-        }
-      }
+      if (section) await syncTasks(section)
       await updateSheet({
         resource: 'garage/intervention',
         id: sheetId,
@@ -209,6 +219,27 @@ export function useInterventionStepper(sheetId: number) {
   const goToStep = async (nextStep: number, sheetValues: PatchInterventionPayload = {}) => {
     setStepError(null)
     await performTransition(nextStep, sheetValues)
+  }
+
+  /** « Garder pour plus tard » : envoie tout ce qui ne l'est pas encore, quelle que soit l'étape affichée. `sheetValues` :
+   * les seuls champs de la fiche modifiés à l'écran. */
+  const saveAll = async (sheetValues: PatchInterventionPayload = {}): Promise<SaveResult> => {
+    setStepError(null)
+    try {
+      await syncTasks('done', requireOnline)
+      await syncTasks('planned', requireOnline)
+      if (Object.keys(sheetValues).length) {
+        requireOnline()
+        await updateSheet({
+          resource: 'garage/intervention', id: sheetId, values: sheetValues, successNotification: false, errorNotification: false,
+        })
+      }
+      return 'saved'
+    } catch (error) {
+      if (isRetryableError((error as { cause?: unknown }).cause ?? error)) return 'failed'
+      setStepError(extractStepError(error))
+      return 'invalid'
+    }
   }
 
   // Story 4.6 : un seul envoi à la fois (double appui, ou appui pendant l'envoi confirmé), une seule modale
@@ -262,7 +293,10 @@ export function useInterventionStepper(sheetId: number) {
   return {
     sheet,
     vehicle,
-    isLoading: queryResult.isLoading,
+    isLoading: queryResult.isLoading || (!sheet && !queryResult.isError),
+    notFound: errorStatus(queryResult.error) === 404,
+    loadFailed: queryResult.isError && !sheet,
+    reload: queryResult.refetch,
     isMutating,
     isSavingStep,
     isValidating,
@@ -275,6 +309,7 @@ export function useInterventionStepper(sheetId: number) {
     catalogById,
     activeStep,
     goToStep,
+    saveAll,
     addTask,
     updateTask,
     removeTask,

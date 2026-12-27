@@ -18,6 +18,7 @@ import { StepErrorState } from '../../components/garage/inspection/SaveErrorAler
 import { useGarageConfig } from './useGarageConfig'
 import { useOnlineStatus } from './useOnlineStatus'
 import { useStepperView } from './useStepperView'
+import { freshSheet, requireOnline, SaveResult } from './sheetSave'
 import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
 import { errorStatus, extractFieldErrors, extractStepError, isRetryableError, localTaskToUpdatePayload } from './interventionStepperUtils'
 import {
@@ -36,6 +37,7 @@ import {
   localDamageFromApi,
   localPlannedTaskFromApi,
   markStepSaved,
+  unsavedFields,
 } from './inspectionStepperUtils'
 import type { DamageChoice } from './inspectionStepperUtils'
 
@@ -56,15 +58,18 @@ class LocalValidationError extends Error {
  * Stepper de la fiche de contrôle. Les saisies vivent en état local, initialisé une seule fois (le PATCH invalide la fiche :
  * sans garde, la relecture écraserait la saisie en cours) ; elles sont écrites à chaque passage d'étape avec les seuls
  * champs modifiés. En ligne uniquement : un échec garde l'utilisateur sur l'étape, saisies intactes (story 3.2, D4).
+ * `enabled: false` pendant la suppression de la fiche : la relire répondrait 404.
  */
-export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
+export function useInspectionStepper(sheetId: number, wearPageSizes: number[], { enabled = true } = {}) {
   const apiUrl = useApiUrl()
   const go = useGo()
   const invalidate = useInvalidate()
   const isOnline = useOnlineStatus()
 
-  const { queryResult } = useShow<InspectionSheet>({ resource: RESOURCE, id: sheetId })
-  const sheet = queryResult.data?.data
+  const { queryResult } = useShow<InspectionSheet>({
+    resource: RESOURCE, id: sheetId, queryOptions: { enabled }, errorNotification: false,
+  })
+  const sheet = freshSheet(queryResult)
   const vehicle = sheet?.vehicle
   const { config, isError: configError, refetch: refetchConfig } = useGarageConfig()
 
@@ -213,7 +218,8 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
     setDamagesState(items)
   }
 
-  const syncDamages = async () => {
+  /** `beforeRequest` : appelé avant chaque envoi. */
+  const syncDamages = async (beforeRequest?: () => void) => {
     // Toutes les descriptions sont contrôlées avant le premier envoi.
     if (damageChoice !== 'none') {
       const missing = damages.findIndex((damage) => !damage.description.trim())
@@ -227,6 +233,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
     const toDelete = damageChoice === 'none' ? damages.filter((d) => d.serverId != null).map((d) => d.serverId as number) : []
     const ids = [...deletedDamageIdsRef.current, ...toDelete]
     for (const id of ids) {
+      beforeRequest?.()
       await request(`damages/${id}/`, 'delete')
       deletedDamageIdsRef.current = deletedDamageIdsRef.current.filter((pending) => pending !== id)
       // « Aucun dégât » : un échec en cours de boucle ne doit jamais faire rejouer un DELETE déjà passé (404).
@@ -247,6 +254,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
     }
     for (const damage of damages) {
       if (!damage.serverId) {
+        beforeRequest?.()
         const response = await request('damages/', 'post', damageToCreatePayload(damage))
         commit({ ...localDamageFromApi(response.data as never), localId: damage.localId })
         continue
@@ -254,6 +262,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
       const previous = savedDamages.find((item) => item.localId === damage.localId)
       const payload = previous ? damageToUpdatePayload(damage, previous) : {}
       if (Object.keys(payload).length === 0) continue
+      beforeRequest?.()
       const response = await request(`damages/${damage.serverId}/`, 'patch', payload)
       commit({ ...localDamageFromApi(response.data as never), localId: damage.localId })
     }
@@ -300,13 +309,14 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
     }
   }
 
-  const syncPlanned = async () => {
+  const syncPlanned = async (beforeRequest?: () => void) => {
     const syncedById = new Map(syncedPlanned.map((task) => [task.localId, task]))
     for (const task of plannedTasks) {
       const previous = syncedById.get(task.localId)
       if (!task.serverId || !previous) continue
       const payload = localTaskToUpdatePayload(task, previous)
       if (Object.keys(payload).length === 0) continue
+      beforeRequest?.()
       const response = await request(`tasks/${task.serverId}/`, 'patch', payload)
       const rebuilt = { ...localPlannedTaskFromApi(response.data as never, catalogById), localId: task.localId }
       setPlannedTasks((prev) => prev.map((item) => (item.localId === task.localId ? rebuilt : item)))
@@ -458,14 +468,55 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
 
   const goHome = () => go({ to: '/garage' })
 
-  /** Croix « Fermer » : écrit l'étape en cours (comme un retour, sans les dégâts) puis `onSaved` ; échec : on reste. */
-  const saveCurrentStep = (onSaved: () => void) => transition(activeStep, onSaved, false)
+  /** « Garder pour plus tard » : envoie tout ce qui ne l'est pas encore, dégâts compris, quelle que soit l'étape affichée. */
+  const saveAll = async (): Promise<SaveResult> => {
+    if (busyRef.current) return 'failed'
+    busyRef.current = true
+    setIsBusy(true)
+    setStepError(null)
+    setInvalidDamageIndex(null)
+    try {
+      await syncDamages(requireOnline)
+      await syncPlanned(requireOnline)
+      const values = unsavedFields(draft, saved)
+      if (Object.keys(values).length) {
+        requireOnline()
+        await updateSheet({
+          resource: RESOURCE,
+          id: sheetId,
+          values: { ...values, current_step: activeStep + 1 },
+          successNotification: false,
+          errorNotification: false,
+          invalidates: [],
+        })
+        setSaved(draft)
+      }
+      setSaveFailed(false)
+      return 'saved'
+    } catch (error) {
+      if (isRetryableError(error)) {
+        setSaveFailed(true)
+        return 'failed'
+      }
+      await handleError(error)
+      // La description manquante se corrige à l'étape Dégâts
+      if (error instanceof LocalValidationError) {
+        setRecapView(false)
+        setActiveStep(DAMAGES_STEP)
+      }
+      return 'invalid'
+    } finally {
+      busyRef.current = false
+      setIsBusy(false)
+    }
+  }
 
   return {
     sheet,
     vehicle,
     isLoading: (queryResult.isLoading || !ready || !config || measurableLoading) && !loadFailed,
     loadFailed,
+    notFound: errorStatus(queryResult.error) === 404,
     reload,
     isExpired,
     isDone,
@@ -501,6 +552,6 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[]) {
     jumpToStep,
     validateSheet,
     goHome,
-    saveCurrentStep,
+    saveAll,
   }
 }

@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useGo, useList } from '@refinedev/core'
-import { Button, Center, Loader, Text } from '@mantine/core'
+import { Button, Center, Loader, Stack, Text } from '@mantine/core'
 import {
   IconArrowRight,
   IconCalendar,
   IconCalendarTime,
   IconListCheck,
   IconGauge,
+  IconRefresh,
   IconTool,
+  IconTrash,
 } from '@tabler/icons-react'
 import dayjs from 'dayjs'
 import { useStepperView } from '../../../hooks/garage/useStepperView'
@@ -21,10 +23,11 @@ import { InterventionStepperShell } from '../../../components/garage/stepper/Int
 import { InterventionSidePanel } from '../../../components/garage/stepper/InterventionSidePanel'
 import { SaveButton } from '../../../components/SaveButton'
 import { InterventionShow } from './InterventionShow'
-import { MileageEntry } from '../../../types/garage'
-import { useStepBackButton } from '../../../hooks/garage/useStepBackButton'
+import { MileageEntry, PatchInterventionPayload } from '../../../types/garage'
+import { useSheetExit } from '../../../hooks/garage/useSheetExit'
 import { closeMaintenanceConfirmation, isMaintenanceConfirmationOpen } from '../../../hooks/garage/useBlockingPanel'
-import { showKeptNotification } from '../../../components/garage/start/startedNotification'
+import { SheetExitDialogs } from '../../../components/garage/start/SheetExitDialogs'
+import { SheetGone } from '../../../components/garage/start/SheetGone'
 
 // Même découpage 5 étapes sur mobile et desktop (cf. story 2.8 + revue mobile/desktop) : "Récapitulatif"
 // est une sous-vue locale de l'étape modèle 3 (cf. `recapView` ci-dessous) — le modèle persisté
@@ -36,10 +39,14 @@ const InterventionStepper = () => {
   const { id } = useParams<{ id: string }>()
   const sheetId = Number(id)
   const go = useGo()
+  const [isDeleting, setIsDeleting] = useState(false)
   const {
     sheet,
     vehicle,
     isLoading,
+    notFound,
+    loadFailed,
+    reload,
     isMutating,
     isSavingStep,
     isValidating,
@@ -52,12 +59,13 @@ const InterventionStepper = () => {
     catalogById,
     activeStep,
     goToStep,
+    saveAll,
     addTask,
     updateTask,
     removeTask,
     validateSheet,
     stepError,
-  } = useInterventionStepper(sheetId)
+  } = useInterventionStepper(sheetId, { enabled: !isDeleting })
 
   const [mileage, setMileage] = useState<number | ''>('')
   const [startDate, setStartDate] = useState<Date | null>(null)
@@ -94,22 +102,53 @@ const InterventionStepper = () => {
       ? latestMileageEntry
       : null
 
-  // Bouton retour du téléphone : l'étape précédente, pas la sortie de la fiche (revue de Simon, 22/12)
-  const leave = useStepBackButton(sheet?.status === 'open' && viewStep > 0, () => {
-    // Avertissement d'entretien ouvert : le retour le ferme (« Modifier la saisie »), l'étape ne bouge pas sous la modale
-    if (isMaintenanceConfirmationOpen()) {
-      closeMaintenanceConfirmation()
-      return
-    }
-    if (isSavingStep || isMutating || isValidating) return
-    if (viewStep === 4) setRecapView(false)
-    else void goToStep(activeStep - 1)
+  // « Garder pour plus tard » : les champs de la fiche modifiés à l'écran, s'ils sont remplis
+  const unsavedSheetValues = () => {
+    const values: PatchInterventionPayload = {}
+    if (!sheet) return values
+    const day = (date: Date | null) => (date ? dayjs(date).format('YYYY-MM-DD') : null)
+    const start = day(startDate)
+    if (mileage !== '' && mileage !== sheet.start_mileage) values.start_mileage = Number(mileage)
+    if (start && start !== dayjs(sheet.start_date ?? sheet.created_at).format('YYYY-MM-DD')) values.start_date = start
+    if (day(endDate) !== (sheet.end_date ?? null)) values.end_date = day(endDate)
+    return values
+  }
+
+  const isBusy = isSavingStep || isMutating
+  const exit = useSheetExit({
+    kind: 'intervention',
+    sheetId,
+    sheet,
+    editing: sheet?.status === 'open',
+    isBusy: isBusy || isValidating,
+    canGoBack: viewStep > 0,
+    // Bouton retour du téléphone : l'étape précédente, pas la sortie de la fiche (revue de Simon, 22/12)
+    goBack: () => {
+      // Avertissement d'entretien ouvert : le retour le ferme (« Modifier la saisie »), l'étape ne bouge pas sous la modale
+      if (isMaintenanceConfirmationOpen()) {
+        closeMaintenanceConfirmation()
+        return
+      }
+      if (isBusy || isValidating) return
+      if (viewStep === 4) setRecapView(false)
+      else void goToStep(activeStep - 1)
+    },
+    save: () => saveAll(unsavedSheetValues()),
+    reload: () => void reload(),
+    isDeleting,
+    setIsDeleting,
   })
 
-  // Croix de la barre : la fiche reste ouverte, on la reprend plus tard
-  const close = () => {
-    leave(() => go({ to: '/garage' }))
-    if (vehicle) showKeptNotification('intervention', vehicle.imat)
+  if (notFound) return <SheetGone kind="intervention" onHome={() => go({ to: '/garage' })} />
+
+  if (loadFailed) {
+    return (
+      <Stack align="center" gap="md" p="lg" ta="center">
+        <Text>Impossible de charger la fiche d&apos;intervention. Vérifiez la connexion.</Text>
+        <Button mih={48} leftSection={<IconRefresh size={18} />} onClick={() => void reload()}>Réessayer</Button>
+        <Button mih={48} variant="default" onClick={() => go({ to: '/garage' })}>Retour au garage</Button>
+      </Stack>
+    )
   }
 
   if (isLoading || !sheet || !vehicle) {
@@ -125,7 +164,6 @@ const InterventionStepper = () => {
   }
 
   const mileageInvalid = mileage === '' || mileage < 0 || !startDate
-  const isBusy = isSavingStep || isMutating
 
   // Bouton « Suivant » de l'étape Kilométrage et touche « Suivant » du clavier (même garde)
   const submitMileage = () => {
@@ -136,7 +174,8 @@ const InterventionStepper = () => {
   const validateWithDates = () =>
     validateSheet({
       start_date: dayjs(startDate).format('YYYY-MM-DD'),
-      end_date: endDate ? dayjs(endDate).format('YYYY-MM-DD') : undefined,
+      // `null` seulement pour effacer une date déjà enregistrée par « Garder »
+      end_date: endDate ? dayjs(endDate).format('YYYY-MM-DD') : sheet.end_date ? null : undefined,
     })
 
   const footer = (
@@ -149,6 +188,17 @@ const InterventionStepper = () => {
           onClick={() => (viewStep === 4 ? setRecapView(false) : goToStep(activeStep - 1))}
         >
           Retour
+        </Button>
+      ) : exit.canDelete ? (
+        <Button
+          variant="default"
+          c="red.8"
+          mih={48}
+          leftSection={<IconTrash size={18} />}
+          disabled={isBusy}
+          onClick={exit.askDelete}
+        >
+          Supprimer
         </Button>
       ) : (
         <span />
@@ -215,7 +265,7 @@ const InterventionStepper = () => {
       <InterventionStepperShell
         title="Fiche d'intervention"
         subtitle={<>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text></>}
-        onClose={close}
+        onClose={exit.close}
         stepError={stepError}
         stepLabels={STEP_LABELS}
         stepIcons={STEP_ICONS}
@@ -303,6 +353,13 @@ const InterventionStepper = () => {
           />
         )}
       </InterventionStepperShell>
+
+      <SheetExitDialogs
+        exit={exit}
+        kind="intervention"
+        imat={vehicle.imat}
+        content={{ tasks: [...doneTasks, ...plannedTasks] }}
+      />
     </>
   )
 }

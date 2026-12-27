@@ -9,13 +9,14 @@ import { Aim, ON_IMAGE, Viewfinder } from '../../Vehicle/plateScan/Aim'
 import { BottomCard, keepFocus, NoVehicle, SamePlateCard, ScanAgainButton, SearchFailed, VehicleLines, VehicleRow } from '../../Vehicle/plateScan/PlateResults'
 import { useRearCamera } from '../../../hooks/garage/useRearCamera'
 import { usePlateScan } from '../../../hooks/vehicle/usePlateScan'
+import { errorStatus } from '../../../hooks/garage/interventionStepperUtils'
 import { usePlateSearch } from '../../../hooks/vehicle/usePlateSearch'
 import { humanizeFirstName } from '../../../constants'
 import { Vehicle } from '../../../types/vehicle'
 import { WhoAmI } from '../../../types/auth'
 import { InspectionSheet, InterventionSheet } from '../../../types/garage'
 import { PlateInput } from './PlateInput'
-import { AbandonSheetConfirm } from './AbandonSheetConfirm'
+import { DeleteSheetConfirm } from './DeleteSheetConfirm'
 import { alreadyStartedLabel, SHEET_KINDS, SheetKind } from './sheetKinds'
 
 type Start = (target: { vehicleId: number; imat?: string }) => Promise<void>
@@ -50,13 +51,13 @@ const KindChip = ({ kind, compact }: { kind: SheetKind; compact?: boolean }) => 
 
 /** Carte du véhicule trouvé (R6, C1) ; fiche du même type déjà ouverte : « Reprendre » (R8, R9). */
 function FoundCard({ kind, vehicle, start, isCreating }: { kind: SheetKind; vehicle: Vehicle } & Omit<Props, 'kind'>) {
-  const { resource, route, Icon, mantineColor, start: startLabel } = SHEET_KINDS[kind]
+  const { resource, route, Icon, mantineColor, start: startLabel, the, validatedMeanwhile } = SHEET_KINDS[kind]
   const go = useGo()
   const { data: identity } = useGetIdentity<WhoAmI>()
   const { mutateAsync: remove } = useDelete()
   const [confirming, setConfirming] = useState(false)
-  const [isAbandoning, setIsAbandoning] = useState(false)
-  const [abandonError, setAbandonError] = useState<string | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   // La liste des contrôles masque déjà les fiches expirées
   const { data, isLoading } = useList<InspectionSheet | InterventionSheet>({
     resource,
@@ -70,19 +71,24 @@ function FoundCard({ kind, vehicle, start, isCreating }: { kind: SheetKind; vehi
   // Identité pas encore chargée : on ne sait pas si la fiche est d'un collègue, rien n'est nommé
   const author = open && identity && open.created_by?.id !== identity.id ? humanizeFirstName(open.created_by?.first_name) : undefined
 
-  const abandon = async () => {
+  const deleteAndStart = async () => {
     if (!open) return
-    setIsAbandoning(true)
-    setAbandonError(null)
+    setIsDeleting(true)
+    setDeleteError(null)
     try {
       await remove({ resource, id: open.id, successNotification: false, errorNotification: false })
-      setConfirming(false)
-      await start({ vehicleId: vehicle.id, imat: vehicle.imat })
-    } catch {
-      setAbandonError("Impossible d'abandonner la fiche. Réessayez.")
-    } finally {
-      setIsAbandoning(false)
+    } catch (caught) {
+      const status = errorStatus(caught)
+      // 404 : déjà supprimée ailleurs, on peut commencer la nouvelle
+      if (status !== 404) {
+        setDeleteError(status === 400 ? validatedMeanwhile : `Impossible de supprimer ${the}. Réessayez.`)
+        setIsDeleting(false)
+        return
+      }
     }
+    setConfirming(false)
+    await start({ vehicleId: vehicle.id, imat: vehicle.imat })
+    setIsDeleting(false)
   }
 
   return (
@@ -106,17 +112,19 @@ function FoundCard({ kind, vehicle, start, isCreating }: { kind: SheetKind; vehi
             </Button>
             {kind === 'inspection' && (
               <Button variant="default" c="red.8" mih={52} fullWidth leftSection={<IconTrash size={20} />} onClick={() => setConfirming(true)}>
-                Abandonner et créer une nouvelle
+                Supprimer et créer un nouveau
               </Button>
             )}
-            <AbandonSheetConfirm
+            <DeleteSheetConfirm
               opened={confirming}
+              kind={kind}
               imat={vehicle.imat}
+              content={'damages' in open ? { damages: open.damages, operations: open.tasks } : { tasks: open.tasks }}
               author={author}
-              isAbandoning={isAbandoning || isCreating}
-              error={abandonError}
-              onCancel={() => { setConfirming(false); setAbandonError(null) }}
-              onConfirm={() => void abandon()}
+              isDeleting={isDeleting || isCreating}
+              error={deleteError}
+              onCancel={() => { setConfirming(false); setDeleteError(null) }}
+              onConfirm={() => void deleteAndStart()}
             />
           </>
         ) : (

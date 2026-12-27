@@ -15,7 +15,9 @@ type Started = { kind: SheetKind; id: number; imat: string; onUndo: () => void }
 let started: { id: string; path: string } | null = null
 let keptId: string | null = null
 
-const hideStarted = () => {
+/** Retire « commencé · Annuler ». Aussi appelé quand une fenêtre de la fiche s'ouvre : il s'afficherait au-dessus, avec un
+ * second « Annuler » qui supprime la fiche (story 5.6). */
+export const hideStarted = () => {
   if (started) notifications.hide(started.id, startedNotificationsStore)
   started = null
 }
@@ -56,11 +58,17 @@ export function showStartedNotification({ kind, id: sheetId, imat, onUndo }: Sta
   )
 }
 
+/** Retire « gardé » : dès qu'une fenêtre de la fiche rouverte s'affiche, il la couvrirait et la contredirait (story 5.6). */
+export const hideKept = () => {
+  if (keptId) notifications.hide(keptId, startedNotificationsStore)
+  keptId = null
+}
+
 /** « Contrôle gardé » : la fiche a été fermée par la croix de la barre, elle reste ouverte et se reprend plus tard
  * (story 9.1, revue de Simon du 22/12). Même place que « commencé », en haut. */
 export function showKeptNotification(kind: SheetKind, imat: string) {
   hideStarted()
-  if (keptId) notifications.hide(keptId, startedNotificationsStore)
+  hideKept()
   keptId = notifications.show(
     {
       autoClose: 4000,
@@ -73,6 +81,18 @@ export function showKeptNotification(kind: SheetKind, imat: string) {
           {SHEET_KINDS[kind].keptHint}
         </Text>
       ),
+    },
+    startedNotificationsStore,
+  )
+}
+
+/** « Intervention supprimée » (story 5.6) : même place que « gardé », en haut : en bas, elle couvrirait la barre de la PWA. */
+export function showDeletedNotification(kind: SheetKind, imat: string) {
+  notifications.show(
+    {
+      color: 'teal',
+      icon: <IconCircleCheck size={22} aria-hidden />,
+      message: <Text size="sm">{SHEET_KINDS[kind].deleted} : <b className="sentry-mask" style={{ whiteSpace: 'nowrap' }}>{imat}</b></Text>,
     },
     startedNotificationsStore,
   )

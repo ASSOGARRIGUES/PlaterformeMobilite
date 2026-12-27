@@ -57,20 +57,28 @@ Deux véhicules ont la même plaque ? Ils sont proposés tous les deux, avec leu
 
 Un véhicule n'a qu'une fiche ouverte de chaque type. Si elle existe déjà, la carte le dit : depuis quand, à quelle étape pour un contrôle, et par qui si c'est un collègue. Le bouton devient **Reprendre**.
 
-![Carte du véhicule AA-011-BB : « Contrôle déjà commencé il y a quelques secondes · étape 1 · Kilométrage », puis un grand bouton « Reprendre » et, en dessous, « Abandonner et créer une nouvelle » en rouge.](img/plus-fiche-deja-ouverte.png)
+![Carte du véhicule AA-011-BB : « Contrôle déjà commencé il y a 3 minutes · étape 1 · Kilométrage », puis un grand bouton « Reprendre » et, en dessous, « Supprimer et créer un nouveau » en rouge.](img/plus-fiche-deja-ouverte.png)
 
-- **Contrôle** : **Abandonner et créer une nouvelle** supprime la fiche ouverte (la mienne ou celle d'un collègue) après confirmation, puis en crée une nouvelle. Les saisies de l'ancienne fiche sont perdues.
-- **Intervention** : seulement **Reprendre**.
+- **Contrôle** : **Supprimer et créer un nouveau** supprime le contrôle ouvert (le mien ou celui d'un collègue) après confirmation, puis en commence un nouveau. Les saisies de l'ancien sont perdues.
+- **Intervention** : seulement **Reprendre**. Pour la supprimer, je l'ouvre d'abord (voir plus bas).
 
-## Sortir de la fiche, ou l'abandonner
+## Sortir de la fiche, ou la supprimer
 
-Pendant la saisie, la **croix ✕** en haut à droite ferme la fiche et ramène à l'accueil du garage. La fiche reste ouverte : un message le rappelle (« Contrôle gardé : AB123CD. Reprenez-le avec le + ou depuis la fiche du véhicule. »). Ce qui est enregistré est gardé ; « Enregistré », en haut de la fiche, le confirme.
+C'est pareil pour un contrôle et pour une intervention, sur téléphone et sur ordinateur. Pendant la saisie, je touche la **croix ✕** en haut à droite :
 
-![Fiche de contrôle à l'étape 2 : la croix en haut à droite, à côté des initiales de l'utilisateur ; en bas, « Retour » et « Suivant ».](img/fiche-croix-fermer.png)
+![« Quitter la fiche ? », par-dessus la fiche d'intervention : un grand bouton bleu « Garder pour plus tard », puis « Supprimer l'intervention » en rouge et « Continuer la saisie ».](img/fiche-quitter.png)
 
-- **Retour**, en bas, et le **bouton retour du téléphone** reviennent à l'étape précédente. À la première étape, le bouton retour du téléphone quitte la fiche.
-- **Contrôle** : à la première étape, **Abandonner** supprime la fiche, après confirmation. Les saisies sont perdues.
-- **Intervention** : pas d'abandon dans l'application pour l'instant (story 5.6).
+- **Garder pour plus tard** enregistre tout ce que j'ai saisi et ramène à l'accueil du garage. Un message le rappelle (« Contrôle gardé : AB123CD. Reprenez-le avec le + ou depuis la fiche du véhicule. »). Sans réseau, s'il reste des saisies à envoyer, la fiche ne se ferme pas : rien n'est perdu.
+- **Supprimer** efface la fiche, par exemple si je me suis trompé de véhicule.
+- **Continuer la saisie** revient à la fiche.
+
+À la première étape, **Supprimer** est aussi en bas à gauche.
+
+![« Supprimer l'intervention ? » : l'intervention sera supprimée avec tout son contenu, 2 tâches ; « Cette action est définitive » ; boutons « Annuler » et « Supprimer ».](img/fiche-supprimer-confirmation.png)
+
+Avant de supprimer, l'écran dit ce qui sera perdu (tâches, dégâts, photos…), et qui a commencé la fiche si c'est un collègue. **On ne peut pas revenir en arrière.** Une fiche validée ne se supprime pas. Un responsable retrouve qui a supprimé quoi dans l'administration, rubrique « Journal d'audit ».
+
+**Retour**, en bas, et le **bouton retour du téléphone** reviennent à l'étape précédente. À la première étape, le bouton retour du téléphone quitte la fiche sans enregistrer ce qui vient d'être tapé.
 
 ## Depuis la fiche d'un véhicule
 

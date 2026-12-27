@@ -1,0 +1,346 @@
+// @vitest-environment jsdom
+/* eslint-disable @typescript-eslint/no-empty-function */
+import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest'
+import { render, screen, cleanup, fireEvent, act, waitFor } from '@testing-library/react'
+import { MantineProvider } from '@mantine/core'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+
+// ── Faux Refine : fiche, droits et envois pilotés par chaque test ──
+const mutate = vi.fn()
+const update = vi.fn()
+const remove = vi.fn()
+const refetch = vi.fn()
+const invalidate = vi.fn()
+const go = vi.fn()
+const showOptions = vi.fn()
+let sheet: Record<string, unknown> | undefined
+let loadError: unknown = null
+let permissions: string[] = []
+let openSheets: unknown[] = []
+vi.mock('@refinedev/core', () => ({
+  useApiUrl: () => 'http://api',
+  useGo: () => go,
+  useInvalidate: () => invalidate,
+  useGetIdentity: () => ({ data: { id: 1 } }),
+  useShow: (options: unknown) => {
+    showOptions(options)
+    return { queryResult: { data: sheet && { data: sheet }, isLoading: !sheet && !loadError, isError: !!loadError, error: loadError, refetch } }
+  },
+  useCustom: ({ url }: { url: string }) => ({
+    data: { data: url.endsWith('/config/') ? { wear_critical_threshold: 2, wear_alert_threshold: 5 } : url.endsWith('/whoami/') ? { permissions } : [] },
+    isLoading: false, isInitialLoading: false, isError: false, refetch: vi.fn(),
+  }),
+  useList: ({ filters = [] }: { filters?: { field: string; value: unknown }[] }) => ({
+    data: { data: filters.some((filter) => filter.value === 'open') ? openSheets : [] }, isLoading: false, isError: false, refetch: vi.fn(),
+  }),
+  useOne: () => ({ data: undefined, isLoading: false, isError: false }),
+  useCreate: () => ({ mutateAsync: vi.fn() }),
+  useCustomMutation: () => ({ mutateAsync: mutate, isLoading: false }),
+  useUpdate: () => ({ mutateAsync: update, isLoading: false }),
+  useDelete: () => ({ mutateAsync: remove }),
+}))
+const show = vi.fn((_notification: unknown, _store?: unknown) => 'id')
+const hide = vi.fn()
+vi.mock('@mantine/notifications', () => ({
+  showNotification: vi.fn(), createNotificationsStore: () => 'store',
+  notifications: { show: (notification: unknown, store: unknown) => show(notification, store), hide: (id: unknown, store: unknown) => hide(id, store) },
+}))
+vi.mock('../components/layout/PageBar', () => ({
+  PAGE_HEIGHT: '100vh',
+  PageBar: ({ onClose }: { onClose?: () => void }) => <button onClick={onClose}>Fermer</button>,
+}))
+vi.mock('../components/garage/OfflineBanner', () => ({ OfflineBanner: () => null }))
+vi.mock('../components/garage/stepper/InterventionSidePanel', () => ({ InterventionSidePanel: () => null }))
+vi.mock('../components/Vehicle/VehicleAvatar', () => ({ default: () => null }))
+vi.mock('../pages/garage/intervention/InterventionShow', () => ({ InterventionShow: () => <p>consultation</p> }))
+
+import InspectionStepper from '../pages/garage/inspection/InspectionStepper'
+import InterventionStepper from '../pages/garage/intervention/InterventionStepper'
+import { DeleteSheetConfirm, sheetLosses } from '../components/garage/start/DeleteSheetConfirm'
+import { showKeptNotification, showStartedNotification } from '../components/garage/start/startedNotification'
+import { freshSheet } from '../hooks/garage/sheetSave'
+
+let online = true
+beforeAll(() => {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: (query: string) => ({ matches: false, media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }),
+  })
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online })
+})
+
+const vehicle = { id: 3, imat: 'AB-123-CD', brand: 'Dacia', modele: 'Sandero', type: 'voiture', status: 'available', kilometer: 1000 }
+const me = { id: 1, first_name: 'claire' }
+const paul = { id: 2, first_name: 'paul' }
+const photo = (id: number) => ({ id, url: `http://media/${id}.png` })
+const task = { id: 11, sheet: 9, type: 'done', catalog_task: null, name: 'Vidange', description: '', parts: [], photos: [photo(1), photo(2)] }
+const intervention = (over = {}) => ({
+  id: 9, status: 'open', vehicle, created_by: me, current_step: 1, start_mileage: 1200, start_date: '2026-12-20', end_date: null,
+  created_at: '2026-12-20T08:00:00Z', tasks: [], ...over,
+})
+const inspection = (over = {}) => ({
+  id: 9, status: 'open', vehicle, created_by: me, current_step: 1, start_mileage: 1200, start_date: '2026-12-20', damages: [], tasks: [],
+  wear_measurements: [], created_at: '2026-12-20T08:00:00Z', lights_ok: true, lights_notes: '', road_test_notes: '', ...over,
+})
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  ;[mutate, update, remove].forEach((fn) => fn.mockReset().mockResolvedValue({ data: {} }))
+  online = true
+  loadError = null
+  openSheets = []
+  permissions = ['garage.manage_intervention', 'garage.manage_inspection']
+  window.history.replaceState(null, '')
+})
+afterEach(cleanup)
+
+const KINDS = [
+  { kind: 'intervention', Page: InterventionStepper, make: intervention, title: "Supprimer l'intervention" },
+  { kind: 'inspection', Page: InspectionStepper, make: inspection, title: 'Supprimer le contrôle' },
+] as const
+
+const open = (Page: () => JSX.Element | null) =>
+  render(
+    <MantineProvider>
+      <MemoryRouter initialEntries={['/fiche/9']}><Routes><Route path="/fiche/:id" element={<Page />} /><Route path="*" element={<p>ailleurs</p>} /></Routes></MemoryRouter>
+    </MantineProvider>,
+  )
+const button = (name: string | RegExp) => screen.findByRole('button', { name })
+const click = async (name: string | RegExp) => { fireEvent.click(await button(name)) }
+const askDelete = async () => { await click('Supprimer'); return screen.findByRole('dialog') }
+const confirm = async () => { const buttons = await screen.findAllByRole('button', { name: 'Supprimer' }); fireEvent.click(buttons[buttons.length - 1]) }
+const phoneBack = () => act(async () => { window.dispatchEvent(new PopStateEvent('popstate')) })
+
+describe.each(KINDS)('sortir d’une fiche en cours : $kind (story 5.6)', ({ kind, Page, make, title }) => {
+  it('étape 1 : « Supprimer » en bas ; étapes suivantes : « Retour »', async () => {
+    sheet = make()
+    open(Page)
+    expect(await button('Supprimer')).toBeTruthy()
+    cleanup()
+    sheet = make({ current_step: 2 })
+    open(Page)
+    expect(await button('Retour')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Supprimer' })).toBeNull()
+  })
+
+  it('la croix pose la question ; « Continuer la saisie » et le retour du téléphone la ferment sans bouger', async () => {
+    sheet = make({ current_step: 2 })
+    open(Page)
+    await click('Fermer')
+    const names = (await screen.findByRole('dialog')).querySelectorAll('button')
+    expect([...names].map((item) => item.textContent)).toEqual(['Garder pour plus tard', title, 'Continuer la saisie'])
+    await click('Continuer la saisie')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await click('Fermer')
+    await screen.findByRole('dialog')
+    await phoneBack()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(update).not.toHaveBeenCalled()
+    expect(go).not.toHaveBeenCalled()
+  })
+
+  it('sans le droit : ni bouton, ni question', async () => {
+    permissions = []
+    sheet = make()
+    open(Page)
+    await click('Fermer')
+    expect(screen.queryByRole('button', { name: /Supprimer/ })).toBeNull()
+    expect(go).toHaveBeenCalledWith({ to: '/garage' })
+  })
+
+  it('garder sans rien à envoyer : aucune requête, même hors ligne', async () => {
+    online = false
+    sheet = make()
+    open(Page)
+    await click('Fermer')
+    await click('Garder pour plus tard')
+    await waitFor(() => expect(go).toHaveBeenCalledWith({ to: '/garage' }))
+    expect(update).not.toHaveBeenCalled()
+    expect(mutate).not.toHaveBeenCalled()
+  })
+
+  it('garder envoie le kilométrage ; hors ligne ou en échec, on reste avec un message', async () => {
+    sheet = make()
+    open(Page)
+    fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
+    await click('Fermer')
+    online = false
+    await click('Garder pour plus tard')
+    expect((await screen.findByRole('alert')).textContent).toContain("Impossible d'enregistrer")
+    expect(update).not.toHaveBeenCalled()
+    online = true
+    update.mockRejectedValueOnce({ message: 'Network Error', statusCode: 'ERR_NETWORK' })
+    await click('Garder pour plus tard')
+    await waitFor(() => expect(update).toHaveBeenCalledOnce())
+    expect((await screen.findByRole('alert')).textContent).toContain("Impossible d'enregistrer")
+    expect(go).not.toHaveBeenCalled()
+    await click('Garder pour plus tard')
+    await waitFor(() => expect(go).toHaveBeenCalledWith({ to: '/garage' }))
+    expect(update.mock.calls[1][0].values).toMatchObject({ start_mileage: 1300 })
+  })
+
+  it('une saisie refusée ferme la question et montre l’erreur sur la fiche', async () => {
+    sheet = make()
+    open(Page)
+    fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '5' } })
+    update.mockRejectedValueOnce({ statusCode: 400, response: { status: 400, data: { start_mileage: ['Kilométrage trop bas.'] } } })
+    await click('Fermer')
+    await click('Garder pour plus tard')
+    expect(await screen.findByText(/Kilométrage trop bas/)).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(go).not.toHaveBeenCalled()
+  })
+
+  it('supprimer : un seul envoi, puis retour au garage ; la fiche n’est plus relue', async () => {
+    sheet = make()
+    open(Page)
+    await askDelete()
+    let done: (value: unknown) => void = () => {}
+    remove.mockReturnValueOnce(new Promise((resolve) => { done = resolve }))
+    await confirm()
+    await confirm()
+    expect(remove).toHaveBeenCalledOnce()
+    expect(remove.mock.calls[0][0]).toMatchObject({ resource: `garage/${kind}`, id: 9 })
+    expect(go).not.toHaveBeenCalled()
+    expect(showOptions.mock.lastCall?.[0]).toMatchObject({ queryOptions: { enabled: false } })
+    await act(async () => done({}))
+    // Fenêtre ouverte : l'entrée d'historique posée est retirée avant de quitter
+    await phoneBack()
+    expect(go).toHaveBeenCalledWith({ to: '/garage', type: 'replace' })
+    expect(show).toHaveBeenCalledOnce()
+    expect(showOptions.mock.lastCall?.[0]).toMatchObject({ queryOptions: { enabled: false } })
+  })
+
+  it('échec : la confirmation reste ouverte ; 404 : sortie ; 400 : fiche relue', async () => {
+    sheet = make()
+    open(Page)
+    await askDelete()
+    remove.mockRejectedValueOnce({ statusCode: 500 })
+    await confirm()
+    expect((await screen.findByRole('alert')).textContent).toContain('Impossible de supprimer')
+    expect(go).not.toHaveBeenCalled()
+    remove.mockRejectedValueOnce({ statusCode: 404 })
+    await confirm()
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ resource: `garage/${kind}`, invalidates: ['list'] }))
+    await phoneBack()
+    expect(go).toHaveBeenCalledWith({ to: '/garage', type: 'replace' })
+    cleanup()
+    go.mockClear()
+    open(Page)
+    await askDelete()
+    remove.mockRejectedValueOnce({ statusCode: 400 })
+    await confirm()
+    await waitFor(() => expect(refetch).toHaveBeenCalled())
+    expect(go).not.toHaveBeenCalled()
+  })
+
+  it('hors ligne : suppression désactivée, avec le motif', async () => {
+    sheet = make()
+    online = false
+    open(Page)
+    const dialog = await askDelete()
+    expect(dialog.textContent).toContain('Hors ligne')
+    await confirm()
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('ouvrir une fenêtre retire « commencé · Annuler »', async () => {
+    sheet = make()
+    open(Page)
+    showStartedNotification({ kind, id: 9, imat: 'AB-123-CD', onUndo: vi.fn() })
+    expect(hide).not.toHaveBeenCalled()
+    await askDelete()
+    expect(hide).toHaveBeenCalledWith(`sheet-started-${kind}-9`, 'store')
+  })
+
+  it('ouvrir une fenêtre retire « gardé »', async () => {
+    sheet = make()
+    open(Page)
+    showKeptNotification(kind, 'AB-123-CD')
+    hide.mockClear()
+    await askDelete()
+    expect(hide).toHaveBeenCalledWith('id', 'store')
+  })
+
+  it('fiche d’un collègue : nommé ; fiche supprimée ailleurs : « n’existe plus »', async () => {
+    sheet = make({ created_by: paul })
+    open(Page)
+    expect((await askDelete()).textContent).toContain('par Paul,')
+    cleanup()
+    sheet = undefined
+    loadError = { statusCode: 404 }
+    open(Page)
+    expect(await screen.findByText(/n'existe plus/)).toBeTruthy()
+    cleanup()
+    loadError = { statusCode: 500 }
+    open(Page)
+    await click('Réessayer')
+    expect(refetch).toHaveBeenCalled()
+  })
+})
+
+describe('contrôle : garder', () => {
+  it('envoie les dégâts depuis une autre étape que « Dégâts »', async () => {
+    sheet = inspection({ current_step: 5, damages: [{ id: 4, description: 'Rayure', photos: [] }], road_test_done: true })
+    open(InspectionStepper)
+    fireEvent.change(await screen.findByDisplayValue('Rayure'), { target: { value: 'Rayure profonde' } })
+    await click('Retour')
+    await waitFor(() => expect(update).toHaveBeenCalledOnce())
+    expect(mutate).not.toHaveBeenCalled() // « Retour » n'envoie pas les dégâts
+    mutate.mockResolvedValueOnce({ data: { id: 4, description: 'Rayure profonde', photos: [] } })
+    await click('Fermer')
+    await click('Garder pour plus tard')
+    await waitFor(() => expect(mutate).toHaveBeenCalledOnce())
+    expect(mutate.mock.calls[0][0]).toMatchObject({ url: 'http://api/garage/inspection/9/damages/4/', method: 'patch', values: { description: 'Rayure profonde' } })
+  })
+
+  it('dégât sans description : la question se ferme, l’erreur est à l’étape Dégâts', async () => {
+    sheet = inspection({ current_step: 5, damages: [{ id: 4, description: 'Rayure', photos: [] }] })
+    open(InspectionStepper)
+    fireEvent.change(await screen.findByDisplayValue('Rayure'), { target: { value: '' } })
+    await click('Retour')
+    await screen.findByText('Feux, clignotants, stops.')
+    await click('Fermer')
+    await click('Garder pour plus tard')
+    expect(await screen.findByText('Carrosserie, vitrage, intérieur.')).toBeTruthy()
+    expect(mutate).not.toHaveBeenCalled()
+    expect(go).not.toHaveBeenCalled()
+  })
+})
+
+describe('confirmation : ce qui sera perdu', () => {
+  const labels = (content: Parameters<typeof sheetLosses>[0]) => sheetLosses(content).map((loss) => `${loss.count} ${loss.label}`)
+  it('compte ce qui est à l’écran, au singulier ou au pluriel, sans les zéros', () => {
+    expect(labels({ tasks: [{ photos: ['http://a', 'data:b'] }, { photos: ['data:c'] }] })).toEqual(['2 tâches', '3 photos'])
+    expect(labels({ damages: [{ photos: ['data:a'] }], operations: [{ photos: [] }] })).toEqual(['1 dégât', '1 opération à prévoir', '1 photo'])
+    expect(labels({ tasks: [] })).toEqual([])
+  })
+
+  const text = (kind: 'inspection' | 'intervention', content = {}) => {
+    render(<MantineProvider><DeleteSheetConfirm opened kind={kind} imat="AB-123-CD" content={content} isDeleting={false} onCancel={vi.fn()} onConfirm={vi.fn()} /></MantineProvider>)
+    return screen.getByRole('dialog').textContent
+  }
+  it('intervention vide : le dit ; contrôle : jamais « vide »', () => {
+    expect(text('intervention')).toContain('est vide : aucune tâche, aucune photo.')
+    cleanup()
+    expect(text('inspection')).toContain('sera supprimé avec toutes ses saisies.')
+  })
+
+  it('depuis la fiche : tâches et photos de l’intervention', async () => {
+    sheet = intervention({ tasks: [task, { ...task, id: 12, type: 'planned', photos: [] }] })
+    open(InterventionStepper)
+    const dialog = await askDelete()
+    expect(dialog.textContent).toContain('2 tâches')
+    expect(dialog.textContent).toContain('2 photos')
+  })
+})
+
+describe('freshSheet', () => {
+  it('attend la relecture en cours ; en pause (hors ligne), sert le cache', () => {
+    const data = { data: { id: 9 } }
+    expect(freshSheet({ data, fetchStatus: 'fetching', isFetchedAfterMount: false })).toBeUndefined()
+    expect(freshSheet({ data, fetchStatus: 'fetching', isFetchedAfterMount: true })).toBe(data.data)
+    expect(freshSheet({ data, fetchStatus: 'paused', isFetchedAfterMount: false })).toBe(data.data)
+  })
+})

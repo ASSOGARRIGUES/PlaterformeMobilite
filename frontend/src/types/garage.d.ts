@@ -32,7 +32,7 @@ type InterventionTaskPart = components["schemas"]["InterventionTaskPart"];
 // de InterventionSheetViewSet (cf. Dev Notes 2.6 "Schéma OpenAPI incomplet")
 type CreateInterventionPayload = { vehicle: number };
 type PatchInterventionPayload = Partial<{
-    start_mileage: number; current_step: number; start_date: string; end_date: string;
+    start_mileage: number; current_step: number; start_date: string; end_date: string | null;
 }>;
 type CreateInterventionTaskPayload = {
     type: "done" | "planned";
