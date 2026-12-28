@@ -151,15 +151,33 @@ describe('écran « a besoin du réseau » (story 6.2)', () => {
     expect(screen.queryByText(NEEDS)).toBeNull()
   })
 
-  it('requête de la page lancée après 500 ms (droits ou code en chargement) : l’écran peut encore la remplacer', async () => {
-    setOnline(false)
-    function Late() {
-      const [ready, setReady] = useState(false)
-      useEffect(() => { const timer = setTimeout(() => setReady(true), 800); return () => clearTimeout(timer) }, [])
-      return ready ? <VehiclePage /> : <p>chargement du code</p>
+  it('premier écran, droits lents : la page n’est pas déclarée affichée avant ses requêtes ; serveur muet ensuite : N1-C', async () => {
+    let answerRights: (reply: { status: number; data: unknown }) => void = () => {}
+    server.handler = (config) => config.url?.includes('/whoami/')
+      ? new Promise((resolve) => { answerRights = resolve })
+      : new Promise(() => undefined) // la page n'obtient jamais de réponse
+    function Guarded() {
+      const rights = useCustom({ url: `${API_URL}/whoami/`, method: 'get' })
+      return rights.data ? <VehiclePage /> : <p>droits en lecture</p>
     }
-    mount(<Late />)
-    expect(await screen.findByText(NEEDS, {}, { timeout: 3000 })).toBeTruthy()
+    mount(<Guarded />)
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    act(() => { answerRights({ status: 200, data: { permissions: [] } }) })
+    expect(await screen.findByText('Le chargement est long', {}, { timeout: SLOW_AFTER_MS + 2000 })).toBeTruthy()
+  }, 15000)
+
+  it('page sans requête affichée, puis un panneau ouvert hors ligne : la page n’est pas masquée (AC 3)', async () => {
+    function Static() {
+      const [panel, setPanel] = useState(false)
+      useEffect(() => { const timer = setTimeout(() => setPanel(true), 1000); return () => clearTimeout(timer) }, [])
+      return <div><p>page statique</p>{panel && <Panel />}</div>
+    }
+    mount(<Static />)
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    setOnline(false)
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    expect(screen.queryByText(NEEDS)).toBeNull()
+    expect(screen.getByText('panneau absent')).toBeTruthy()
   })
 
   it('une page qui sait vivre sans réseau le déclare', async () => {

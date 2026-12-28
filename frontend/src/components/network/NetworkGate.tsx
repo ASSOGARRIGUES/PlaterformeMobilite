@@ -27,6 +27,10 @@ export function isFrameQuery(queryKey: QueryKey): boolean {
   return FRAME_RESOURCES.includes(resource as string)
 }
 
+const RIGHTS_URL = `${API_URL}/whoami/`
+const isRightsQuery = (queryKey: QueryKey) =>
+  queryKey[0] === 'data' && queryKey[2] === 'custom' && (queryKey[3] as { url?: string } | undefined)?.url === RIGHTS_URL
+
 type QueryState = Pick<Query['state'], 'data' | 'status' | 'fetchStatus' | 'error'>
 
 /** Réglée : a des données, ou a fini en refus (403, 404, autre 4xx), qui n'en aura jamais. */
@@ -92,13 +96,12 @@ export function NetworkGate({ children }: { children: ReactNode }) {
     const tick = () => {
       if (done.current) return
       const now = Date.now()
-      const states = client
-        .getQueryCache()
-        .findAll({ type: 'active', predicate: (query) => !isFrameQuery(query.queryKey) })
-        .map((query) => query.state)
-      // Aucune requête de page (droits ou code de la page encore en chargement) n'est pas « réglé » : sinon la page serait
-      // déclarée affichée avant même d'avoir lu quoi que ce soit, et l'écran ne pourrait plus la remplacer (AC 4)
-      if (states.length > 0 && states.every(isSettledQuery)) {
+      const active = client.getQueryCache().findAll({ type: 'active' })
+      const states = active.filter((query) => !isFrameQuery(query.queryKey)).map((query) => query.state)
+      // Droits encore en lecture : la page n'a pas encore lancé ses requêtes (RequirePermission attend). Pas « réglée »,
+      // sinon elle serait déclarée affichée avant d'avoir rien lu, et l'écran ne pourrait plus la remplacer (AC 4)
+      const rightsPending = active.some((query) => isRightsQuery(query.queryKey) && query.state.status === 'loading')
+      if (!rightsPending && states.every(isSettledQuery)) {
         settledSince ??= now
         if (now - settledSince >= SETTLED_AFTER_MS) {
           done.current = true

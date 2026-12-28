@@ -17,6 +17,7 @@ import { MaintenanceSummary, TechnicalControl } from '../../../types/garage'
 import { Vehicle } from '../../../types/vehicle'
 import { DefectSeverityEnum, MaintenanceSheetKindEnum } from '../../../types/schema.d'
 import { networkFailure, networkFailureText } from '../../../utils/networkError'
+import { NeedsNetwork } from '../../../components/network/NeedsNetwork'
 
 const RESOURCE = 'garage/technical-control'
 /**
@@ -30,9 +31,7 @@ const TechnicalControlSignalements = () => {
   const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
   const returnTo = useReturnTo()
   const invalidate = useInvalidate()
-  const { isAuthorized, isLoading, isUnavailable: accessUnavailable } = useAccessControl()
-  // Droits introuvables sans réseau : on n'attend pas, on continue sans dédoublonner (story 6.2)
-  const accessLoading = isLoading && !accessUnavailable
+  const { isAuthorized, isLoading: accessLoading, isUnavailable: accessUnavailable } = useAccessControl()
   const { data: controlData, isError } = useOne<TechnicalControl>({ resource: RESOURCE, id: ctId })
   const { data: vehicleData } = useOne<Vehicle>({ resource: 'vehicle', id: vehicleId })
   const control = controlData?.data
@@ -40,13 +39,10 @@ const TechnicalControlSignalements = () => {
   const originalId = control?.original?.id
 
   // Contre-visite : une défaillance déjà signalée sur le CT d'origine, signalement encore ouvert, arrive décochée
-  const { data: originalData, isError: originalFailed, fetchStatus: originalFetch } = useOne<TechnicalControl>({ resource: RESOURCE, id: originalId, queryOptions: { enabled: !!originalId } })
-  const { data: maintenanceData, isError: maintenanceFailed, fetchStatus: maintenanceFetch } = useOne<MaintenanceSummary>({
+  const { data: originalData, isError: originalError, fetchStatus: originalFetch } = useOne<TechnicalControl>({ resource: RESOURCE, id: originalId, queryOptions: { enabled: !!originalId } })
+  const { data: maintenanceData, isError: maintenanceError, fetchStatus: maintenanceFetch } = useOne<MaintenanceSummary>({
     resource: 'garage/maintenance', id: vehicleId, queryOptions: { enabled: !!originalId && !!isAuthorized('garage.view_vehicle') },
   })
-  // En pause sans réseau, comme un échec : l'étape ne reste jamais bloquée sur une lecture qui ne vient pas
-  const originalError = originalFailed || (originalFetch === 'paused' && !originalData)
-  const maintenanceError = maintenanceFailed || (maintenanceFetch === 'paused' && !maintenanceData)
   const original = originalData?.data
   const openOnOriginal = useMemo(() => {
     const summary = maintenanceData?.data
@@ -75,6 +71,11 @@ const TechnicalControlSignalements = () => {
   if (controlData && control && String(control.vehicle) !== vehicleId) return <ErrorComponent errorMessage="Le contrôle technique n'existe pas ou n'est pas accessible" />
   if (isError) return <ErrorComponent errorMessage="Le contrôle technique n'existe pas ou n'est pas accessible" />
   const backToControl = () => returnTo(technicalControlRoute(Number(vehicleId), Number(ctId)))
+  // Contre-visite sans réseau : de quoi dédoublonner manque. On attend (sinon des défaillances déjà signalées arriveraient
+  // cochées), avec le message réseau au lieu d'un rond sans fin (story 6.2)
+  const waitingForNetwork = !!control && !defects && !!originalId
+    && (accessUnavailable || (originalFetch === 'paused' && !originalData) || (maintenanceFetch === 'paused' && !maintenanceData))
+  if (waitingForNetwork) return <><PageBar title="Suivi d'entretien" onBack={backToControl} refreshable={false} /><NeedsNetwork /></>
   if (!control || !defects) return <><PageBar title="Suivi d'entretien" onBack={backToControl} refreshable={false} /><Center h="60vh"><Loader /></Center></>
   if (!control.can_edit) return <ErrorComponent errorMessage="Vous n'avez pas la permission de modifier ce contrôle technique" />
 
