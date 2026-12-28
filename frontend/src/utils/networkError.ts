@@ -54,3 +54,10 @@ export function networkNotification(description?: string): { title: string; mess
   if (description === READ_FAILED_MESSAGE) return { title: 'Serveur injoignable', message: READ_FAILED_MESSAGE }
   return undefined
 }
+
+/** Pour un bouton seul qui affiche sa propre notification : titre et texte réseau de l'erreur, `undefined` sinon. */
+export function networkErrorNotification(error: unknown): { title: string; message: string } | undefined {
+  const failure = networkFailure(error)
+  if (failure) return networkFailureText(failure)
+  return isNetworkError(error) ? { title: 'Serveur injoignable', message: READ_FAILED_MESSAGE } : undefined
+}

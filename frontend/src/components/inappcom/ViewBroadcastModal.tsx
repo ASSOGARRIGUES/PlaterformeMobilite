@@ -44,13 +44,18 @@ const ViewBroadcastModal = () => {
     }
 
     const neverShowAgain = async () => {
-        await mutateAsync({
-            url: `${apiUrl}/appcom/broadcast/`,
-            method: "post",
-            values: {
-                broadcast_id: currentBroadcast?.id
-            },
-        });
+        try {
+            await mutateAsync({
+                url: `${apiUrl}/appcom/broadcast/`,
+                method: "post",
+                values: {
+                    broadcast_id: currentBroadcast?.id
+                },
+            });
+        } catch {
+            // Déjà notifié (« Pas de réseau »…) ; la communication reste affichée (story 6.2)
+            return;
+        }
 
         await invalidate({
             resource: "appcom/broadcast",

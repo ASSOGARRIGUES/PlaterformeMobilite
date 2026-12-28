@@ -2,6 +2,7 @@ import {Contract, ContractWritableFields, EndContractWritableFields} from "../..
 import {BlankEnum, PaymentModeEnum, ReasonEnum} from "../../types/schema.d";
 import {FormErrors, useForm} from "@mantine/form";
 import {
+    Box,
     Card,
     Alert,
     Button,
@@ -55,6 +56,7 @@ import {useGoBack} from "../../hooks/useReturnTo";
 import BeneficiaryBadge from "../../components/beneficiary/BeneficiaryBadge";
 import {useContractBlockingCheck} from "../../hooks/contract/useContractBlockingCheck";
 import {useUserActions} from "../../context/UserActionsProvider";
+import {NetworkErrorAlert} from "../../components/network/NetworkErrorAlert";
 
 // ---------------------------------------------------------------------------
 // ContractForm — handles both creation and renewal in a single component.
@@ -213,7 +215,7 @@ const ContractForm = () => {
         setValues,
         validate: validateStep,
         onSubmit,
-        refineCore: {onFinish},
+        refineCore: {onFinish, formLoading},
     } = useStepsForm({
         initialValues,
         validate: (values) => validate(values as ContractWritableFields, currentStepRef.current),
@@ -306,7 +308,7 @@ const ContractForm = () => {
     // -------------------------------------------------------------------------
     // Blocages du véhicule : vérifiés en fin d'étape 1 et 2, puis juste avant l'envoi
     // -------------------------------------------------------------------------
-    const {guard, checking, errorNotification} = useContractBlockingCheck({
+    const {guard, checking, errorNotification, networkError} = useContractBlockingCheck({
         action: isRenew ? "renew" : "create",
         query: isRenew
             ? {renewed_from: id, kilometer: endForm.values.end_kilometer}
@@ -579,7 +581,11 @@ const ContractForm = () => {
     // -------------------------------------------------------------------------
     // Footer buttons
     // -------------------------------------------------------------------------
-    const footerButtons = (
+    const footerButtons = (<>
+        <Box mt="xl">
+            <NetworkErrorAlert error={networkError} pending={isRenewSaving || formLoading}
+                               unknownMessage="L'enregistrement est peut-être passé. Vérifiez la liste des contrats avant de recommencer."/>
+        </Box>
         <Group justify="flex-end" mt="xl">
             {currentStep !== 0 && (
                 <Button variant="default" disabled={checking} onClick={() => gotoStep(currentStep - 1)}>
@@ -595,7 +601,7 @@ const ContractForm = () => {
                     : <SaveButton {...saveButtonProps} onClick={() => handleCreateSave()} loading={checking}/>
             )}
         </Group>
-    );
+    </>);
 
     // -------------------------------------------------------------------------
     // Render

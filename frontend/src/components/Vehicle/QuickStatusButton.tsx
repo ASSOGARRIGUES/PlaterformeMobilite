@@ -8,6 +8,7 @@ import {showNotification} from "@mantine/notifications";
 import useAccessControl from "../../hooks/useAccessControl";
 import {useBlockingPanel} from "../../hooks/garage/useBlockingPanel";
 import {extractStepError} from "../../hooks/garage/interventionStepperUtils";
+import {networkErrorNotification} from "../../utils/networkError";
 
 const QuickStatusButton = ({ vehicle, disabled: disabledProps, ...otherProps}: {vehicle: Vehicle | undefined} & ButtonProps) => {
 
@@ -60,7 +61,7 @@ const QuickStatusButton = ({ vehicle, disabled: disabledProps, ...otherProps}: {
         };
 
         send().catch((error) => {
-            if(!openIfBlocked(error, "set_available", send, vehicle.imat)) showNotification({color: "red", message: extractStepError(error)});
+            if(!openIfBlocked(error, "set_available", send, vehicle.imat)) showNotification({color: "red", ...(networkErrorNotification(error) ?? {message: extractStepError(error)})});
         });
     }
 

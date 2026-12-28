@@ -5,6 +5,7 @@ import {axiosInstance} from "../../providers/rest-data-provider/utils";
 import {BlockingCondition} from "../../types/garage";
 import {getBlockingConditions, useBlockingPanel} from "../garage/useBlockingPanel";
 import {extractStepError} from "../garage/interventionStepperUtils";
+import {isNetworkError, networkFailure} from "../../utils/networkError";
 
 type Params = {
     action: "create" | "renew";
@@ -24,6 +25,8 @@ export function useContractBlockingCheck({action, query, vehicle, vehicleLabel}:
     const {openPanel} = useBlockingPanel();
     const [accepted, setAccepted] = useState<{reason: string; keys: string[]}>();
     const [checking, setChecking] = useState(false);
+    /** Dernier envoi parti sans réponse ou refusé faute de réseau : affiché dans le formulaire (story 6.2). */
+    const [networkError, setNetworkError] = useState<unknown>();
     const busy = useRef(false);
     const inPanel = useRef(false);
 
@@ -46,7 +49,8 @@ export function useContractBlockingCheck({action, query, vehicle, vehicleLabel}:
             const {data} = await axiosInstance.get(`${apiUrl}/contract/blocking-check/`, {params: {...query, end_date: endDate}});
             conditions = data.blocking_conditions;
         } catch (error) {
-            showNotification({color: "red", title: "Vérification du véhicule impossible", message: extractStepError(error)});
+            const offline = isNetworkError(error) && !navigator.onLine;
+            showNotification({color: "red", title: "Vérification du véhicule impossible", message: offline ? "Pas de réseau. Votre saisie est gardée." : extractStepError(error)});
             return;
         }
         if (!conditions.every((condition) => accepted?.keys.includes(condition.key))) {
@@ -67,6 +71,7 @@ export function useContractBlockingCheck({action, query, vehicle, vehicleLabel}:
         if (busy.current) return;
         busy.current = true;
         setChecking(true);
+        setNetworkError(undefined);
         try {
             await check(proceed, endDate, forceLabel);
         } finally {
@@ -76,9 +81,13 @@ export function useContractBlockingCheck({action, query, vehicle, vehicleLabel}:
     };
 
     /** Pour Refine : pas de notification quand le panneau s'ouvre ou affiche déjà l'erreur ; `undefined` = notification par défaut. */
-    const errorNotification = ((error: unknown) =>
-        inPanel.current || getBlockingConditions(error) ? false : undefined
-    ) as (error?: unknown) => false | OpenNotificationParams;
+    const errorNotification = ((error: unknown) => {
+        if (networkFailure(error)) {
+            setNetworkError(error);
+            return false;
+        }
+        return inPanel.current || getBlockingConditions(error) ? false : undefined;
+    }) as (error?: unknown) => false | OpenNotificationParams;
 
-    return {guard, checking, errorNotification};
+    return {guard, checking, errorNotification, networkError};
 }

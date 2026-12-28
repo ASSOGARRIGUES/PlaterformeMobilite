@@ -3,13 +3,14 @@ import {CompleteContract, Contract} from "../../types/contract";
 import {CSSProperties, useEffect, useState} from "react";
 import {useUpdate} from "@refinedev/core";
 import {useDebouncedValue} from "@mantine/hooks";
+import {NetworkErrorAlert, unlessNetworkError} from "../network/NetworkErrorAlert";
 
 const ContractComment= ({contract, style}: {contract: Contract | CompleteContract | undefined, style?:CSSProperties}) => {
 
     const [comment, setComment] = useState<string>(contract?.comment || "");
     const [debouncedComment] = useDebouncedValue(comment, 1500);
 
-    const { mutate , isLoading} = useUpdate();
+    const { mutate , isLoading, error} = useUpdate();
 
     useEffect(() => {
         saveComment()
@@ -24,7 +25,9 @@ const ContractComment= ({contract, style}: {contract: Contract | CompleteContrac
             id: contract.id,
             values:{
                 comment: comment
-            }
+            },
+            // Erreur réseau : sous le commentaire, gardé à l'écran (story 6.2)
+            errorNotification: unlessNetworkError,
         })
     }
 
@@ -39,6 +42,7 @@ const ContractComment= ({contract, style}: {contract: Contract | CompleteContrac
                 disabled={!contract}
             />
 
+            <NetworkErrorAlert error={error} pending={isLoading}/>
             <Button onClick={saveComment} disabled={!contract}>
                 {isLoading ? <Loader size="xs" color="black" />
                     : "Enregistrer"

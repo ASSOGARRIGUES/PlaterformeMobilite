@@ -148,12 +148,15 @@ const MileageDot = ({
 };
 
 const MileageHistoryChart = ({ vehicleId, currentKilometer }: Props) => {
-    const { data, isLoading, isError: queryError } = useList<MileageEntry>({
+    const { data, isLoading: loading, fetchStatus, isError: queryError } = useList<MileageEntry>({
         resource: `garage/mileage/${vehicleId}`,
         pagination: { pageSize: 500 },
     });
     // Une actualisation ratée garde les données : l'erreur ne s'affiche que s'il n'y a rien à montrer (story 5.5)
     const isError = queryError && !data;
+    // Sans réseau et rien en cache : un message court au lieu d'un rond sans fin (story 6.2)
+    const offline = loading && fetchStatus === 'paused';
+    const isLoading = loading && !offline;
 
     const { openCorrectionModal, canCorrect } = useMileageCorrection(vehicleId);
     const [activeEntryId, setActiveEntryId] = useState<number | null>(null);
@@ -181,12 +184,13 @@ const MileageHistoryChart = ({ vehicleId, currentKilometer }: Props) => {
             </Group>
 
             {isLoading && <Loader size="sm" />}
+            {offline && <Text size="sm" c="dimmed">Historique indisponible sans réseau.</Text>}
 
             {!isLoading && isError && (
                 <Text c="red">Erreur lors du chargement de l'historique kilométrique.</Text>
             )}
 
-            {!isLoading && !isError && chartData.length === 0 && (
+            {!isLoading && !offline && !isError && chartData.length === 0 && (
                 <Text c="dimmed">Aucun historique kilométrique pour ce véhicule.</Text>
             )}
 

@@ -118,7 +118,7 @@ export default function ContractRenewalTimeline({contract}: {contract: Contract}
         return () => el.removeEventListener("wheel", handler);
     }, []);
 
-    const {data, isLoading} = useCustom<Contract[]>({
+    const {data, isLoading, fetchStatus} = useCustom<Contract[]>({
         url: `${apiUrl}/contract/${contract.id}/renewal_history`,
         method: "get",
         queryOptions: {queryKey: ["contract-renewal-history", contract.id]},
@@ -126,6 +126,8 @@ export default function ContractRenewalTimeline({contract}: {contract: Contract}
 
     const chain: Contract[] = data?.data ?? [];
 
+    // Sans réseau et rien en cache : un message court au lieu d'un chargement sans fin (story 6.2)
+    if (isLoading && fetchStatus === "paused") return <Text c="dimmed" p="md">Historique indisponible sans réseau.</Text>;
     if (isLoading) return <Text c="dimmed" p="md">Chargement…</Text>;
     if (chain.length < 2) return <Text c="dimmed" ta="center" mt="xl">Ce contrat n'a pas d'historique de renouvellement.</Text>;
 

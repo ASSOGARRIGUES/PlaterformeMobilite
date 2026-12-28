@@ -1,6 +1,7 @@
 import {useApiUrl, useCustomMutation, useParsed, useInvalidate, useShow, useGo} from "@refinedev/core";
 import {Parking, Vehicle, VehicleActionTransfer} from "../../types/vehicle";
-import {Card, Button, Flex, Group, Paper, Stepper, Title} from "@mantine/core";
+import {Box, Card, Button, Flex, Group, Paper, Stepper, Title} from "@mantine/core";
+import {NetworkErrorAlert, unlessNetworkError} from "../../components/network/NetworkErrorAlert";
 import ActionSelect from "../../components/actions/ActionSelect";
 import {FormErrors, useForm} from "@mantine/form";
 import {SaveButton} from "../../components/SaveButton";
@@ -18,7 +19,7 @@ const VehicleTransfer = () => {
     const {id} = useParsed();
 
     const apiUrl = useApiUrl();
-    const { mutate } = useCustomMutation<VehicleActionTransfer>();
+    const { mutate, error: sendError, isLoading: sending } = useCustomMutation<VehicleActionTransfer>();
     const invalidate = useInvalidate();
     const go = useGo();
     const goBack = useGoBack(`/vehicle/${id}`);
@@ -75,7 +76,9 @@ const VehicleTransfer = () => {
                 successNotification: {
                     type: "success",
                     message: "Le véhicule a été transféré avec succès",
-                }
+                },
+                // Erreur réseau : dans la page, au-dessus du bouton (story 6.2)
+                errorNotification: unlessNetworkError,
             }, {
                 onSuccess: () => {
                     invalidate({
@@ -141,6 +144,7 @@ const VehicleTransfer = () => {
             </Stepper>
 
 
+            {currentStep === 1 && <Box mt="xl"><NetworkErrorAlert error={sendError} pending={sending} /></Box>}
             <Group justify="flex-end" mt="xl">
                 {currentStep !== 0 && (
                     <Button variant="default" onClick={() => gotoStep(currentStep - 1)}>
