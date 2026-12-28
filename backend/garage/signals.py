@@ -19,7 +19,7 @@ def update_vehicle_kilometer_on_mileage_entry(sender, instance, created, **kwarg
         latest = (
             MileageEntry.objects
             .filter(vehicle=instance.vehicle)
-            .order_by('-date', '-id')
+            .order_by('-date', '-created_at', '-id')
             .first()
         )
         if latest and latest.pk == instance.pk:

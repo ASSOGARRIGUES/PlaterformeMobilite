@@ -28,6 +28,7 @@ const FAILURE_TEXT: Record<SyncFailure['code'], string> = {
   sheet_validated: 'déjà validé sur un autre appareil',
   sheet_expired: 'expiré, saisies sur le téléphone',
   sheet_deleted: 'supprimé par un collègue',
+  maintenance: 'maintenance à confirmer',
 }
 
 const stepText = (step: number | null | undefined) =>

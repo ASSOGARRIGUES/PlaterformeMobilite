@@ -12,6 +12,7 @@ import { hasLocalChanges, photoKey, serverPhotoKey } from '../../offline/plan'
 import { tokenOwner } from '../../providers/persistedQueries'
 import { offlineStore } from '../../offline/store'
 import { resetSyncSession, SESSION_ENDED_META, SESSION_META, SessionMeta, syncAll, withSyncLock } from '../../offline/sync'
+import { SESSION_NOTIFIED_META } from '../../offline/notify'
 import { DamageChoice, InspectionDraft, OfflineItem, OfflinePhoto, OfflineRefs, OfflineSheet, SheetState } from '../../offline/types'
 
 // ── Session de l'envoi ─────────────────────────────────────────────────────
@@ -29,6 +30,8 @@ export async function writeSyncSession() {
   if (previous?.refresh !== refresh) {
     resetSyncSession()
     await store.deleteMeta(SESSION_ENDED_META)
+    // Nouvelle session : une session refusée plus tard sera de nouveau signalée (src/sw.ts)
+    await store.deleteMeta(SESSION_NOTIFIED_META)
   }
   await store.setMeta(SESSION_META, { refresh, userId, apiUrl: API_URL } satisfies SessionMeta)
 }
@@ -70,6 +73,8 @@ export function requestSync(): Promise<void> {
         const report = await withSyncLock(() => syncAll({ store: offlineStore(), fetch: (...args) => globalThis.fetch(...args) }), { ifAvailable: true })
         pending = report?.pending ?? pending
       } while (again)
+      // Il reste un envoi : le navigateur le relancera au retour du réseau, même application fermée
+      if (pending) registerBackgroundSync()
     } catch {
       pending = true // base indisponible : nouvel essai plus tard
     } finally {
@@ -251,4 +256,24 @@ export async function countWaitingSheets(): Promise<number> {
   } catch {
     return 0
   }
+}
+
+// ── Notifications et envoi application fermée (PR 2) ───────────────────────
+
+let notificationAsked = false
+/** Au premier « Terminer » : demandée une fois ; un refus n'empêche rien et n'est pas redemandé (AC 16). */
+export function askNotificationPermission() {
+  if (notificationAsked || typeof Notification === 'undefined' || Notification.permission !== 'default') return
+  notificationAsked = true
+  void Notification.requestPermission().catch(() => undefined)
+}
+
+export const BACKGROUND_SYNC_TAG = 'garage-offline'
+
+/** Demande au navigateur de relancer l'envoi dès le retour du réseau, même application fermée (Android, Chrome, Edge). */
+export function registerBackgroundSync() {
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker) return
+  void navigator.serviceWorker.ready
+    .then((registration) => (registration as ServiceWorkerRegistration & { sync?: { register: (tag: string) => Promise<void> } }).sync?.register(BACKGROUND_SYNC_TAG))
+    .catch(() => undefined)
 }

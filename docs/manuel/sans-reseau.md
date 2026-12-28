@@ -5,7 +5,7 @@
 
 ## Le bandeau orange
 
-Quand le réseau coupe, un bandeau orange s'affiche sous la barre du haut : **Hors ligne : consultation seulement**. Dans une fiche en cours (contrôle, intervention), il dit **Hors ligne : saisie en attente du réseau**.
+Quand le réseau coupe, un bandeau orange s'affiche sous la barre du haut : **Hors ligne : consultation seulement**. Dans une intervention en cours, il dit **Hors ligne : saisie en attente du réseau** ; dans un contrôle, **Hors ligne : gardé sur le téléphone**.
 
 Quand le réseau revient, il devient vert, **De retour en ligne**, puis disparaît. Les pages se mettent à jour toutes seules.
 
@@ -28,6 +28,8 @@ Une liste à choisir (bénéficiaire, véhicule…) qui n'a pas encore été cha
 ## Enregistrer sans réseau
 
 Rien n'est mis de côté pour plus tard : un enregistrement part tout de suite, ou pas du tout. Ce que j'ai saisi reste à l'écran.
+
+**Exception : le contrôle.** Il se saisit et se termine sans réseau ; tout est gardé sur le téléphone et part tout seul au retour du réseau. Voir [Je saisis un contrôle › Sans réseau](garage-saisir-un-controle.md#3-sans-réseau).
 
 | Le message | Ce qui s'est passé | Ce que je fais |
 |---|---|---|

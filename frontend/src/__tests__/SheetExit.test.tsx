@@ -69,6 +69,8 @@ import { useFreshSheet } from '../hooks/garage/sheetSave'
 import { REFRESH_TOKEN_KEY } from '../constants'
 import { memoryStore, setOfflineStore } from '../offline/store'
 import { resetSyncSession, SESSION_META } from '../offline/sync'
+import type { OfflineSheet } from '../offline/types'
+import { requestSync } from '../hooks/garage/offlineInspection'
 
 // ── Copie gardée sur l'appareil (story 6.1) : base en mémoire, jeton du compte 1, faux serveur pour l'envoi ──
 type Sent = { method: string; url: string; body?: Record<string, unknown> }
@@ -545,6 +547,142 @@ describe('contrôle : garder', () => {
     expect(await screen.findByText('Carrosserie, vitrage, intérieur.')).toBeTruthy()
     expect(mutate).not.toHaveBeenCalled()
     expect(go).not.toHaveBeenCalled()
+  })
+})
+
+describe('contrôle : terminer sans réseau (story 6.1, PR 2)', () => {
+  const finishable = (over = {}) => inspection({ current_step: 7, road_test_done: true, damages: [{ id: 4, description: 'Rayure', photos: [] }], ...over })
+  const toRecap = async () => {
+    open(InspectionStepper)
+    await click('Vérifier')
+    return button('Terminer')
+  }
+
+  it('« Terminer » hors ligne : l’heure du clic est gardée, écran « Contrôle terminé » ; « Modifier » annule la fin', async () => {
+    await startSync()
+    sheet = finishable()
+    online = false
+    fireEvent.click(await toRecap())
+    expect(await screen.findByText('Contrôle terminé')).toBeTruthy()
+    expect(screen.getByText(/validé tout seul au retour du réseau/)).toBeTruthy()
+    const finished = await store.getSheet(1, 9)
+    expect(finished?.finishedAt).toBeTruthy()
+    await click('Modifier')
+    expect(await button('Terminer')).toBeTruthy()
+    expect((await store.getSheet(1, 9))?.finishedAt).toBeNull()
+  })
+
+  it('au retour du réseau, la validation part seule avec l’heure du clic, puis « Fiche enregistrée »', async () => {
+    await startSync()
+    sheet = finishable()
+    online = false
+    fireEvent.click(await toRecap())
+    await screen.findByText('Contrôle terminé')
+    reply = (call) => call.url === 'garage/inspection/9/validate/' ? { status: 200, body: { id: 9, status: 'validated', warnings: [] } } : { status: 200, body: { ignored_fields: [] } }
+    online = true
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    await act(async () => { await requestSync() })
+    await waitFor(() => expect(sentRequests().some((call) => call.url === 'garage/inspection/9/validate/')).toBe(true))
+    expect(await screen.findByText('Fiche enregistrée')).toBeTruthy()
+    expect(await store.getSheet(1, 9)).toBeUndefined()
+    expect(mutate).not.toHaveBeenCalled()
+  })
+
+  it('« Modifier » après un envoi tenté hors ligne : la validation gardée ne part pas avec les anciennes valeurs', async () => {
+    await startSync()
+    sheet = finishable()
+    online = false
+    fireEvent.click(await toRecap())
+    await screen.findByText('Contrôle terminé')
+    // L'envoi a été tenté sans réseau : la validation est prête à partir
+    await act(async () => { await requestSync() })
+    expect((await store.getSheet(1, 9))?.inflight?.op.type).toBe('validate')
+    await click('Modifier')
+    await button('Terminer')
+    expect((await store.getSheet(1, 9))?.inflight).toBeNull()
+    online = true
+    reply = () => ({ status: 200, body: { ignored_fields: [] } })
+    await act(async () => { await requestSync() })
+    expect(sentRequests().some((call) => call.url.endsWith('validate/'))).toBe(false)
+    expect(await store.getSheet(1, 9)).toBeTruthy()
+  })
+
+  it('kilométrage refusé après « Terminer » : la fin est gardée ; corrigé, la validation repart seule', async () => {
+    await startSync()
+    sheet = finishable()
+    open(InspectionStepper)
+    await button('Vérifier')
+    await waitFor(async () => expect(await store.getSheet(1, 9)).toBeTruthy())
+    cleanup()
+    const mileage = (value: number) => (current: OfflineSheet | undefined) => current && {
+      ...current,
+      draft: { ...current.draft, fields: { ...current.draft.fields, startMileage: value } },
+      wanted: { ...current.wanted, fields: { ...current.wanted.fields, startMileage: value } },
+    }
+    // Saisi sans réseau, pas encore envoyé
+    await store.updateSheet(1, 9, mileage(5))
+    online = false
+    fireEvent.click(await toRecap())
+    await screen.findByText('Contrôle terminé')
+    reply = (call) => call.method === 'PATCH' && call.url === 'garage/inspection/9/'
+      ? { status: 400, body: { start_mileage: ['Kilométrage trop bas.'] } } : { status: 200, body: {} }
+    online = true
+    await act(async () => { await requestSync() })
+    expect(await screen.findByText(/Kilométrage trop bas/)).toBeTruthy()
+    const refused = await store.getSheet(1, 9)
+    expect(refused?.failure?.code).toBe('invalid')
+    expect(refused?.finishedAt).toBeTruthy()
+    expect(screen.queryByText('Contrôle terminé')).toBeNull()
+    expect(sentRequests().some((call) => call.url.endsWith('validate/'))).toBe(false)
+    // Corrigé : le refus est levé, la fin reste, tout repart, validation comprise
+    reply = (call) => call.url.endsWith('validate/') ? { status: 200, body: { id: 9, status: 'validated', warnings: [] } } : { status: 200, body: { ignored_fields: [] } }
+    await store.updateSheet(1, 9, (current) => current && { ...mileage(1300)(current)!, failure: null })
+    await act(async () => { await requestSync() })
+    expect(sentRequests().filter((call) => call.url.endsWith('validate/'))).toHaveLength(1)
+    expect(await screen.findByText('Fiche enregistrée', {}, { timeout: 5000 })).toBeTruthy()
+  }, 20_000)
+
+  it('terminé à temps, 24 h passées : « Modifier » n’est plus proposé', async () => {
+    await startSync()
+    sheet = finishable()
+    online = false
+    fireEvent.click(await toRecap())
+    await screen.findByText('Contrôle terminé')
+    cleanup()
+    await store.updateSheet(1, 9, (current) => current && { ...current, expiresAt: new Date(Date.now() - 60_000).toISOString() })
+    sheet = finishable({ is_expired: true })
+    open(InspectionStepper)
+    expect(await screen.findByText('Contrôle terminé')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Modifier' })).toBeNull()
+  })
+
+  it('terminé à temps puis vu expiré par le serveur : jamais « Contrôle expiré »', async () => {
+    await startSync()
+    sheet = finishable()
+    online = false
+    fireEvent.click(await toRecap())
+    await screen.findByText('Contrôle terminé')
+    cleanup()
+    sheet = finishable({ is_expired: true })
+    open(InspectionStepper)
+    expect(await screen.findByText('Contrôle terminé')).toBeTruthy()
+    expect(screen.queryByText(/expiré/i)).toBeNull()
+  })
+
+  it('plus de 24 h après l’ouverture : « Terminer » n’est plus proposé', async () => {
+    await startSync()
+    sheet = finishable()
+    open(InspectionStepper)
+    await click('Vérifier')
+    await waitFor(async () => expect(await store.getSheet(1, 9)).toBeTruthy())
+    cleanup()
+    await store.updateSheet(1, 9, (current) => current && { ...current, expiresAt: new Date(Date.now() - 60_000).toISOString(), draft: { ...current.draft, fields: { ...current.draft.fields, roadTestNotes: 'bruit' } } })
+    sheet = undefined
+    query = { fetchStatus: 'paused' }
+    online = false
+    open(InspectionStepper)
+    await screen.findByText(/expiré/i)
+    expect(screen.queryByRole('button', { name: 'Terminer' })).toBeNull()
   })
 })
 

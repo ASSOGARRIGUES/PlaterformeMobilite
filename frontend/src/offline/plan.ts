@@ -130,7 +130,18 @@ export function nextRequest(sheet: OfflineSheet): PlannedRequest | null {
       op: { type: 'fields', fields: Object.keys(patch) },
     }
   }
-  return itemRequest(sheet, 'damage') ?? itemRequest(sheet, 'task')
+  const item = itemRequest(sheet, 'damage') ?? itemRequest(sheet, 'task')
+  if (item) return item
+  // Contrôle terminé (PR 2) : la validation part en dernier, avec la maintenance confirmée s'il y a lieu (D8)
+  if (sheet.finishedAt) {
+    return {
+      method: 'POST',
+      path: `garage/inspection/${sheet.id}/validate/`,
+      body: sheet.confirmedConditions ? { confirmed_conditions: sheet.confirmedConditions } : {},
+      op: { type: 'validate' },
+    }
+  }
+  return null
 }
 
 /** Rien à envoyer, rien en vol, aucun refus : « Enregistré ». */
@@ -197,6 +208,8 @@ const retouchedSince = (sheet: OfflineSheet, key: string, sentAt: string | undef
  */
 export function applySuccess(sheet: OfflineSheet, request: PlannedRequest, status: number, data: unknown): OfflineSheet {
   const op: SyncOp = request.op
+  // La validation se traite dans l'envoi (copie effacée, ou confirmation demandée)
+  if (op.type === 'validate') return sheet
   const body = request.body ?? {}
   const sentAt = body.written_at as Record<string, string> | undefined
   let { synced, wanted, draft } = sheet
@@ -290,7 +303,7 @@ function draftItem(sheet: OfflineSheet, kind: RequestKind, localId: string) {
 /** 404 sur un dégât ou une opération déjà supprimés : la suppression est faite. */
 export function applyItemGone(sheet: OfflineSheet, request: PlannedRequest): OfflineSheet {
   const op = request.op
-  if (op.type === 'fields') return sheet
+  if (op.type === 'fields' || op.type === 'validate') return sheet
   return { ...sheet, synced: mapItems(sheet.synced, op.kind, (items) => items.filter((i) => i.localId !== op.localId)) }
 }
 

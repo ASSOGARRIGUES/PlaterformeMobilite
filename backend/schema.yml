@@ -2541,6 +2541,12 @@ paths:
         Remplace le filtrage standard current_action pour les viewsets garage : les fiches des véhicules de
         garage_actions(user), soit toutes ses Actions avec garage.view_all_actions, sinon l'Action courante.
       parameters:
+      - in: header
+        name: Idempotency-Key
+        schema:
+          type: string
+        description: 'UUID de l''envoi (saisie hors ligne, story 6.1) : rejouée, la
+          requête renvoie le résultat de la première.'
       - in: path
         name: id
         schema:

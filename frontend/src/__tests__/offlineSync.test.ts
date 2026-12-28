@@ -4,7 +4,7 @@ import { resetSyncSession, SESSION_ENDED_META, SESSION_META, syncAll, withSyncLo
 import { emptyDraft, OfflineSheet } from '../offline/types'
 import { item, offlineSheet, state } from './fixtures/offlineSheet'
 
-type Call = { method: string; url: string; key: string | null; body: unknown; auth: string | null }
+type Call = { method: string; url: string; key: string | null; body: unknown; auth: string | null; finished: string | null }
 type Reply = { status: number; body?: unknown } | 'network'
 
 /** Faux serveur : `routes` répond selon « MÉTHODE chemin », dans l'ordre des réponses données. */
@@ -14,7 +14,7 @@ function fakeServer(routes: Record<string, Reply[]>) {
     const url = String(input).replace('http://api/', '')
     const method = (init.method ?? 'GET').toUpperCase()
     const headers = (init.headers ?? {}) as Record<string, string>
-    calls.push({ method, url, key: headers['Idempotency-Key'] ?? null, body: init.body ? JSON.parse(String(init.body)) : undefined, auth: headers.Authorization ?? null })
+    calls.push({ method, url, key: headers['Idempotency-Key'] ?? null, body: init.body ? JSON.parse(String(init.body)) : undefined, auth: headers.Authorization ?? null, finished: headers['X-Finished-At'] ?? null })
     const queue = routes[`${method} ${url}`]
     const reply = queue && queue.length > 1 ? queue.shift()! : queue?.[0]
     if (!reply) throw new Error(`route inattendue ${method} ${url}`)
@@ -44,7 +44,7 @@ describe('syncAll : envoi des fiches gardées (story 6.1)', () => {
     await put(pendingMileage())
     const server = fakeServer({ ...TOKEN, 'PATCH garage/inspection/9/': [{ status: 200, body: { start_mileage: 84350, ignored_fields: [] } }] })
     const report = await syncAll({ store, fetch: server.fetch })
-    expect(report).toEqual({ sent: 1, pending: false, sessionEnded: false })
+    expect(report).toEqual({ sent: 1, pending: false, sessionEnded: false, validated: [] })
     const [call] = server.sent()
     expect(call.auth).toBe('Bearer A1')
     expect(call.key).toMatch(/^[0-9a-f-]{36}$/)
@@ -82,7 +82,7 @@ describe('syncAll : envoi des fiches gardées (story 6.1)', () => {
   it('session vraiment finie : rien n’est perdu, l’envoi attend la reconnexion', async () => {
     await put(pendingMileage())
     const server = fakeServer({ 'POST token/refresh/': [{ status: 401 }] })
-    expect(await syncAll({ store, fetch: server.fetch })).toEqual({ sent: 0, pending: true, sessionEnded: true })
+    expect(await syncAll({ store, fetch: server.fetch })).toEqual({ sent: 0, pending: true, sessionEnded: true, validated: [] })
     expect(await store.getMeta(SESSION_ENDED_META)).toBe(true)
     expect((await get())!.failure).toBeNull()
   })
@@ -184,3 +184,68 @@ describe('syncAll : envoi des fiches gardées (story 6.1)', () => {
     expect(await waiting).toBe('trois')
   })
 })
+
+describe('syncAll : contrôle terminé sans réseau (story 6.1, PR 2)', () => {
+  let store: ReturnType<typeof memoryStore>
+  const FINISHED = '2026-12-28T09:00:00.000Z'
+  beforeEach(async () => {
+    resetSyncSession()
+    store = memoryStore()
+    await store.setMeta(SESSION_META, { refresh: 'R', userId: '1', apiUrl: 'http://api' })
+  })
+  const put = (sheet: OfflineSheet) => store.updateSheet(sheet.userId, sheet.id, () => sheet)
+
+  it('saisies puis validation, toutes avec l’heure du clic ; validée : copie effacée', async () => {
+    await put(pendingMileage({ finishedAt: FINISHED }))
+    const server = fakeServer({
+      ...TOKEN,
+      'PATCH garage/inspection/9/': [{ status: 200, body: { ignored_fields: [] } }],
+      'POST garage/inspection/9/validate/': [{ status: 200, body: { id: 9, status: 'validated', warnings: [] } }],
+    })
+    const report = await syncAll({ store, fetch: server.fetch })
+    expect(server.sent().map((call) => `${call.method} ${call.url}`)).toEqual(['PATCH garage/inspection/9/', 'POST garage/inspection/9/validate/'])
+    expect(server.sent().every((call) => call.finished === FINISHED && call.key)).toBe(true)
+    expect(report.validated).toEqual([9])
+    expect(await store.getSheet(1, 9)).toBeUndefined()
+  })
+
+  it('pas terminée : aucune validation, aucun en-tête', async () => {
+    await put(pendingMileage())
+    const server = fakeServer({ ...TOKEN, 'PATCH garage/inspection/9/': [{ status: 200, body: { ignored_fields: [] } }] })
+    await syncAll({ store, fetch: server.fetch })
+    expect(server.sent()).toHaveLength(1)
+    expect(server.sent()[0].finished).toBeNull()
+  })
+
+  it('maintenance à confirmer (D8) : la fiche attend, saisies gardées ; la confirmation repart avec une nouvelle clé', async () => {
+    await put(offlineSheet({ finishedAt: FINISHED }))
+    const confirmation = { requires_confirmation: true, vehicle_rented: false, blocking_conditions: [{ key: 'wear:1', code: 'wear_critical' }] }
+    const first = fakeServer({ ...TOKEN, 'POST garage/inspection/9/validate/': [{ status: 200, body: confirmation }] })
+    await syncAll({ store, fetch: first.fetch })
+    const waiting = (await store.getSheet(1, 9))!
+    expect(waiting.failure?.code).toBe('maintenance')
+    expect(waiting.failure?.confirmation?.blocking_conditions).toEqual(confirmation.blocking_conditions)
+    expect(waiting.finishedAt).toBe(FINISHED)
+    // Rien ne repart tant que le garagiste n'a pas répondu
+    const idle = fakeServer({ ...TOKEN })
+    await syncAll({ store, fetch: idle.fetch })
+    expect(idle.sent()).toHaveLength(0)
+    // Confirmé à l'ouverture de la fiche
+    await store.updateSheet(1, 9, (sheet) => sheet && { ...sheet, failure: null, confirmedConditions: ['wear:1'] })
+    const second = fakeServer({ ...TOKEN, 'POST garage/inspection/9/validate/': [{ status: 200, body: { id: 9, status: 'validated' } }] })
+    await syncAll({ store, fetch: second.fetch })
+    const [confirmed] = second.sent()
+    expect(confirmed.body).toEqual({ confirmed_conditions: ['wear:1'] })
+    expect(confirmed.key).not.toBe(first.sent()[0].key)
+    expect(confirmed.finished).toBe(FINISHED)
+    expect(await store.getSheet(1, 9)).toBeUndefined()
+  })
+
+  it('expirée à l’arrivée malgré l’en-tête : refus définitif, copie gardée', async () => {
+    await put(offlineSheet({ finishedAt: FINISHED }))
+    const server = fakeServer({ ...TOKEN, 'POST garage/inspection/9/validate/': [{ status: 409, body: { code: 'sheet_expired', message: 'Expiré.' } }] })
+    await syncAll({ store, fetch: server.fetch })
+    expect((await store.getSheet(1, 9))?.failure?.code).toBe('sheet_expired')
+  })
+})
+

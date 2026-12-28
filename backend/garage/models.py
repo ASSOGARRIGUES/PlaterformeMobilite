@@ -195,10 +195,12 @@ class MileageEntry(models.Model):
     )
     correction_reason = models.TextField(blank=True)
     is_corrected = models.BooleanField(default=False)
-    created_at = models.DateTimeField(auto_now_add=True, null=True)
+    # Heure du relevé : celle du clic sur « Terminer » pour un contrôle envoyé en retard (story 6.1, D4). C'est elle,
+    # pas l'ordre d'arrivée (`id`), qui départage deux relevés du même jour.
+    created_at = models.DateTimeField(default=timezone.now, editable=False, null=True)
 
     class Meta:
-        ordering = ['-date', '-id']
+        ordering = ['-date', '-created_at', '-id']
         indexes = [
             models.Index(fields=['vehicle', '-date'])
         ]

@@ -81,6 +81,7 @@ export type SyncOp =
   | { type: 'addPhoto'; kind: RequestKind; localId: string; key: string; knownIds: number[] }
   | { type: 'removePhotos'; kind: RequestKind; localId: string; ids: number[] }
   | { type: 'delete'; kind: RequestKind; localId: string }
+  | { type: 'validate' }
 
 export type PlannedRequest = {
   method: 'PATCH' | 'POST' | 'DELETE'
@@ -97,11 +98,13 @@ export type Inflight = PlannedRequest & { key: string }
 /**
  * Refus du serveur, jamais effacé en silence. `invalid` : une valeur à corriger (`fields`) ; `sheet_validated`,
  * `sheet_expired`, `sheet_deleted` : définitif, il ne reste qu'à relire ou supprimer ses saisies ; `refused` : 403, 413,
- * autre 4xx, « Réessayer » ou « Supprimer ».
+ * autre 4xx, « Réessayer » ou « Supprimer » ; `maintenance` : la validation demande la confirmation du garagiste (D8).
  */
 export type SyncFailure = {
-  code: 'invalid' | 'sheet_validated' | 'sheet_expired' | 'sheet_deleted' | 'refused'
+  code: 'invalid' | 'sheet_validated' | 'sheet_expired' | 'sheet_deleted' | 'refused' | 'maintenance'
   message: string
+  /** `maintenance` (D8) : conditions à confirmer, telles que le serveur les a renvoyées (story 4.6). */
+  confirmation?: { blocking_conditions: { key: string }[]; vehicle_rented?: boolean } & Record<string, unknown>
   status?: number
   fields?: Record<string, unknown>
   notified?: boolean

@@ -18,6 +18,7 @@ from rest_framework.exceptions import APIException
 from .models import IdempotentRequest
 
 HEADER = 'HTTP_IDEMPOTENCY_KEY'
+FINISHED_HEADER = 'HTTP_X_FINISHED_AT'
 
 
 class SheetConflict(APIException):
@@ -82,6 +83,16 @@ def written_time(value, now):
     if timezone.is_naive(parsed):
         parsed = timezone.make_aware(parsed, timezone.utc)
     return min(parsed, now)
+
+
+def finished_time(request, sheet):
+    """Heure du clic sur « Terminer » d'un contrôle terminé hors ligne (en-tête `X-Finished-At`, story 6.1, D3), bornée
+    entre l'ouverture de la fiche et maintenant ; None sans en-tête. Toutes les requêtes d'une fiche terminée la
+    portent : après 24 h, leur expiration se juge à cette heure, pas à l'arrivée."""
+    raw = request.META.get(FINISHED_HEADER)
+    if raw in (None, ''):
+        return None
+    return max(written_time(raw, timezone.now()), sheet.created_at)
 
 
 def is_older(sheet, field_key, when):

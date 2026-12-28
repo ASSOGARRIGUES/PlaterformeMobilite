@@ -593,7 +593,7 @@ class MutationInspectionSheetSerializer(serializers.ModelSerializer):
             effective_start_date = self.instance.start_date if self.instance else timezone.localdate()
         start_mileage = attrs.get('start_mileage', self.instance.start_mileage if self.instance else None)
         if start_mileage is not None and vehicle is not None and ('start_mileage' in attrs or 'start_date' in attrs):
-            check_start_mileage(vehicle, start_mileage, effective_start_date)
+            check_start_mileage(vehicle, start_mileage, effective_start_date, written_at=self.context.get('mileage_written_at'))
         check_start_date_not_future(start_date)
         if 'wear_measurements' in attrs and vehicle is not None:
             check_measurements_complete(attrs['wear_measurements'])
