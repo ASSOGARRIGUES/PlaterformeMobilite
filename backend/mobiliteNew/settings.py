@@ -68,7 +68,8 @@ CSRF_TRUSTED_ORIGINS = ["http://localhost:5173", "http://localhost:4173", "https
 CORS_ALLOWED_ORIGINS = CSRF_TRUSTED_ORIGINS
 
 from corsheaders.defaults import default_headers
-CORS_ALLOW_HEADERS = list(default_headers) + ["sentry-trace", "baggage"]
+# idempotency-key : envois de la saisie hors ligne (story 6.1), sinon refusés par le navigateur en développement
+CORS_ALLOW_HEADERS = list(default_headers) + ["sentry-trace", "baggage", "idempotency-key"]
 
 # Application definition
 

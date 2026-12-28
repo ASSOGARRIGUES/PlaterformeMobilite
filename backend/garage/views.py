@@ -43,6 +43,7 @@ from .alerts import (
     apply_automatic_maintenance, get_fleet_alerts,
 )
 from .notifications import notify_blocking_condition, schedule_refresh
+from .idempotency import SheetConflict, is_older, request_key, run_once, stamp, unstamp, written_time
 from .audit import (
     log_field_change, log_task_added, log_task_deleted, log_task_dismissed, get_audit_logs_for_sheet,
     format_parts, format_photo_ids, log_damage_added, log_damage_deleted, format_measurements,
@@ -405,6 +406,15 @@ def _delete_open_sheet(request, sheet, validated_message):
     return Response(status=204)
 
 
+# Champs de la fiche dont l'heure de saisie départage deux appareils (story 6.1, D5) ; toutes les usures comptent pour un
+SHEET_WRITTEN_FIELDS = ('current_step', 'start_mileage', 'start_date', 'oil_ok', 'coolant_ok', 'washer_ok', 'lights_ok',
+                        'lights_notes', 'road_test_done', 'road_test_notes', 'wear_measurements')
+IDEMPOTENCY_HEADER = OpenApiParameter(
+    'Idempotency-Key', str, OpenApiParameter.HEADER, required=False,
+    description="UUID de l'envoi (saisie hors ligne, story 6.1) : rejouée, la requête renvoie le résultat de la première.",
+)
+
+
 class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
     queryset = InspectionSheet.objects.select_related(
         'vehicle__parking', 'vehicle__action', 'created_by',
@@ -463,12 +473,129 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
 
     def update(self, request, *args, **kwargs):
         with transaction.atomic():
-            _lock_sheet(self.get_object())
-            self._ensure_editable(self.get_object())
-            return super().update(request, *args, **kwargs)  # relit la fiche, verrou pris
+            sheet = _lock_sheet(self.get_object())
+            self._ensure_editable(sheet)
+            response = super().update(request, *args, **kwargs)  # relit la fiche, verrou pris
+            # Sans clé (fiche validée modifiée en ligne, 3.3) : l'heure du serveur
+            now = timezone.now()
+            stamp(_lock_sheet(sheet), {field: now for field in request.data if field in SHEET_WRITTEN_FIELDS})
+            return response
+
+    @extend_schema(parameters=[IDEMPOTENCY_HEADER])
+    def partial_update(self, request, *args, **kwargs):
+        key = request_key(request)
+        if key is None:
+            return super().partial_update(request, *args, **kwargs)
+        sheet = self.get_object()
+        return run_once(request, key, lambda: self._keyed_patch(request, sheet), self._replay)
 
     def destroy(self, request, *args, **kwargs):
         return _delete_open_sheet(request, self.get_object(), "Une fiche de contrôle validée ne peut pas être supprimée.")
+
+    # ── Envois de la saisie hors ligne (story 6.1) ──
+
+    def _lock_open(self, sheet):
+        """Verrou de la fiche pour une requête avec clé (`_replace_measurements` efface puis recrée les mesures), puis
+        refus 409 si elle n'accepte plus de saisies. `_ensure_editable` laisserait modifier une fiche validée pendant
+        3 jours : un envoi en retard y ajouterait des dégâts. Une fiche supprimée : 404."""
+        locked = _lock_sheet(sheet)
+        if locked.status == 'validated':
+            raise SheetConflict('sheet_validated', "Ce contrôle a été validé depuis un autre appareil.")
+        if locked.is_expired(get_config()):
+            raise SheetConflict('sheet_expired', "Ce contrôle n'a pas été terminé dans les 24 h.")
+        return locked
+
+    @staticmethod
+    def _written_times(request):
+        times = request.data.get('written_at')
+        return times if isinstance(times, dict) else {}
+
+    def _keep_newest(self, request, sheet, data, field_keys):
+        """Retire de `data` les champs dont la saisie en base est plus récente (D5), avant toute validation : une valeur
+        ancienne n'est pas refusée, elle est ignorée. `field_keys` : champ envoyé -> clé de `written_at`. Renvoie
+        (champs ignorés, heures à enregistrer)."""
+        now, times = timezone.now(), self._written_times(request)
+        ignored, stamps = [], {}
+        for field, field_key in field_keys.items():
+            if field not in data:
+                continue
+            when = written_time(times.get(field), now)
+            if is_older(sheet, field_key, when):
+                ignored.append(field)
+                del data[field]
+            else:
+                stamps[field_key] = max(when, stamps.get(field_key, when))
+        return ignored, stamps
+
+    def _sheet_response(self, sheet, ignored=(), status_code=200):
+        """Fiche complète (dégâts et opérations compris), avec les champs ignorés (D5)."""
+        data = InspectionSheetSerializer(sheet, context=self.get_serializer_context()).data
+        data['ignored_fields'] = list(ignored)
+        return Response(data, status=status_code)
+
+    def _keyed_patch(self, request, sheet):
+        sheet = self._lock_open(sheet)
+        data = {field: value for field, value in request.data.items() if field != 'written_at'}
+        ignored, stamps = self._keep_newest(request, sheet, data, {field: field for field in SHEET_WRITTEN_FIELDS})
+        serializer = MutationInspectionSheetSerializer(sheet, data=data, partial=True, context=self.get_serializer_context())
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        stamp(sheet, stamps)
+        return self._sheet_response(self.get_queryset().get(pk=sheet.pk), ignored), 'sheet', sheet.pk
+
+    def _replay(self, row):
+        """Réponse d'une requête déjà traitée : l'objet tel qu'il est maintenant ; supprimé depuis : 404."""
+        if row.kind == 'deleted':
+            return Response(status=row.status_code)
+        if row.kind == 'sheet':
+            sheet = self.get_queryset().filter(pk=row.object_id).first()
+            if sheet is None:
+                raise NotFound()
+            return self._sheet_response(sheet, status_code=row.status_code)
+        model, serializer = {
+            'task': (InspectionTask, InspectionTaskSerializer),
+            'damage': (InspectionDamage, InspectionDamageSerializer),
+        }[row.kind]
+        item = model.objects.filter(pk=row.object_id).first()
+        if item is None:
+            raise NotFound()
+        data = serializer(item, context=self.get_serializer_context()).data
+        if row.status_code == 200:
+            data['ignored_fields'] = []
+        return Response(data, status=row.status_code)
+
+    def _keyed_create(self, request, sheet, kind, create_serializer, read_serializer):
+        sheet = self._lock_open(sheet)
+        data = {field: value for field, value in request.data.items() if field != 'written_at'}
+        serializer = create_serializer(data=data, context={'sheet': sheet})
+        serializer.is_valid(raise_exception=True)
+        item = serializer.save()
+        times = self._written_times(request)
+        when = written_time(times.get('description') or times.get('name'), timezone.now())
+        stamp(sheet, {f'{kind}:{item.pk}': when})
+        return Response(read_serializer(item, context=self.get_serializer_context()).data, status=201), kind, item.pk
+
+    def _keyed_item(self, request, sheet, kind, model, item_pk, update_serializer, read_serializer, fields):
+        """PATCH ou DELETE d'un dégât ou d'une opération avec clé. La saisie la plus récente gagne pour les textes (une
+        heure par objet) ; les photos ajoutées ou retirées s'appliquent toujours. Objet déjà supprimé : 404."""
+        sheet = self._lock_open(sheet)
+        item = get_object_or_404(model, pk=item_pk, sheet=sheet)
+        field_key = f'{kind}:{item.pk}'
+        if request.method == 'DELETE':
+            for photo in GaragePhoto.objects.filter(content_type=ContentType.objects.get_for_model(model), object_id=item.pk):
+                _delete_photo(photo)
+            item.delete()
+            unstamp(sheet, field_key)
+            return Response(status=204), 'deleted', None
+        data = {field: value for field, value in request.data.items() if field != 'written_at'}
+        ignored, stamps = self._keep_newest(request, sheet, data, {field: field_key for field in fields})
+        serializer = update_serializer(item, data=data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        stamp(sheet, stamps)
+        response = read_serializer(item, context=self.get_serializer_context()).data
+        response['ignored_fields'] = ignored
+        return Response(response), kind, item.pk
 
     def perform_update(self, serializer):
         instance = serializer.instance
@@ -509,55 +636,87 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             raise NotFound()
         return Response(MeasurableTaskSerializer(get_measurable_tasks(vehicle), many=True).data)
 
-    @extend_schema(request=MutationInspectionTaskSerializer, responses={201: InspectionTaskSerializer})
+    @extend_schema(request=MutationInspectionTaskSerializer, responses={201: InspectionTaskSerializer},
+                   parameters=[IDEMPOTENCY_HEADER])
     @action(detail=True, methods=['post'], url_path='tasks')
-    @transaction.atomic
     def tasks(self, request, pk=None):
         sheet = self.get_object()
+        key = request_key(request)
+        if key is not None:
+            return run_once(request, key, lambda: self._keyed_create(
+                request, sheet, 'task', MutationInspectionTaskSerializer, InspectionTaskSerializer), self._replay)
+        with transaction.atomic():
+            return self._create_task(request, sheet)
+
+    def _create_task(self, request, sheet):
         self._ensure_editable(sheet)
         serializer = MutationInspectionTaskSerializer(data=request.data, context={'sheet': sheet})
         serializer.is_valid(raise_exception=True)
         task = serializer.save()
         if sheet.status == 'validated':
             log_task_added(task, request.user)
+        stamp(sheet, {f'task:{task.pk}': timezone.now()})
         return Response(InspectionTaskSerializer(task, context=self.get_serializer_context()).data, status=201)
 
-    @extend_schema(request=UpdateInspectionTaskSerializer, responses={200: InspectionTaskSerializer, 204: None})
+    @extend_schema(request=UpdateInspectionTaskSerializer, responses={200: InspectionTaskSerializer, 204: None},
+                   parameters=[IDEMPOTENCY_HEADER])
     @action(detail=True, methods=['patch', 'delete'], url_path=r'tasks/(?P<task_pk>\d+)')
-    @transaction.atomic
     def task_detail(self, request, pk=None, task_pk=None):
         sheet = self.get_object()
-        self._ensure_editable(sheet)
-        task = get_object_or_404(InspectionTask, pk=task_pk, sheet=sheet)
-        return self._item_detail(
-            request, sheet, task, UpdateInspectionTaskSerializer, InspectionTaskSerializer,
-            ('name', 'description'), log_task_deleted,
-        )
+        key = request_key(request)
+        if key is not None:
+            return run_once(request, key, lambda: self._keyed_item(
+                request, sheet, 'task', InspectionTask, task_pk, UpdateInspectionTaskSerializer, InspectionTaskSerializer,
+                ('name', 'description'),
+            ), self._replay)
+        with transaction.atomic():
+            self._ensure_editable(sheet)
+            task = get_object_or_404(InspectionTask, pk=task_pk, sheet=sheet)
+            return self._item_detail(
+                request, sheet, task, UpdateInspectionTaskSerializer, InspectionTaskSerializer,
+                ('name', 'description'), log_task_deleted,
+            )
 
-    @extend_schema(request=MutationInspectionDamageSerializer, responses={201: InspectionDamageSerializer})
+    @extend_schema(request=MutationInspectionDamageSerializer, responses={201: InspectionDamageSerializer},
+                   parameters=[IDEMPOTENCY_HEADER])
     @action(detail=True, methods=['post'], url_path='damages')
-    @transaction.atomic
     def damages(self, request, pk=None):
         sheet = self.get_object()
+        key = request_key(request)
+        if key is not None:
+            return run_once(request, key, lambda: self._keyed_create(
+                request, sheet, 'damage', MutationInspectionDamageSerializer, InspectionDamageSerializer), self._replay)
+        with transaction.atomic():
+            return self._create_damage(request, sheet)
+
+    def _create_damage(self, request, sheet):
         self._ensure_editable(sheet)
         serializer = MutationInspectionDamageSerializer(data=request.data, context={'sheet': sheet})
         serializer.is_valid(raise_exception=True)
         damage = serializer.save()
         if sheet.status == 'validated':
             log_damage_added(damage, request.user)
+        stamp(sheet, {f'damage:{damage.pk}': timezone.now()})
         return Response(InspectionDamageSerializer(damage, context=self.get_serializer_context()).data, status=201)
 
-    @extend_schema(request=UpdateInspectionDamageSerializer, responses={200: InspectionDamageSerializer, 204: None})
+    @extend_schema(request=UpdateInspectionDamageSerializer, responses={200: InspectionDamageSerializer, 204: None},
+                   parameters=[IDEMPOTENCY_HEADER])
     @action(detail=True, methods=['patch', 'delete'], url_path=r'damages/(?P<damage_pk>\d+)')
-    @transaction.atomic
     def damage_detail(self, request, pk=None, damage_pk=None):
         sheet = self.get_object()
-        self._ensure_editable(sheet)
-        damage = get_object_or_404(InspectionDamage, pk=damage_pk, sheet=sheet)
-        return self._item_detail(
-            request, sheet, damage, UpdateInspectionDamageSerializer, InspectionDamageSerializer,
-            ('description',), log_damage_deleted,
-        )
+        key = request_key(request)
+        if key is not None:
+            return run_once(request, key, lambda: self._keyed_item(
+                request, sheet, 'damage', InspectionDamage, damage_pk, UpdateInspectionDamageSerializer,
+                InspectionDamageSerializer, ('description',),
+            ), self._replay)
+        with transaction.atomic():
+            self._ensure_editable(sheet)
+            damage = get_object_or_404(InspectionDamage, pk=damage_pk, sheet=sheet)
+            return self._item_detail(
+                request, sheet, damage, UpdateInspectionDamageSerializer, InspectionDamageSerializer,
+                ('description',), log_damage_deleted,
+            )
 
     def _item_detail(self, request, sheet, item, update_serializer, read_serializer, fields, log_deleted):
         """PATCH / DELETE d'une tâche ou d'un dégât, tracé si la fiche est validée."""
@@ -582,6 +741,9 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         serializer = update_serializer(item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        if any(field in serializer.validated_data for field in fields):
+            prefix = 'task' if model is InspectionTask else 'damage'
+            stamp(sheet, {f'{prefix}:{item.pk}': timezone.now()})
         if was_validated:
             for field in fields:
                 if field in serializer.validated_data:

@@ -4782,7 +4782,10 @@ export interface operations {
     api_garage_inspection_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description UUID de l'envoi (saisie hors ligne, story 6.1) : rejouée, la requête renvoie le résultat de la première. */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 /** @description A unique integer value identifying this inspection sheet. */
                 id: number;
@@ -4851,7 +4854,10 @@ export interface operations {
     api_garage_inspection_damages_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description UUID de l'envoi (saisie hors ligne, story 6.1) : rejouée, la requête renvoie le résultat de la première. */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 /** @description A unique integer value identifying this inspection sheet. */
                 id: number;
@@ -4879,7 +4885,10 @@ export interface operations {
     api_garage_inspection_damages_destroy: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description UUID de l'envoi (saisie hors ligne, story 6.1) : rejouée, la requête renvoie le résultat de la première. */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 damage_pk: string;
                 /** @description A unique integer value identifying this inspection sheet. */
@@ -4909,7 +4918,10 @@ export interface operations {
     api_garage_inspection_damages_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description UUID de l'envoi (saisie hors ligne, story 6.1) : rejouée, la requête renvoie le résultat de la première. */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 damage_pk: string;
                 /** @description A unique integer value identifying this inspection sheet. */
@@ -4945,7 +4957,10 @@ export interface operations {
     api_garage_inspection_tasks_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description UUID de l'envoi (saisie hors ligne, story 6.1) : rejouée, la requête renvoie le résultat de la première. */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 /** @description A unique integer value identifying this inspection sheet. */
                 id: number;
@@ -4973,7 +4988,10 @@ export interface operations {
     api_garage_inspection_tasks_destroy: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description UUID de l'envoi (saisie hors ligne, story 6.1) : rejouée, la requête renvoie le résultat de la première. */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 /** @description A unique integer value identifying this inspection sheet. */
                 id: number;
@@ -5003,7 +5021,10 @@ export interface operations {
     api_garage_inspection_tasks_partial_update: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description UUID de l'envoi (saisie hors ligne, story 6.1) : rejouée, la requête renvoie le résultat de la première. */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 /** @description A unique integer value identifying this inspection sheet. */
                 id: number;

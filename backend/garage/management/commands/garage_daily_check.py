@@ -1,5 +1,7 @@
 """Vérification quotidienne du garage (story 4.5) : notifications liées au temps, mise en maintenance des véhicules
-non loués qui ont une condition bloquante, puis notifications dont le problème est réglé. Lancée chaque jour par cron (CRONJOBS)."""
+non loués qui ont une condition bloquante, puis notifications dont le problème est réglé. Lancée chaque jour par cron (CRONJOBS).
+Purge aussi les clés d'envoi de la saisie hors ligne (story 6.1) de plus de 90 jours."""
+from datetime import timedelta
 import sentry_sdk
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -10,10 +12,14 @@ from api.models import Vehicle
 from garage.alerts import (
     OVERRIDE_CONTEXT_SET_AVAILABLE, apply_automatic_maintenance, compute_blocking_conditions, get_config, load_alert_data,
 )
-from garage.models import MaintenanceOverride
+from garage.models import IdempotentRequest, MaintenanceOverride
 from garage.notifications import notify_technical_control, refresh_vehicle_notifications
 from notifications.models import Notification
 from notifications.services import get_emails_to_retry, send_emails
+
+
+# Une requête rejouée après ce délai serait traitée comme nouvelle : bien au-delà des 7 jours du jeton de renouvellement
+IDEMPOTENCY_KEEP_DAYS = 90
 
 
 def _is_overridden(vehicle, conditions) -> bool:
@@ -33,6 +39,11 @@ class Command(BaseCommand):
     def handle(self, *args, dry_run=False, **options):
         if dry_run:
             self.stdout.write("Simulation : rien n'est écrit ni envoyé.")
+        stale = IdempotentRequest.objects.filter(created_at__lt=timezone.now() - timedelta(days=IDEMPOTENCY_KEEP_DAYS))
+        if dry_run:
+            self.stdout.write(f"Clés d'envoi à purger : {stale.count()}")
+        else:
+            stale.delete()
         retry = get_emails_to_retry()  # lus avant les nouvelles notifications : celles-ci partent à leur création
 
         today, errors = timezone.localdate(), 0

@@ -333,6 +333,9 @@ class InspectionSheet(models.Model):
     validated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # Heure de saisie par champ (story 6.1, D5) : `start_mileage`, `wear_measurements`, `damage:<id>`, `task:<id>`…
+    # Une saisie plus ancienne, arrivée en retard d'un autre appareil, n'écrase pas une saisie plus récente.
+    written_at = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ['-created_at']
@@ -418,6 +421,34 @@ class GaragePhoto(models.Model):
 
     def __str__(self):
         return f"Photo {self.content_type} #{self.object_id}"
+
+
+class IdempotentRequest(models.Model):
+    """Envoi déjà traité d'une fiche de contrôle (story 6.1) : une requête rejouée avec la même clé (réponse perdue,
+    deux onglets, page et service worker) renvoie le résultat de la première, sans rien recréer. Le corps de la réponse
+    n'est pas gardé (il contient des URL de photos signées) : l'objet est sérialisé de nouveau au rejeu."""
+    KIND_CHOICES = [
+        ('sheet', 'Fiche'),
+        ('task', 'Opération à prévoir'),
+        ('damage', 'Dégât'),
+        ('deleted', 'Suppression'),
+    ]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='garage_idempotent_requests')
+    key = models.UUIDField()
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    object_id = models.PositiveIntegerField(null=True, blank=True)
+    # Renseigné dans la même transaction que la modification, juste après elle
+    status_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'key'], name='unique_idempotent_request_per_user'),
+        ]
+
+    def __str__(self):
+        return f"{self.kind} {self.key}"
 
 
 class AuditLog(models.Model):
