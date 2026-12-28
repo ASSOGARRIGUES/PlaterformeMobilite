@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const waitingCount = vi.fn(async () => 0)
-vi.mock('../hooks/garage/offlineInspection', () => ({ countWaitingSheets: () => waitingCount() }))
+vi.mock('../hooks/garage/offlineInspection', () => ({ countSendingSheets: () => waitingCount() }))
 
 import { registerAppUpdate } from '../offline/appUpdate'
 

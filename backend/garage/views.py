@@ -43,7 +43,9 @@ from .alerts import (
     apply_automatic_maintenance, get_fleet_alerts,
 )
 from .notifications import notify_blocking_condition, schedule_refresh
-from .idempotency import SheetConflict, finished_time, is_older, request_key, run_once, stamp, unstamp, written_time
+from .idempotency import (
+    SheetConflict, finished_time, is_older, request_key, run_once, stamp, stored_time, unstamp, written_time,
+)
 from .audit import (
     log_field_change, log_task_added, log_task_deleted, log_task_dismissed, get_audit_logs_for_sheet,
     format_parts, format_photo_ids, log_damage_added, log_damage_deleted, format_measurements,
@@ -546,7 +548,9 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         data = self._body(request)
         ignored, stamps = self._keep_newest(request, sheet, data, {field: field for field in SHEET_WRITTEN_FIELDS})
         # D4 : les relevés du même jour faits après la saisie du kilométrage ne le rendent pas « trop bas »
-        context = {**self.get_serializer_context(), 'mileage_written_at': stamps.get('start_mileage')}
+        # Kilométrage non envoyé (date seule) ou ignoré : son heure de saisie en base
+        mileage_written_at = stamps.get('start_mileage') or stored_time(sheet, 'start_mileage')
+        context = {**self.get_serializer_context(), 'mileage_written_at': mileage_written_at}
         serializer = MutationInspectionSheetSerializer(sheet, data=data, partial=True, context=context)
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -831,7 +835,14 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             sheet.status = 'validated'
             sheet.validated_at = validated_at
             sheet.save(update_fields=['status', 'validated_at'])
-            warnings = create_sheet_mileage_entry(sheet, 'inspection', request.user, mileage_at)
+            # D4 : le relevé est daté de la saisie du kilométrage si elle précède le clic. Sinon un relevé du même jour
+            # fait entre les deux (retour de contrat à 11 h, kilométrage tapé à 10 h, « Terminer » à 12 h) passerait
+            # pour plus ancien, et le kilométrage du véhicule reculerait.
+            reading_at = mileage_at or validated_at
+            typed_at = stored_time(sheet, 'start_mileage')
+            if typed_at is not None and typed_at < reading_at:
+                reading_at = typed_at
+            warnings = create_sheet_mileage_entry(sheet, 'inspection', request.user, reading_at)
             confirmation = _confirm_maintenance(sheet, 'inspection', confirmed, request.user)
         if confirmation:
             sheet.status, sheet.validated_at = 'open', None

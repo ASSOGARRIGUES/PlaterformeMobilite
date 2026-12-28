@@ -1,4 +1,6 @@
 """Règles communes aux fiches d'intervention, de contrôle et aux contrôles techniques (kilométrage, date, relevé km)."""
+from datetime import datetime, timezone as dt_timezone
+
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
@@ -22,8 +24,10 @@ def check_start_mileage(vehicle, start_mileage, effective_start_date, field='sta
             .order_by('-date', '-created_at', '-id')
             .first()
         )
-    if reference is None and written_at is not None and MileageEntry.objects.filter(vehicle=vehicle).exists():
-        # Tous les relevés connus sont postérieurs à la saisie : `vehicle.kilometer` en vient, il n'est pas une référence
+    if reference is None and written_at is not None and MileageEntry.objects.filter(
+            vehicle=vehicle, date=effective_start_date, created_at__gt=written_at).exists():
+        # Seuls des relevés du même jour faits après la saisie existaient : `vehicle.kilometer` en vient, il n'est pas
+        # une référence. Sans eux, la règle d'avant s'applique (revue de code)
         return
     if reference is not None:
         reference_km = reference.value
@@ -78,7 +82,8 @@ def create_mileage_entry(vehicle, value, mileage_date, source, source_id, user, 
     )
     warnings = []
     def rank(entry):
-        return entry.date, entry.created_at, entry.id
+        # Un relevé sans heure (antérieur à la 0033) passe avant ceux du même jour : jamais une comparaison avec None
+        return entry.date, entry.created_at or datetime.min.replace(tzinfo=dt_timezone.utc), entry.id
     if more_recent_entry and rank(more_recent_entry) > rank(mileage_entry):
         warnings.append({
             'code': 'mileage_not_applied',

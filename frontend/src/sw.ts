@@ -50,8 +50,14 @@ registerRoute(
   }),
 )
 
+// Jamais pendant une fiche ouverte, dans aucune fenêtre : la page qui le demande ne voit que la sienne (AC 18)
+const SHEET_PAGE = /\/garage\/(inspection|intervention)\/\d+/
 self.addEventListener('message', (event) => {
-  if ((event.data as { type?: string } | null)?.type === 'SKIP_WAITING') void self.skipWaiting()
+  if ((event.data as { type?: string } | null)?.type !== 'SKIP_WAITING') return
+  event.waitUntil((async () => {
+    const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    if (!pages.some((page) => SHEET_PAGE.test(new URL(page.url).pathname))) await self.skipWaiting()
+  })())
 })
 
 // ── Envoi application fermée ────────────────────────────────────────────────
@@ -82,12 +88,13 @@ self.addEventListener('notificationclick', (event) => {
   const id = (event.notification.data as { id?: number } | null)?.id
   const path = id ? `/garage/inspection/${id}` : '/garage'
   event.waitUntil((async () => {
-    const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    const page = pages[0]
+    // Une page de cette application, contrôlée par ce service worker (sinon `navigate` est refusé)
+    const pages = await self.clients.matchAll({ type: 'window' })
+    const page = pages.find((client) => client.url.startsWith(self.location.origin))
     if (page) {
       await page.focus()
-      await page.navigate(path).catch(() => undefined)
-      return
+      const moved = await page.navigate(path).catch(() => null)
+      if (moved) return
     }
     await self.clients.openWindow(path)
   })())

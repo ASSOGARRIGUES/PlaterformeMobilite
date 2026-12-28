@@ -607,6 +607,33 @@ describe('contrôle : terminer sans réseau (story 6.1, PR 2)', () => {
     expect(await store.getSheet(1, 9)).toBeTruthy()
   })
 
+  it('« Terminer » avec un dégât sans description : refusé, la validation ne partirait pas sans lui (revue de code)', async () => {
+    await startSync()
+    sheet = finishable({ damages: [{ id: 4, description: '', photos: [] }] })
+    online = false
+    fireEvent.click(await toRecap())
+    expect(await screen.findByText(/description manquante/)).toBeTruthy()
+    expect(screen.queryByText('Contrôle terminé')).toBeNull()
+    expect((await store.getSheet(1, 9))?.finishedAt ?? null).toBeNull()
+  })
+
+  it('« Modifier » en ligne alors que la validation est partie sans réponse : si le serveur l’a validée, on le dit (revue de code)', async () => {
+    await startSync()
+    sheet = finishable()
+    online = false
+    fireEvent.click(await toRecap())
+    await screen.findByText('Contrôle terminé')
+    await act(async () => { await requestSync() })
+    expect((await store.getSheet(1, 9))?.inflight?.op.type).toBe('validate')
+    // La validation était passée ; sa réponse s'est perdue
+    refetch.mockResolvedValueOnce({ data: { data: { ...sheet, status: 'validated' } } })
+    online = true
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    await click('Modifier')
+    expect(await screen.findByText('Fiche enregistrée')).toBeTruthy()
+    expect(await store.getSheet(1, 9)).toBeUndefined()
+  })
+
   it('kilométrage refusé après « Terminer » : la fin est gardée ; corrigé, la validation repart seule', async () => {
     await startSync()
     sheet = finishable()

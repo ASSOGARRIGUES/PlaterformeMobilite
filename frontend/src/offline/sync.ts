@@ -195,7 +195,9 @@ async function syncSheet(deps: SyncDeps, session: SessionMeta, userId: number, i
     const sent = request
     const now = new Date().toISOString()
     if (outcome.type === 'ok' && sent.op.type === 'validate') {
-      const data = outcome.data as { requires_confirmation?: boolean; blocking_conditions?: { key: string }[] } | null
+      const data = outcome.data as { requires_confirmation?: boolean; status?: string; blocking_conditions?: { key: string }[] } | null
+      // Ni validée ni confirmation demandée : réponse inattendue, la même clé repart (jamais une copie effacée à tort)
+      if (!data?.requires_confirmation && data?.status !== 'validated') return 'network'
       if (data?.requires_confirmation) {
         // D8 : jamais de maintenance sans le garagiste ; la fiche attend sa confirmation
         const failure: SyncFailure = {
@@ -214,6 +216,11 @@ async function syncSheet(deps: SyncDeps, session: SessionMeta, userId: number, i
       await store.updateSheet(userId, id, (current) =>
         current?.inflight?.key === sent.key ? { ...applySuccess(current, sent, outcome.status, outcome.data), inflight: null, updatedAt: now } : undefined)
       report.sent += 1
+    } else if (sent.op.type === 'validate' && outcome.status === 409 && (outcome.data as { code?: string } | null)?.code === 'sheet_validated') {
+      // La validation part en dernier, quand toutes les saisies sont acceptées : une fiche déjà validée (réponse de la
+      // nôtre perdue puis clé abandonnée, ou validée ailleurs) a donc nos saisies ; la copie n'a plus de raison d'être
+      await store.updateSheet(userId, id, (current) => (current?.inflight?.key === sent.key ? null : undefined))
+      report.validated.push(id)
     } else {
       const failure = await failureFor(deps, session, sheet, sent, outcome.status, outcome.data)
       if (failure === 'retry') return 'network'

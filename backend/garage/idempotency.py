@@ -102,9 +102,15 @@ def finished_time(request, sheet):
     return max(written_time(raw, timezone.now()), sheet.created_at)
 
 
+def stored_time(sheet, field_key):
+    """Heure de saisie d'un champ enregistrée en base, None si aucune."""
+    raw = sheet.written_at.get(field_key) if isinstance(sheet.written_at, dict) else None
+    return written_time(raw, timezone.now()) if raw else None
+
+
 def is_older(sheet, field_key, when):
     """Le champ a été écrit en base après `when` (saisie plus récente, autre appareil)."""
-    stored = parse_datetime(sheet.written_at.get(field_key) or '') if isinstance(sheet.written_at, dict) else None
+    stored = stored_time(sheet, field_key)
     return stored is not None and stored > when
 
 

@@ -393,6 +393,46 @@ class OfflineFinishTestCase(APITestCase):
         self.assertEqual(self.client.patch(self._url(other), {'start_mileage': 10400}, format='json').status_code, 400)
 
 
+    def test_reading_between_typing_and_click_is_kept(self):
+        """D4 (revue de code) : kilométrage tapé à 10 h, retour de contrat à 11 h (10 800 km), « Terminer » à 12 h. Le
+        relevé du contrôle est daté de 10 h : le kilométrage du véhicule ne recule pas ; la validation reste à 12 h."""
+        today = timezone.localdate()
+        ten = timezone.make_aware(datetime.datetime.combine(today, datetime.time(10)))
+        sheet = self._open_sheet(start_date=today)
+        self._measure_missing(sheet)
+        InspectionSheet.objects.filter(pk=sheet.pk).update(created_at=ten - datetime.timedelta(minutes=30))
+        sheet.refresh_from_db()
+        with mock.patch('django.utils.timezone.now', return_value=ten):
+            patch = self._send(sheet, 'patch', '', {'start_mileage': 10500, 'written_at': {'start_mileage': ten.isoformat()}}, None)
+        self.assertEqual(patch.status_code, 200, patch.data)
+        MileageEntry.objects.create(vehicle=self.vehicle, value=10800, date=today, source='intervention',
+                                    author=self.garagiste, created_at=ten + datetime.timedelta(hours=1))
+        click = ten + datetime.timedelta(hours=2)
+        with mock.patch('django.utils.timezone.now', return_value=click + datetime.timedelta(hours=1)):
+            response = self._send(sheet, 'post', 'validate/', {}, click)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.kilometer, 10800)
+        entry = MileageEntry.objects.get(source='inspection', source_id=sheet.id)
+        self.assertEqual(entry.created_at, ten)
+        sheet.refresh_from_db()
+        self.assertEqual(sheet.validated_at, click)
+
+    def test_date_alone_uses_the_stored_mileage_time(self):
+        """Date changée seule après coup : l'heure de saisie du kilométrage en base vaut toujours (D4, revue de code)."""
+        today = timezone.localdate()
+        ten = timezone.make_aware(datetime.datetime.combine(today, datetime.time(10)))
+        sheet = self._open_sheet(start_date=today - datetime.timedelta(days=1))
+        InspectionSheet.objects.filter(pk=sheet.pk).update(created_at=ten - datetime.timedelta(minutes=30))
+        sheet.refresh_from_db()
+        with mock.patch('django.utils.timezone.now', return_value=ten):
+            self.assertEqual(self._send(sheet, 'patch', '', {'start_mileage': 10500, 'written_at': {'start_mileage': ten.isoformat()}}, None).status_code, 200)
+        MileageEntry.objects.create(vehicle=self.vehicle, value=10800, date=today, source='intervention',
+                                    author=self.garagiste, created_at=ten + datetime.timedelta(hours=1))
+        response = self._send(sheet, 'patch', '', {'start_date': today.isoformat(), 'written_at': {'start_date': ten.isoformat()}}, None)
+        self.assertEqual(response.status_code, 200, response.data)
+
+
 class OfflineMaintenanceTestCase(test_blocking.GuardsBase):
     """D8 : une validation envoyée en retard qui demande la confirmation de maintenance n'est pas faite, et sa clé n'est pas
     gardée : la confirmation repart avec une nouvelle clé."""

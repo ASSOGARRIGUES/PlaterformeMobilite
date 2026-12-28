@@ -283,6 +283,23 @@ describe('syncAll : contrôle terminé sans réseau (story 6.1, PR 2)', () => {
     expect(await store.getSheet(1, 9)).toBeUndefined()
   })
 
+  it('validation : une réponse qui ne dit ni « validée » ni « à confirmer » n’efface jamais la copie (revue de code)', async () => {
+    await put(offlineSheet({ finishedAt: FINISHED }))
+    const odd = fakeServer({ ...TOKEN, 'POST garage/inspection/9/validate/': [{ status: 200, body: { id: 9, status: 'open' } }] })
+    expect((await syncAll({ store, fetch: odd.fetch })).pending).toBe(true)
+    const kept = (await store.getSheet(1, 9))!
+    expect(kept.inflight?.op.type).toBe('validate')
+    expect(kept.failure).toBeNull()
+  })
+
+  it('validation refusée car déjà validée : nos saisies étaient toutes acceptées, la copie part (revue de code)', async () => {
+    await put(offlineSheet({ finishedAt: FINISHED }))
+    const server = fakeServer({ ...TOKEN, 'POST garage/inspection/9/validate/': [{ status: 409, body: { code: 'sheet_validated', message: '' } }] })
+    const report = await syncAll({ store, fetch: server.fetch })
+    expect(report.validated).toEqual([9])
+    expect(await store.getSheet(1, 9)).toBeUndefined()
+  })
+
   it('expirée à l’arrivée malgré l’en-tête : refus définitif, copie gardée', async () => {
     await put(offlineSheet({ finishedAt: FINISHED }))
     const server = fakeServer({ ...TOKEN, 'POST garage/inspection/9/validate/': [{ status: 409, body: { code: 'sheet_expired', message: 'Expiré.' } }] })
