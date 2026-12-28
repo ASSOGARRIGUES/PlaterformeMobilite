@@ -30,7 +30,9 @@ const TechnicalControlSignalements = () => {
   const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
   const returnTo = useReturnTo()
   const invalidate = useInvalidate()
-  const { isAuthorized, isLoading: accessLoading } = useAccessControl()
+  const { isAuthorized, isLoading, isUnavailable: accessUnavailable } = useAccessControl()
+  // Droits introuvables sans réseau : on n'attend pas, on continue sans dédoublonner (story 6.2)
+  const accessLoading = isLoading && !accessUnavailable
   const { data: controlData, isError } = useOne<TechnicalControl>({ resource: RESOURCE, id: ctId })
   const { data: vehicleData } = useOne<Vehicle>({ resource: 'vehicle', id: vehicleId })
   const control = controlData?.data
@@ -38,10 +40,13 @@ const TechnicalControlSignalements = () => {
   const originalId = control?.original?.id
 
   // Contre-visite : une défaillance déjà signalée sur le CT d'origine, signalement encore ouvert, arrive décochée
-  const { data: originalData, isError: originalError } = useOne<TechnicalControl>({ resource: RESOURCE, id: originalId, queryOptions: { enabled: !!originalId } })
-  const { data: maintenanceData, isError: maintenanceError } = useOne<MaintenanceSummary>({
+  const { data: originalData, isError: originalFailed, fetchStatus: originalFetch } = useOne<TechnicalControl>({ resource: RESOURCE, id: originalId, queryOptions: { enabled: !!originalId } })
+  const { data: maintenanceData, isError: maintenanceFailed, fetchStatus: maintenanceFetch } = useOne<MaintenanceSummary>({
     resource: 'garage/maintenance', id: vehicleId, queryOptions: { enabled: !!originalId && !!isAuthorized('garage.view_vehicle') },
   })
+  // En pause sans réseau, comme un échec : l'étape ne reste jamais bloquée sur une lecture qui ne vient pas
+  const originalError = originalFailed || (originalFetch === 'paused' && !originalData)
+  const maintenanceError = maintenanceFailed || (maintenanceFetch === 'paused' && !maintenanceData)
   const original = originalData?.data
   const openOnOriginal = useMemo(() => {
     const summary = maintenanceData?.data

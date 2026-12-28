@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-empty-function */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { ReactNode } from 'react'
+import { ReactNode, useEffect, useState } from 'react'
 import { MantineProvider } from '@mantine/core'
 import { MemoryRouter } from 'react-router-dom'
 import { useCustom, useList, useOne } from '@refinedev/core'
@@ -149,6 +149,17 @@ describe('écran « a besoin du réseau » (story 6.2)', () => {
     mount(<FrameOnly />)
     await new Promise((resolve) => setTimeout(resolve, 700))
     expect(screen.queryByText(NEEDS)).toBeNull()
+  })
+
+  it('requête de la page lancée après 500 ms (droits ou code en chargement) : l’écran peut encore la remplacer', async () => {
+    setOnline(false)
+    function Late() {
+      const [ready, setReady] = useState(false)
+      useEffect(() => { const timer = setTimeout(() => setReady(true), 800); return () => clearTimeout(timer) }, [])
+      return ready ? <VehiclePage /> : <p>chargement du code</p>
+    }
+    mount(<Late />)
+    expect(await screen.findByText(NEEDS, {}, { timeout: 3000 })).toBeTruthy()
   })
 
   it('une page qui sait vivre sans réseau le déclare', async () => {

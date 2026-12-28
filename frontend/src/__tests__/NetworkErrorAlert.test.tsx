@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/no-empty-function */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import { LONG_SEND_MS, NetworkErrorAlert, unlessNetworkError } from '../components/network/NetworkErrorAlert'
 import { offlineSelectProps, OFFLINE_SEARCH_MESSAGE } from '../components/network/offlineSelect'
 import { OfflineListNote } from '../components/network/OfflineListNote'
-import { networkNotification, NOT_SENT_MESSAGE, UNKNOWN_MESSAGE } from '../utils/networkError'
+import { isNetworkError, networkNotification, NOT_SENT_MESSAGE, UNKNOWN_MESSAGE } from '../utils/networkError'
+import { useFormNetwork } from '../components/network/useFormNetwork'
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -75,5 +76,21 @@ describe('listes sans réseau', () => {
     cleanup()
     show(<OfflineListNote query={{ fetchStatus: 'idle', data: {} }} />)
     expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+describe('fenêtre de modification sans réseau (revue de code 6.2)', () => {
+  it('fiche pas lue : champs et bouton bloqués, sinon des champs vides écraseraient la fiche au retour du réseau', () => {
+    const paused = { formLoading: true, queryResult: { data: undefined, fetchStatus: 'paused' }, mutationResult: { isLoading: false } }
+    const { result } = renderHook(() => useFormNetwork(paused))
+    expect(result.current.blocked).toBe(true)
+    expect(result.current.overlay).toBe(false)
+    const loaded = { formLoading: false, queryResult: { data: { data: {} }, fetchStatus: 'paused' }, mutationResult: { isLoading: false } }
+    expect(renderHook(() => useFormNetwork(loaded)).result.current.blocked).toBe(false)
+  })
+
+  it('une requête annulée n’est pas une panne de réseau', () => {
+    expect(isNetworkError({ code: 'ERR_CANCELED', message: 'canceled' })).toBe(false)
+    expect(isNetworkError({ code: 'ERR_NETWORK', message: 'Network Error' })).toBe(true)
   })
 })

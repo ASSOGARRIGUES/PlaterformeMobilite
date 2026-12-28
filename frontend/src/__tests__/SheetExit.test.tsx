@@ -427,6 +427,24 @@ describe('contrôle : garder', () => {
     expect(mutate.mock.calls[0][0]).toMatchObject({ url: 'http://api/garage/inspection/9/damages/4/', method: 'patch', values: { description: 'Rayure profonde' } })
   })
 
+  it('réseau perdu en cours d’envoi : « une partie est enregistrée », jamais « rien n’a été enregistré » (story 6.2)', async () => {
+    sheet = inspection({ current_step: 5, damages: [{ id: 4, description: 'Rayure', photos: [] }, { id: 5, description: 'Choc', photos: [] }], road_test_done: true })
+    open(InspectionStepper)
+    fireEvent.change(await screen.findByDisplayValue('Rayure'), { target: { value: 'Rayure profonde' } })
+    fireEvent.change(screen.getByDisplayValue('Choc'), { target: { value: 'Choc arrière' } })
+    await click('Retour')
+    await waitFor(() => expect(update).toHaveBeenCalledOnce())
+    mutate.mockResolvedValueOnce({ data: { id: 4, description: 'Rayure profonde', photos: [] } })
+    mutate.mockRejectedValueOnce({ message: "Pas de réseau. Rien n'a été enregistré.", statusCode: 'ERR_NETWORK', network: 'not_sent' })
+    await click('Fermer')
+    await click('Garder pour plus tard')
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Une partie de la fiche est enregistrée')
+    expect(alert.textContent).not.toContain("Rien n'a été enregistré")
+    expect(go).not.toHaveBeenCalled()
+  })
+
   it('dégât sans description : la question se ferme, l’erreur est à l’étape Dégâts', async () => {
     sheet = inspection({ current_step: 5, damages: [{ id: 4, description: 'Rayure', photos: [] }] })
     open(InspectionStepper)

@@ -1,6 +1,6 @@
 import React from "react";
 import {useFormNetwork} from "../network/useFormNetwork";
-import {Box, Divider, LoadingOverlay, Modal, NumberInput, Select, Stack, TextInput, Title} from "@mantine/core";
+import {Box, Divider, LoadingOverlay, Modal, NumberInput, Select, Stack, TextInput, Title, Fieldset} from "@mantine/core";
 import {SaveButton} from "../SaveButton";
 import {PaymentModeEnum} from "../../types/schema.d";
 import {paymentModeLabelMap} from "../../constants";
@@ -29,6 +29,8 @@ const PaymentModal : React.FC<
         <Modal opened={visible} onClose={close} title={"Edition paiements"}>
             <LoadingOverlay visible={network.overlay} overlayProps={{blur: 2}} />
             {network.unavailable}
+            {/* Fiche pas lue faute de réseau : rien à modifier ni à envoyer, sinon des champs vides écraseraient la fiche */}
+            <Fieldset variant="unstyled" disabled={network.blocked}>
 
             <Stack>
                 <Stack>
@@ -57,6 +59,7 @@ const PaymentModal : React.FC<
 
 
 
+            </Fieldset>
         </Modal>
     )
 

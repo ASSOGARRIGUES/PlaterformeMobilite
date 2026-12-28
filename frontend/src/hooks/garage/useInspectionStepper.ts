@@ -476,11 +476,17 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     setIsBusy(true)
     setStepError(null)
     setInvalidDamageIndex(null)
+    // Envois partis, le dernier compris : un refus après un envoi réussi est un enregistrement en partie (saveFailure)
+    let requests = 0
+    const counted = () => {
+      requests += 1
+    }
     try {
-      await syncDamages()
-      await syncPlanned()
+      await syncDamages(counted)
+      await syncPlanned(counted)
       const values = unsavedFields(draft, saved)
       if (Object.keys(values).length) {
+        counted()
         await updateSheet({
           resource: RESOURCE,
           id: sheetId,
@@ -494,7 +500,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
       setSaveFailed(false)
       return 'saved'
     } catch (error) {
-      const failure = saveFailure(error)
+      const failure = saveFailure(error, requests)
       if (failure !== 'invalid') {
         setSaveFailed(true)
         return failure

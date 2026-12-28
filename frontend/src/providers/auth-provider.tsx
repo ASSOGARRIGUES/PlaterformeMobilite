@@ -10,8 +10,9 @@ import {startPersisting, stopPersisting} from "./persistedQueries";
 import {READ_TIMEOUT_MS} from "../utils/networkError";
 
 
-/** Issue d'un renouvellement du jeton : seul un vrai refus du serveur (400, 401) déconnecte. */
-type RefreshResult = "ok" | "refused" | "unreachable";
+/** Issue d'un renouvellement du jeton : seul un vrai refus du serveur (400, 401) déconnecte. `stale` : la session a changé
+ * pendant la requête (déconnexion, autre compte) : la réponse ne vaut plus rien, on n'écrit ni n'efface aucun jeton. */
+type RefreshResult = "ok" | "refused" | "unreachable" | "stale";
 
 let refreshing: Promise<RefreshResult> | null = null;
 
@@ -19,12 +20,16 @@ let refreshing: Promise<RefreshResult> | null = null;
 export const refreshAccessToken = (): Promise<RefreshResult> => {
   if (!refreshing) {
     refreshing = (async (): Promise<RefreshResult> => {
+      const sent = localStorage.getItem(REFRESH_TOKEN_KEY);
       try {
         console.log("refreshing token")
-        const {data} = await axios.post<any, TokenCreate, TokenCreate>(`${API_URL}/token/refresh/`, {refresh: localStorage.getItem(REFRESH_TOKEN_KEY)}, {timeout: READ_TIMEOUT_MS});
+        const {data} = await axios.post<any, TokenCreate, TokenCreate>(`${API_URL}/token/refresh/`, {refresh: sent}, {timeout: READ_TIMEOUT_MS});
+        // Connexion à un autre compte pendant la requête : le jeton d'accès de l'ancien ne doit pas aller avec le nouveau
+        if (localStorage.getItem(REFRESH_TOKEN_KEY) !== sent) return "stale";
         localStorage.setItem(ACCESS_TOKEN_KEY, data.access);
         return "ok";
       } catch (e: any) {
+        if (localStorage.getItem(REFRESH_TOKEN_KEY) !== sent) return "stale";
         const status = e?.response?.status;
         return status === 400 || status === 401 ? "refused" : "unreachable";
       }
@@ -148,8 +153,9 @@ export const authProvider: AuthProvider = {
         retry: true,
       };
     }
-    // Coupure pendant le renouvellement : la session reste, elle sera renouvelée au retour du réseau (story 6.2)
-    if (result === "unreachable") {
+    // Coupure pendant le renouvellement : la session reste, elle sera renouvelée au retour du réseau (story 6.2). Session
+    // changée pendant la requête : les jetons en place sont ceux d'une autre session, ils ne sont pas touchés
+    if (result === "unreachable" || result === "stale") {
       return {};
     }
 

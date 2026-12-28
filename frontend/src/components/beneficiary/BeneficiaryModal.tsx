@@ -3,7 +3,7 @@ import {useFormNetwork} from "../network/useFormNetwork";
 import React, {useEffect} from "react";
 import {BaseRecord, HttpError} from "@refinedev/core";
 import {BeneficiaryWritableFields} from "../../types/beneficiary";
-import {Box, Group, LoadingOverlay, Modal, TextInput} from "@mantine/core";
+import {Box, Group, LoadingOverlay, Modal, TextInput, Fieldset} from "@mantine/core";
 import {DateInput, DateValue} from "@mantine/dates";
 import dayjs from "dayjs";
 import AddressAutocomplete from "./AddressAutocomplete";
@@ -44,6 +44,8 @@ const BeneficiaryModal: React.FC<
         <Modal opened={visible} onClose={close} title={title}>
              <LoadingOverlay visible={network.overlay} overlayProps={{blur:2}} />
             {network.unavailable}
+            {/* Fiche pas lue faute de réseau : rien à modifier ni à envoyer, sinon des champs vides écraseraient la fiche */}
+            <Fieldset variant="unstyled" disabled={network.blocked}>
             <TextInput label="Prénom" {...getInputProps("first_name")} error={errors.first_name} withAsterisk/>
             <TextInput label="Nom" {...getInputProps("last_name")} error={errors.last_name} withAsterisk/>
             <AddressAutocomplete
@@ -73,6 +75,7 @@ const BeneficiaryModal: React.FC<
             <Box mt={8} style={{ display: "flex", justifyContent: "flex-end" }}>
                 <SaveButton {...saveButtonProps} />
             </Box>
+            </Fieldset>
         </Modal>
     );
 

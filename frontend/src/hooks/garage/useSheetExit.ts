@@ -102,6 +102,10 @@ export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack,
       setFailure(result)
       return
     }
+    if (result === 'partial') {
+      setError("Pas de réseau. Une partie de la fiche est enregistrée, le reste n'est pas parti. Réessayez quand il revient.")
+      return
+    }
     if (result === 'failed') {
       setError("Impossible d'enregistrer. Vérifiez la connexion et réessayez.")
       return

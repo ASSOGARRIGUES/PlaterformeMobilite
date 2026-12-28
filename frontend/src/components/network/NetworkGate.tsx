@@ -96,7 +96,9 @@ export function NetworkGate({ children }: { children: ReactNode }) {
         .getQueryCache()
         .findAll({ type: 'active', predicate: (query) => !isFrameQuery(query.queryKey) })
         .map((query) => query.state)
-      if (states.every(isSettledQuery)) {
+      // Aucune requête de page (droits ou code de la page encore en chargement) n'est pas « réglé » : sinon la page serait
+      // déclarée affichée avant même d'avoir lu quoi que ce soit, et l'écran ne pourrait plus la remplacer (AC 4)
+      if (states.length > 0 && states.every(isSettledQuery)) {
         settledSince ??= now
         if (now - settledSince >= SETTLED_AFTER_MS) {
           done.current = true

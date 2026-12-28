@@ -122,6 +122,34 @@ describe('session et connexion', () => {
     expect(localStorage.getItem(REFRESH_TOKEN_KEY)).toBeNull()
   })
 
+  it('connexion à un autre compte pendant un renouvellement : ses jetons ne sont ni remplacés ni effacés', async () => {
+    let answer: (value: unknown) => void = () => {}
+    vi.spyOn(axios, 'post').mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+    const refreshing = authProvider.onError({ statusCode: 401 })
+    signIn(8)
+    localStorage.setItem(ACCESS_TOKEN_KEY, 'acces-8')
+    answer({ data: { access: 'acces-de-7' } })
+    expect(await refreshing).toEqual({})
+    expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBe('acces-8')
+
+    vi.spyOn(axios, 'post').mockImplementationOnce(async () => {
+      signIn(9)
+      throw { response: { status: 401 } }
+    })
+    expect(await authProvider.onError({ statusCode: 401 })).toEqual({})
+    expect(localStorage.getItem(REFRESH_TOKEN_KEY)).toBe(refreshFor(9))
+  })
+
+  it('déconnexion pendant un renouvellement sans réseau : l’ancien jeton d’accès n’est pas remis', async () => {
+    server.handler = () => ({ status: 401, data: { detail: 'expiré' } })
+    vi.spyOn(axios, 'post').mockImplementationOnce(async () => {
+      await authProvider.logout({})
+      throw Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' })
+    })
+    await expect(axiosInstance.get(`${API_URL}/vehicle/`)).rejects.toMatchObject({ statusCode: 401 })
+    expect(localStorage.getItem(ACCESS_TOKEN_KEY)).toBeNull()
+  })
+
   it('un serveur en panne (500) au renouvellement ne déconnecte pas', async () => {
     vi.spyOn(axios, 'post').mockRejectedValueOnce({ response: { status: 502 } })
     expect(await authProvider.onError({ statusCode: 401 })).toEqual({})
@@ -232,6 +260,39 @@ describe('droits et identité gardés sur l’appareil', () => {
     localStorage.setItem(PERSIST_STORAGE_KEY, JSON.stringify({ owner: 7, savedAt: Date.now() - 8 * 24 * 3600 * 1000, queries: [] }))
     restorePersistedQueries()
     expect(localStorage.getItem(PERSIST_STORAGE_KEY)).toBeNull()
+  })
+
+  it('droits lus il y a plus de 7 jours : pas remis, même si la copie a été réécrite depuis', () => {
+    const old = Date.now() - 8 * 24 * 3600 * 1000
+    localStorage.setItem(PERSIST_STORAGE_KEY, JSON.stringify({
+      owner: 7, savedAt: Date.now(),
+      queries: [{ queryKey: ['data', 'default', 'custom', { method: 'get', url: `${API_URL}/whoami/` }], data: { data: whoami }, updatedAt: old }],
+    }))
+    restorePersistedQueries()
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(0)
+  })
+
+  it('autre onglet connecté à un autre compte : cet onglet n’écrit plus ses droits sous le nouveau compte', async () => {
+    answerFrame()
+    startPersisting()
+    const { result } = renderHook(useFrame, { wrapper })
+    await waitFor(() => expect(saved()?.queries).toHaveLength(3))
+    // L'autre onglet se déconnecte (copie effacée) puis se connecte en 8 : le stockage est partagé, pas le cache
+    localStorage.removeItem(PERSIST_STORAGE_KEY)
+    signIn(8)
+    await act(async () => { await result.current.rights.refetch() })
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(localStorage.getItem(PERSIST_STORAGE_KEY)).toBeNull()
+  })
+
+  it('identifiant du jeton en chaîne (autres versions de simplejwt) : la copie est reprise', () => {
+    localStorage.setItem(REFRESH_TOKEN_KEY, `x.${btoa(JSON.stringify({ user_id: '7' }))}.y`)
+    localStorage.setItem(PERSIST_STORAGE_KEY, JSON.stringify({
+      owner: 7, savedAt: Date.now(),
+      queries: [{ queryKey: ['data', 'default', 'custom', { method: 'get', url: `${API_URL}/whoami/` }], data: { data: whoami }, updatedAt: Date.now() }],
+    }))
+    restorePersistedQueries()
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(1)
   })
 
   it('déconnexion : copie absente, même si une requête se termine ensuite ; reprise à la connexion suivante', async () => {

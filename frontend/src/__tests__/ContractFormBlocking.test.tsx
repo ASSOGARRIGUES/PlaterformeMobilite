@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /* eslint-disable @typescript-eslint/no-empty-function */
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest'
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor, configure } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import { MemoryRouter } from 'react-router-dom'
 import { ModalsProvider } from '@mantine/modals'
@@ -9,6 +9,9 @@ import { Refine } from '@refinedev/core'
 import dayjs from 'dayjs'
 
 vi.setConfig({ testTimeout: 20000 }) // formulaire complet : le premier rendu est lent
+// Même raison pour les attentes (`findBy…`, `waitFor`) : 1 s par défaut, trop court pour ce formulaire quand la machine est
+// chargée (suite Django en parallèle) ; c'est ce qui rendait le fichier instable, pas le code
+configure({ asyncUtilTimeout: 5000 })
 
 // Vrai formulaire, vrai Refine et vrai panneau ; seuls le réseau, les sélecteurs et les cartes sont remplacés.
 const get = vi.fn()

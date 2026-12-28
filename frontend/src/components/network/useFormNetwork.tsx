@@ -16,6 +16,8 @@ export function useFormNetwork(refineCore: RefineCoreLike, unknownMessage?: stri
   const unavailable = refineCore.queryResult?.fetchStatus === 'paused' && refineCore.queryResult.data === undefined
   return {
     overlay: refineCore.formLoading && !unavailable,
+    /** Champs et bouton désactivés tant que la fiche n'est pas lue (AC 3 : au retour du réseau, rien de tapé n'est écrasé). */
+    blocked: unavailable,
     unavailable: unavailable ? (
       <Alert color="orange" variant="light" icon={<IconWifiOff size={18} />} role="status">
         Indisponible sans réseau. Le contenu s&apos;affichera dès qu&apos;il revient.

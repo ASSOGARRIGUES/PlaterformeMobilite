@@ -1,6 +1,6 @@
 import {HttpError} from "@refinedev/core";
 import axios, {AxiosError} from "axios";
-import {ACCESS_TOKEN_KEY} from "../../../constants";
+import {ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY} from "../../../constants";
 import {authProvider} from "../../auth-provider";
 import {NOT_SENT_MESSAGE, READ_FAILED_MESSAGE, READ_TIMEOUT_MS, UNKNOWN_MESSAGE} from "../../../utils/networkError";
 
@@ -56,6 +56,7 @@ axiosInstance.interceptors.response.use(
 
       if (customError.statusCode === 401) {
         const previousAccess = localStorage.getItem(ACCESS_TOKEN_KEY);
+        const previousRefresh = localStorage.getItem(REFRESH_TOKEN_KEY);
         if(previousAccess) {
           // Retiré avant le renouvellement : évite une boucle sur la page de connexion
           localStorage.removeItem(ACCESS_TOKEN_KEY);
@@ -64,8 +65,10 @@ axiosInstance.interceptors.response.use(
 
           const onErrorResponse = await authProvider.onError(customError);
 
-          // Renouvellement impossible faute de réseau : le jeton revient, sinon `check` déconnecterait quand même
-          if (!onErrorResponse.logout && !localStorage.getItem(ACCESS_TOKEN_KEY)) {
+          // Renouvellement impossible faute de réseau : le jeton revient, sinon `check` déconnecterait quand même. Seulement
+          // pour la même session : après une déconnexion ou une connexion entre-temps, il n'a plus rien à faire là
+          if (!onErrorResponse.logout && !localStorage.getItem(ACCESS_TOKEN_KEY)
+              && previousRefresh && localStorage.getItem(REFRESH_TOKEN_KEY) === previousRefresh) {
             localStorage.setItem(ACCESS_TOKEN_KEY, previousAccess);
           }
         }

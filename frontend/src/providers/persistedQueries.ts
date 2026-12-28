@@ -35,7 +35,9 @@ function tokenOwner(): number | null {
   const token = localStorage.getItem(REFRESH_TOKEN_KEY);
   try {
     const payload = JSON.parse(atob(token!.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    return typeof payload.user_id === "number" ? payload.user_id : null;
+    // Selon la version de simplejwt, `user_id` est un nombre ou une chaîne
+    const id = typeof payload.user_id === "string" ? Number(payload.user_id) : payload.user_id;
+    return typeof id === "number" && Number.isInteger(id) ? id : null;
   } catch {
     return null;
   }
@@ -49,9 +51,14 @@ function withoutAvatar(data: unknown): unknown {
   return rest;
 }
 
+/** Compte pour lequel la copie s'écrit, fixé au démarrage de l'abonnement (ouverture, connexion). */
+let persistingFor: number | null = null;
+
 function write() {
   const owner = tokenOwner();
-  if (owner === null) return;
+  // Jeton remplacé depuis (connexion à un autre compte dans un autre onglet) : le cache de cet onglet est celui de
+  // l'ancien compte, il ne doit jamais être écrit sous le nouveau
+  if (owner === null || owner !== persistingFor) return;
   // « A des données », pas « réussie » : une actualisation ratée passe en erreur en gardant ses données, qu'il faut garder
   const queries = queryClient
     .getQueryCache()
@@ -60,7 +67,13 @@ function write() {
   try {
     localStorage.setItem(PERSIST_STORAGE_KEY, JSON.stringify({ owner, savedAt: Date.now(), queries } satisfies Persisted));
   } catch {
-    // Stockage plein ou bloqué : l'application marche, seulement pas sans réseau à la prochaine ouverture
+    // Stockage plein ou bloqué : l'application marche, seulement pas sans réseau à la prochaine ouverture. L'ancienne
+    // copie est retirée, sinon des droits périmés reviendraient à l'ouverture suivante
+    try {
+      localStorage.removeItem(PERSIST_STORAGE_KEY);
+    } catch {
+      // Stockage bloqué : rien à retirer
+    }
   }
 }
 
@@ -70,6 +83,7 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 /** Écrit la copie à chaque changement d'une requête gardée (regroupés). */
 export function startPersisting() {
   if (unsubscribe) return;
+  persistingFor = tokenOwner();
   unsubscribe = queryClient.getQueryCache().subscribe((event) => {
     if (!isPersistedQuery(event.query.queryKey) || timer) return;
     timer = setTimeout(() => {
@@ -83,6 +97,7 @@ export function startPersisting() {
 export function stopPersisting() {
   unsubscribe?.();
   unsubscribe = null;
+  persistingFor = null;
   if (timer) clearTimeout(timer);
   timer = null;
   localStorage.removeItem(PERSIST_STORAGE_KEY);
@@ -104,8 +119,10 @@ export function restorePersistedQueries() {
     if (saved && (saved.owner !== owner || Date.now() - saved.savedAt > PERSIST_MAX_AGE)) {
       localStorage.removeItem(PERSIST_STORAGE_KEY);
     } else if (saved) {
+      // Et 7 jours depuis la dernière lecture réussie de chaque requête : une écriture (autre requête, données remises à
+      // l'ouverture) ne renouvelle pas la limite
       saved.queries
-        .filter((query) => isPersistedQuery(query.queryKey))
+        .filter((query) => isPersistedQuery(query.queryKey) && Date.now() - query.updatedAt <= PERSIST_MAX_AGE)
         .forEach((query) => queryClient.setQueryData(query.queryKey, query.data, { updatedAt: query.updatedAt }));
       void queryClient.invalidateQueries({ predicate: (query) => isPersistedQuery(query.queryKey), refetchType: "none" });
     }

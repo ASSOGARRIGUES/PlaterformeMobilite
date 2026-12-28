@@ -29,6 +29,8 @@ export function isNetworkError(error: unknown): boolean {
   if (!err || errorStatus(error) !== undefined) return false
   if (err.network) return true
   const code = typeof err.statusCode === 'string' ? err.statusCode : err.code
+  // Une requête annulée (changement de page, « Réessayer ») n'est pas une panne de réseau
+  if (code === 'ERR_CANCELED') return false
   return (typeof code === 'string' && /^(ERR_|ECONN|ETIMEDOUT)/.test(code)) || err.message === 'Network Error'
 }
 

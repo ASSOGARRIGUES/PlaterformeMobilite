@@ -230,8 +230,11 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
     setStepError(null)
     let errorStep = 1
     let tasksSent = false
+    // Envois partis, le dernier compris : un refus après un envoi réussi est un enregistrement en partie (saveFailure)
+    let requests = 0
     const beforeTask = () => {
       tasksSent = true
+      requests += 1
     }
     try {
       await syncTasks('done', beforeTask)
@@ -239,6 +242,7 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
       await syncTasks('planned', beforeTask)
       errorStep = 0
       if (Object.keys(sheetValues).length) {
+        requests += 1
         await updateSheet({
           resource: 'garage/intervention', id: sheetId, values: sheetValues, successNotification: false, errorNotification: false,
         })
@@ -248,7 +252,7 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
       return 'saved'
     } catch (error) {
       const cause = (error as { cause?: unknown }).cause ?? error
-      const failure = saveFailure(cause)
+      const failure = saveFailure(cause, requests)
       if (failure !== 'invalid') return failure
       setStepError(extractStepError(error))
       // Fiche supprimée ailleurs : la relecture affiche « n'existe plus »

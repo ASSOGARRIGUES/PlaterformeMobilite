@@ -6,10 +6,16 @@ import { networkFailure } from '../../utils/networkError'
  * fiche) ; l'envoi n'est pas parti, faute de réseau (`not_sent`) ; il est parti sans réponse et a peut-être été traité
  * (`unknown`, story 6.2 : recommencer pourrait créer un dégât ou une photo en double) ; le serveur a échoué (5xx) et
  * l'on peut réessayer ; ou l'utilisateur n'a plus le droit d'enregistrer. */
-export type SaveResult = 'saved' | 'invalid' | 'not_sent' | 'unknown' | 'failed' | 'forbidden'
+export type SaveResult = 'saved' | 'invalid' | 'not_sent' | 'partial' | 'unknown' | 'failed' | 'forbidden'
 
-export function saveFailure(error: unknown): Exclude<SaveResult, 'saved'> {
+/**
+ * `requests` : envois partis l'un après l'autre, celui qui a échoué compris. Un refus `not_sent` après au moins un envoi
+ * réussi est `partial` : une partie est enregistrée, on ne dit pas « rien n'a été enregistré ». Recommencer est sans risque :
+ * ce qui est passé a déjà son identifiant et n'est pas renvoyé.
+ */
+export function saveFailure(error: unknown, requests = 0): Exclude<SaveResult, 'saved'> {
   const network = networkFailure(error)
+  if (network === 'not_sent' && requests > 1) return 'partial'
   if (network) return network
   if (isRetryableError(error)) return 'failed'
   return errorStatus(error) === 403 ? 'forbidden' : 'invalid'
