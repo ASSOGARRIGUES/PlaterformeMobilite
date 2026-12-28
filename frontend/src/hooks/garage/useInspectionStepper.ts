@@ -271,7 +271,11 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
       const serverText = before.get(item.localId)?.description
       const description = serverText !== undefined && engineItem.description !== serverText && item.description === serverText
         ? engineItem.description : item.description
-      return { ...item, serverId: engineItem.serverId ?? item.serverId, photoIds, description }
+      // Photo du serveur que l'envoi a oubliée (objet recréé : elle est partie avec l'ancien) : retirée de l'écran aussi,
+      // sinon le prochain « Suivant » la remettrait, jamais renvoyable (revue de code)
+      const kept = photoIds.map((id, index) => ({ id, src: item.photos[index] }))
+        .filter(({ id }) => id == null || engineItem.photos.some((photo) => photo.id === id))
+      return { ...item, serverId: engineItem.serverId ?? item.serverId, photos: kept.map(({ src }) => src), photoIds: kept.map(({ id }) => id), description }
     }
     const before = (list: { localId: string; description: string }[]) => new Map(list.map((item) => [item.localId, item]))
     setDamagesState((current) => current.map((item) => settle(item, engineDamages, before(written.damages))))
