@@ -25,7 +25,7 @@ export function NeedsNetwork({ slow = false, onRetry }: Props) {
       </ThemeIcon>
       <Title order={3} fz={19}>{title}</Title>
       <Text c="dimmed" maw={320}>
-        {slow ? 'Le réseau est faible ou le serveur ne répond pas.' : "Elle s'affichera toute seule dès qu'il revient."}
+        {slow ? 'Le réseau est faible ou le serveur ne répond pas.' : isHome ? "Il s'affichera tout seul dès que le réseau revient." : "Elle s'affichera toute seule dès qu'il revient."}
       </Text>
       {slow ? (
         onRetry && <Button variant="default" mih={48} onClick={onRetry}>Réessayer</Button>

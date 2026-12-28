@@ -4,7 +4,7 @@ import {ActionIcon, Box, Group, Text, useMantineTheme} from "@mantine/core";
 import React from "react";
 import {RingCountdown} from "../components/forkedFromRefine/RingCountdown";
 import {IconCheck, IconRotate2, IconWifiOff, IconX} from "@tabler/icons-react";
-import {networkNotification} from "../utils/networkError";
+import {networkNotification, READ_FAILED_MESSAGE} from "../utils/networkError";
 
 
 export const useNotificationProvider = (): NotificationProvider => {
@@ -127,6 +127,9 @@ export const useNotificationProvider = (): NotificationProvider => {
         // Erreur réseau (story 6.2) : « Pas de réseau » ou « Réponse non reçue », sans code technique
         const network = type === "error" ? networkNotification(description) : undefined;
         if (network) {
+          // Lecture sans réponse : une seule notification pour toutes les requêtes de la page, sinon elles s'empilent
+          // et cachent « Réessayer » de l'écran « Le chargement est long »
+          if (description === READ_FAILED_MESSAGE) key = "network-read";
           message = network.message;
           description = network.title;
         }

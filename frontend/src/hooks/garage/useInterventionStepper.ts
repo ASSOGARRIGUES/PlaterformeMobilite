@@ -17,6 +17,7 @@ import {
 import { saveFailure, SaveResult, useFreshSheet } from './sheetSave'
 import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
 import { isWaitingForNetwork } from '../../components/network/NeedsNetwork'
+import { unlessNetworkError } from '../../components/network/NetworkErrorAlert'
 
 type Section = 'done' | 'planned'
 
@@ -116,6 +117,8 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
         method: 'post',
         values: localTaskToCreatePayload({ ...picked, type: section }),
         successNotification: false,
+        // Story 6.2 : l'erreur réseau est déjà affichée dans la fiche (stepError), pas de notification en plus
+        errorNotification: unlessNetworkError,
       })
       const rebuilt = { ...localTaskFromApiTask(response.data, catalogById), type: section, sourceSignalementId: picked.sourceSignalementId }
       const setter = section === 'done' ? setDoneTasks : setPlannedTasks
@@ -158,6 +161,8 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
           method: 'delete',
           values: {},
           successNotification: false,
+          // Story 6.2 : l'erreur réseau est déjà affichée dans la fiche (stepError), pas de notification en plus
+          errorNotification: unlessNetworkError,
         })
       }
       const setter = section === 'done' ? setDoneTasks : setPlannedTasks
@@ -190,6 +195,8 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
           method: 'patch',
           values: payload,
           successNotification: false,
+          // Story 6.2 : l'erreur réseau est déjà affichée dans la fiche (stepError), pas de notification en plus
+          errorNotification: unlessNetworkError,
         })
       } catch (error) {
         throw Object.assign(new Error(`Échec de la synchronisation de "${task.name}" : ${extractStepError(error)}`), { cause: error })
@@ -211,6 +218,8 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
         id: sheetId,
         values: { current_step: nextStep + 1, ...sheetValues },
         successNotification: false,
+        // Story 6.2 : l'erreur réseau est déjà affichée dans la fiche (stepError), pas de notification en plus
+        errorNotification: unlessNetworkError,
       })
       setActiveStep(nextStep)
     } catch (error) {
