@@ -249,7 +249,9 @@ export function applySuccess(sheet: OfflineSheet, request: PlannedRequest, statu
     }
     // Toujours dans `synced`, même si l'utilisateur l'a retiré entre-temps : la différence suivante le supprimera
     synced = mapItems(synced, op.kind, (items) => [...items.filter((i) => i.localId !== op.localId), created])
-    const withId = (i: OfflineItem) => ({ ...i, serverId: item.id })
+    // Photos sans données (déjà sur le serveur) d'un objet recréé : elles sont parties avec l'ancien, jamais renvoyables.
+    // Les garder laisserait la fiche « en attente » sans fin (revue de code).
+    const withId = (i: OfflineItem) => ({ ...i, serverId: item.id, photos: i.photos.filter((p) => p.src) })
     return { ...sheet, synced, wanted: mapItem(wanted, op.kind, op.localId, withId), draft: mapItem(draft, op.kind, op.localId, withId) }
   }
   if (op.type === 'update') {

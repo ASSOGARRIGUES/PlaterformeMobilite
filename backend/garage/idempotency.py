@@ -7,6 +7,7 @@
 - **La saisie la plus récente gagne (D5)** : chaque champ porte l'heure où il a été écrit sur l'appareil
   (`written_at`) ; un champ plus ancien que celui en base est ignoré et cité dans `ignored_fields`.
 """
+import datetime
 import uuid
 
 from django.db import IntegrityError, transaction
@@ -64,7 +65,10 @@ def run_once(request, key, mutate, replay):
                 transaction.set_rollback(True)
             else:
                 row.kind, row.object_id, row.status_code = kind, object_id, response.status_code
-                row.save(update_fields=['kind', 'object_id', 'status_code'])
+                # Champs ignorés (D5) : à renvoyer au rejeu, sinon l'appareil croirait sa valeur acceptée
+                data = response.data if isinstance(response.data, dict) else {}
+                row.ignored_fields = list(data.get('ignored_fields') or [])
+                row.save(update_fields=['kind', 'object_id', 'status_code', 'ignored_fields'])
     except IntegrityError:
         done = _replayed(request, key, replay)
         if done is not None:
@@ -76,11 +80,14 @@ def run_once(request, key, mutate, replay):
 def written_time(value, now):
     """Heure de saisie envoyée par l'appareil, comparée en date et heure (jamais en texte) ; absente ou illisible :
     maintenant ; dans le futur (horloge du téléphone en avance) : ramenée à maintenant."""
-    parsed = parse_datetime(value) if isinstance(value, str) else None
+    try:
+        parsed = parse_datetime(value) if isinstance(value, str) else None
+    except ValueError:  # bon format, date impossible (30 février)
+        parsed = None
     if parsed is None:
         return now
     if timezone.is_naive(parsed):
-        parsed = timezone.make_aware(parsed, timezone.utc)
+        parsed = timezone.make_aware(parsed, datetime.timezone.utc)
     return min(parsed, now)
 
 

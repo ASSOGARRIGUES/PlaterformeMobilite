@@ -506,6 +506,13 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         return locked
 
     @staticmethod
+    def _body(request):
+        """Corps d'une requête avec clé, sans les heures de saisie ; un corps qui n'est pas un objet : 400, pas 500."""
+        if not isinstance(request.data, dict):
+            raise serializers.ValidationError("Un objet JSON est attendu.")
+        return {field: value for field, value in request.data.items() if field != 'written_at'}
+
+    @staticmethod
     def _written_times(request):
         times = request.data.get('written_at')
         return times if isinstance(times, dict) else {}
@@ -535,7 +542,7 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
 
     def _keyed_patch(self, request, sheet):
         sheet = self._lock_open(sheet)
-        data = {field: value for field, value in request.data.items() if field != 'written_at'}
+        data = self._body(request)
         ignored, stamps = self._keep_newest(request, sheet, data, {field: field for field in SHEET_WRITTEN_FIELDS})
         serializer = MutationInspectionSheetSerializer(sheet, data=data, partial=True, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
@@ -551,22 +558,22 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             sheet = self.get_queryset().filter(pk=row.object_id).first()
             if sheet is None:
                 raise NotFound()
-            return self._sheet_response(sheet, status_code=row.status_code)
+            return self._sheet_response(sheet, row.ignored_fields, status_code=row.status_code)
         model, serializer = {
             'task': (InspectionTask, InspectionTaskSerializer),
             'damage': (InspectionDamage, InspectionDamageSerializer),
         }[row.kind]
-        item = model.objects.filter(pk=row.object_id).first()
+        item = model.objects.filter(pk=row.object_id, sheet_id=self.kwargs.get('pk')).first()
         if item is None:
             raise NotFound()
         data = serializer(item, context=self.get_serializer_context()).data
         if row.status_code == 200:
-            data['ignored_fields'] = []
+            data['ignored_fields'] = row.ignored_fields
         return Response(data, status=row.status_code)
 
     def _keyed_create(self, request, sheet, kind, create_serializer, read_serializer):
         sheet = self._lock_open(sheet)
-        data = {field: value for field, value in request.data.items() if field != 'written_at'}
+        data = self._body(request)
         serializer = create_serializer(data=data, context={'sheet': sheet})
         serializer.is_valid(raise_exception=True)
         item = serializer.save()
@@ -587,7 +594,7 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             item.delete()
             unstamp(sheet, field_key)
             return Response(status=204), 'deleted', None
-        data = {field: value for field, value in request.data.items() if field != 'written_at'}
+        data = self._body(request)
         ignored, stamps = self._keep_newest(request, sheet, data, {field: field_key for field in fields})
         serializer = update_serializer(item, data=data, partial=True)
         serializer.is_valid(raise_exception=True)
@@ -646,7 +653,8 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             return run_once(request, key, lambda: self._keyed_create(
                 request, sheet, 'task', MutationInspectionTaskSerializer, InspectionTaskSerializer), self._replay)
         with transaction.atomic():
-            return self._create_task(request, sheet)
+            # Fiche verrouillée d'abord, comme les envois avec clé : `stamp` réécrit `written_at` en entier
+            return self._create_task(request, _lock_sheet(sheet))
 
     def _create_task(self, request, sheet):
         self._ensure_editable(sheet)
@@ -670,6 +678,7 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
                 ('name', 'description'),
             ), self._replay)
         with transaction.atomic():
+            sheet = _lock_sheet(sheet)
             self._ensure_editable(sheet)
             task = get_object_or_404(InspectionTask, pk=task_pk, sheet=sheet)
             return self._item_detail(
@@ -687,7 +696,7 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
             return run_once(request, key, lambda: self._keyed_create(
                 request, sheet, 'damage', MutationInspectionDamageSerializer, InspectionDamageSerializer), self._replay)
         with transaction.atomic():
-            return self._create_damage(request, sheet)
+            return self._create_damage(request, _lock_sheet(sheet))
 
     def _create_damage(self, request, sheet):
         self._ensure_editable(sheet)
@@ -711,6 +720,7 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
                 InspectionDamageSerializer, ('description',),
             ), self._replay)
         with transaction.atomic():
+            sheet = _lock_sheet(sheet)
             self._ensure_editable(sheet)
             damage = get_object_or_404(InspectionDamage, pk=damage_pk, sheet=sheet)
             return self._item_detail(

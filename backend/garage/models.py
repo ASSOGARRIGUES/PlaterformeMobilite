@@ -440,6 +440,8 @@ class IdempotentRequest(models.Model):
     object_id = models.PositiveIntegerField(null=True, blank=True)
     # Renseigné dans la même transaction que la modification, juste après elle
     status_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Champs ignorés par la première réponse (D5), renvoyés au rejeu : des noms de champs, jamais de valeurs
+    ignored_fields = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

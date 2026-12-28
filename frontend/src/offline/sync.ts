@@ -33,6 +33,8 @@ type Outcome =
   | { type: 'ok'; status: number; data: unknown }
   | { type: 'http'; status: number; data: unknown }
   | { type: 'network' }
+  /** 408, 429, 5xx : la requête repart plus tard, mais les autres fiches peuvent partir (revue de code). */
+  | { type: 'server' }
   | { type: 'session' }
 
 export function newKey(): string {
@@ -50,21 +52,21 @@ export const asUserId = (value: unknown): number | null => {
   return typeof id === 'number' && Number.isInteger(id) ? id : null
 }
 
-async function fetchWithTimeout(deps: SyncDeps, url: string, init: RequestInit, timeout: number): Promise<Response> {
+/** Requête et lecture du corps sous le même délai : un corps qui n'arrive jamais ne garde pas le verrou de l'envoi.
+ * `data` vaut `undefined` quand le corps n'est pas du JSON (portail Wi-Fi, corps coupé). */
+async function fetchWithTimeout(deps: SyncDeps, url: string, init: RequestInit, timeout: number): Promise<{ response: Response; data: unknown }> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
   try {
-    return await deps.fetch(url, { ...init, signal: controller.signal })
+    const response = await deps.fetch(url, { ...init, signal: controller.signal })
+    if (response.status === 204) return { response, data: null }
+    try {
+      return { response, data: await response.json() }
+    } catch {
+      return { response, data: undefined }
+    }
   } finally {
     clearTimeout(timer)
-  }
-}
-
-async function readJson(response: Response): Promise<unknown> {
-  try {
-    return await response.json()
-  } catch {
-    return null
   }
 }
 
@@ -74,18 +76,22 @@ let access: { refresh: string; token: string } | null = null
 async function accessToken(deps: SyncDeps, session: SessionMeta, force = false): Promise<string | null | undefined> {
   if (!force && access?.refresh === session.refresh) return access.token
   let response: Response
+  let body: unknown
   try {
-    response = await fetchWithTimeout(deps, `${session.apiUrl}/token/refresh/`, {
+    ({ response, data: body } = await fetchWithTimeout(deps, `${session.apiUrl}/token/refresh/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh: session.refresh }),
-    }, READ_TIMEOUT_MS)
+    }, READ_TIMEOUT_MS))
   } catch {
     return undefined
   }
-  if (response.status === 400 || response.status === 401) return null
+  if (response.status === 400 || response.status === 401) {
+    access = null
+    return null
+  }
   if (!response.ok) return undefined
-  const data = (await readJson(response)) as { access?: string } | null
+  const data = body as { access?: string } | null | undefined
   if (!data?.access) return undefined
   access = { refresh: session.refresh, token: data.access }
   return access.token
@@ -102,8 +108,9 @@ async function send(deps: SyncDeps, session: SessionMeta, method: string, path: 
     if (token === undefined) return { type: 'network' }
     if (token === null) return { type: 'session' }
     let response: Response
+    let data: unknown
     try {
-      response = await fetchWithTimeout(deps, `${session.apiUrl}/${path}`, {
+      ({ response, data } = await fetchWithTimeout(deps, `${session.apiUrl}/${path}`, {
         method,
         headers: {
           Authorization: `Bearer ${token}`,
@@ -111,16 +118,17 @@ async function send(deps: SyncDeps, session: SessionMeta, method: string, path: 
           ...(key ? { 'Idempotency-Key': key } : {}),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
-      }, timeout)
+      }, timeout))
     } catch {
       return { type: 'network' }
     }
     if (response.status === 401 && attempt === 0) continue
     if (response.status === 401) return { type: 'session' }
     // Serveur en difficulté ou trop sollicité : rien n'est perdu, nouvel essai plus tard
-    if (response.status === 408 || response.status === 429 || response.status >= 500) return { type: 'network' }
-    const data = response.status === 204 ? null : await readJson(response)
-    return response.ok ? { type: 'ok', status: response.status, data } : { type: 'http', status: response.status, data }
+    if (response.status === 408 || response.status === 429 || response.status >= 500) return { type: 'server' }
+    // Succès sans corps lisible (portail Wi-Fi, réponse coupée) : jamais pris pour un succès, la même clé repart
+    if (response.ok && data === undefined) return { type: 'network' }
+    return response.ok ? { type: 'ok', status: response.status, data } : { type: 'http', status: response.status, data: data ?? null }
   }
   return { type: 'session' }
 }
@@ -138,11 +146,13 @@ async function failureFor(deps: SyncDeps, session: SessionMeta, sheet: OfflineSh
     if (request.method === 'DELETE' && request.op.type !== 'fields') return 'gone'
     // La fiche, ou seulement l'objet visé ? Relire la fiche : supprimée, ou hors de la portée de l'utilisateur
     const check = await send(deps, session, 'GET', `garage/inspection/${sheet.id}/`, undefined, null, READ_TIMEOUT_MS)
-    if (check.type === 'network' || check.type === 'session') return 'retry'
+    if (check.type === 'network' || check.type === 'server' || check.type === 'session') return 'retry'
     if (check.type === 'http' && check.status === 404) {
       return { code: 'sheet_deleted', status, message: 'Ce contrôle a été supprimé.' }
     }
-    return request.op.type === 'fields' ? { code: 'refused', status, message: message(data, "Le serveur a refusé l'envoi.") } : 'gone'
+    // Une création ne vise aucun objet : la rejouer recevrait le même 404, sans fin
+    return request.op.type === 'fields' || request.op.type === 'create'
+      ? { code: 'refused', status, message: message(data, "Le serveur a refusé l'envoi.") } : 'gone'
   }
   if (status === 409) {
     const code = (data as { code?: string } | null)?.code
@@ -157,7 +167,7 @@ async function failureFor(deps: SyncDeps, session: SessionMeta, sheet: OfflineSh
   return { code: 'refused', status, message: message(data, status === 413 ? 'La photo est trop lourde.' : "Le serveur a refusé l'envoi.") }
 }
 
-type SheetOutcome = 'done' | 'network' | 'session'
+type SheetOutcome = 'done' | 'network' | 'server' | 'session'
 
 async function syncSheet(deps: SyncDeps, session: SessionMeta, userId: number, id: number, report: SyncReport): Promise<SheetOutcome> {
   const { store } = deps
@@ -176,6 +186,7 @@ async function syncSheet(deps: SyncDeps, session: SessionMeta, userId: number, i
     }
     const outcome = await send(deps, session, request.method, request.path, request.body, request.key, request.photo ? PHOTO_TIMEOUT_MS : READ_TIMEOUT_MS)
     if (outcome.type === 'network') return 'network'
+    if (outcome.type === 'server') return 'server'
     if (outcome.type === 'session') return 'session'
     const sent = request
     const now = new Date().toISOString()
@@ -221,7 +232,11 @@ export async function syncAll(deps: SyncDeps): Promise<SyncReport> {
       report.pending = true
       return report
     }
+    // Erreur du serveur propre à cette fiche : elle repartira, les suivantes partent quand même
+    if (outcome === 'server') report.pending = true
   }
+  // Renouvellement accepté : un refus passé de la session ne vaut plus
+  if (access?.refresh === session.refresh) await deps.store.deleteMeta(SESSION_ENDED_META)
   return report
 }
 
