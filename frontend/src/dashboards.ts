@@ -21,10 +21,11 @@ export function defaultDashboardKey(isAuthorized: (perm: PermissionType) => bool
   return isAuthorized('garage.manage_intervention') ? 'garage' : 'contracts'
 }
 
-/** Tableau d'accueil à afficher, null tant que les droits chargent. Demain : la préférence enregistrée si elle est
- * encore permise, sinon ce défaut. */
-export function useHomeDashboard(): HomeDashboard | null {
-  const { isAuthorized, isLoading } = useAccessControl()
+/** Tableau d'accueil à afficher, null tant que les droits chargent, `unavailable` s'ils sont introuvables faute de réseau
+ * (story 6.2). Demain : la préférence enregistrée si elle est encore permise, sinon ce défaut. */
+export function useHomeDashboard(): HomeDashboard | 'unavailable' | null {
+  const { isAuthorized, isLoading, isUnavailable } = useAccessControl()
+  if (isUnavailable) return 'unavailable'
   if (isLoading) return null
   const key = defaultDashboardKey(isAuthorized)
   return DASHBOARDS.find((dashboard) => dashboard.key === key && isAuthorized(dashboard.permKey)) ?? CONTRACTS

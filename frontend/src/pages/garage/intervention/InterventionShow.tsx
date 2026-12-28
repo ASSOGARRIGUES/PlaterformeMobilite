@@ -28,6 +28,7 @@ import { useGoBack } from '../../../hooks/useReturnTo'
 import CanAccess from '../../../components/CanAccess'
 import { InterventionSheet } from '../../../types/garage'
 import { WORKSHOP_LAYOUT_QUERY } from '../../../hooks/garage/breakpoints'
+import { NeedsNetwork } from '../../../components/network/NeedsNetwork'
 
 const noop = () => undefined
 
@@ -44,7 +45,7 @@ export function InterventionShow({ sheetId }: InterventionShowProps) {
   const goBack = useGoBack('/garage/intervention')
   const isWorkshopLayout = useMediaQuery(WORKSHOP_LAYOUT_QUERY, false)
 
-  const { sheet, vehicle, isLoading } = useInterventionSheetShow(sheetId)
+  const { sheet, vehicle, isLoading, waitingForNetwork } = useInterventionSheetShow(sheetId)
 
   const { data: catalogData } = useList<TaskCatalogItem>({
     resource: 'garage/task-catalog',
@@ -80,6 +81,7 @@ export function InterventionShow({ sheetId }: InterventionShowProps) {
   const vehiclePath = getToPath({ resource: select('vehicle').resource, action: 'show', meta: { id: vehicle?.id } })
 
   if (isLoading || !sheet || !vehicle) {
+    if (waitingForNetwork) return <NeedsNetwork />
     return (
       <Center h="60vh">
         <Loader />

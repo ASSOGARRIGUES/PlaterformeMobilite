@@ -43,3 +43,14 @@ export function networkFailureText(failure: NetworkFailure): { title: string; me
     ? { title: NOT_SENT_TITLE, message: "Rien n'a été enregistré. Réessayez quand il revient." }
     : { title: UNKNOWN_TITLE, message: "L'enregistrement est peut-être passé. Vérifiez avant de recommencer." }
 }
+
+/**
+ * Notification d'erreur de Refine (`description` = message de l'erreur) : titre et texte en français quand l'erreur est
+ * réseau, au lieu de « Error (status code: ERR_NETWORK) ». `undefined` pour une autre erreur.
+ */
+export function networkNotification(description?: string): { title: string; message: string } | undefined {
+  if (description === NOT_SENT_MESSAGE) return networkFailureText('not_sent')
+  if (description === UNKNOWN_MESSAGE) return networkFailureText('unknown')
+  if (description === READ_FAILED_MESSAGE) return { title: 'Serveur injoignable', message: READ_FAILED_MESSAGE }
+  return undefined
+}

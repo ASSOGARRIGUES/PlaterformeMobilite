@@ -28,6 +28,7 @@ import { useSheetExit } from '../../../hooks/garage/useSheetExit'
 import { closeMaintenanceConfirmation, isMaintenanceConfirmationOpen } from '../../../hooks/garage/useBlockingPanel'
 import { SheetExitDialogs } from '../../../components/garage/start/SheetExitDialogs'
 import { SheetGone } from '../../../components/garage/start/SheetGone'
+import { NeedsNetwork } from '../../../components/network/NeedsNetwork'
 
 // Même découpage 5 étapes sur mobile et desktop (cf. story 2.8 + revue mobile/desktop) : "Récapitulatif"
 // est une sous-vue locale de l'étape modèle 3 (cf. `recapView` ci-dessous) — le modèle persisté
@@ -44,6 +45,7 @@ const InterventionStepper = () => {
     sheet,
     vehicle,
     isLoading,
+    waitingForNetwork,
     notFound,
     loadFailed,
     reload,
@@ -156,6 +158,7 @@ const InterventionStepper = () => {
   }
 
   if (isLoading || !sheet || !vehicle) {
+    if (waitingForNetwork) return <NeedsNetwork />
     return (
       <Center h="60vh">
         <Loader />

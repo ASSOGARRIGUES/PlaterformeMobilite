@@ -11,6 +11,7 @@ import { BottomCard, keepFocus, NoVehicle, SamePlateCard, ScanAgainButton, Searc
 import { useRearCamera } from '../../../hooks/garage/useRearCamera'
 import { usePlateScan } from '../../../hooks/vehicle/usePlateScan'
 import { errorStatus } from '../../../hooks/garage/interventionStepperUtils'
+import { NetworkFailure, networkFailure } from '../../../utils/networkError'
 import { usePlateSearch } from '../../../hooks/vehicle/usePlateSearch'
 import { humanizeFirstName } from '../../../constants'
 import { Vehicle } from '../../../types/vehicle'
@@ -59,6 +60,7 @@ function FoundCard({ kind, vehicle, start, isCreating }: { kind: SheetKind; vehi
   const [confirming, setConfirming] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleteFailure, setDeleteFailure] = useState<NetworkFailure | null>(null)
   // La liste des contrôles masque déjà les fiches expirées
   const { data, isLoading } = useList<InspectionSheet | InterventionSheet>({
     resource,
@@ -76,6 +78,7 @@ function FoundCard({ kind, vehicle, start, isCreating }: { kind: SheetKind; vehi
     if (!open) return
     setIsDeleting(true)
     setDeleteError(null)
+    setDeleteFailure(null)
     try {
       await remove({ resource, id: open.id, successNotification: false, errorNotification: false })
     } catch (caught) {
@@ -86,7 +89,8 @@ function FoundCard({ kind, vehicle, start, isCreating }: { kind: SheetKind; vehi
         if (status === 400) {
           setConfirming(false)
           notifications.show({ color: 'orange', message: validatedMeanwhile })
-        } else setDeleteError(`Impossible de supprimer ${the}. Réessayez.`)
+        } else if (networkFailure(caught)) setDeleteFailure(networkFailure(caught) ?? null)
+        else setDeleteError(`Impossible de supprimer ${the}. Réessayez.`)
         setIsDeleting(false)
         return
       }
@@ -128,7 +132,8 @@ function FoundCard({ kind, vehicle, start, isCreating }: { kind: SheetKind; vehi
               author={author}
               isDeleting={isDeleting || isCreating}
               error={deleteError}
-              onCancel={() => { setConfirming(false); setDeleteError(null) }}
+              failure={deleteFailure}
+              onCancel={() => { setConfirming(false); setDeleteError(null); setDeleteFailure(null) }}
               onConfirm={() => void deleteAndStart()}
             />
           </>

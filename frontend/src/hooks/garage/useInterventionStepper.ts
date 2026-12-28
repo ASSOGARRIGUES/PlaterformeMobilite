@@ -16,6 +16,7 @@ import {
 } from './interventionStepperUtils'
 import { saveFailure, SaveResult, useFreshSheet } from './sheetSave'
 import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
+import { isWaitingForNetwork } from '../../components/network/NeedsNetwork'
 
 type Section = 'done' | 'planned'
 
@@ -311,6 +312,8 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
     // Fiche ouverte : sans le catalogue, ses tâches ne sont pas encore reprises (elle paraîtrait vide)
     isLoading: queryResult.isLoading || (!sheet && !queryResult.isError) || (sheet?.status === 'open' && !ready),
     notFound: errorStatus(queryResult.error) === 404,
+    // Sans réseau et sans fiche en cache : « Cette page a besoin du réseau » au lieu du chargement (story 6.2)
+    waitingForNetwork: isWaitingForNetwork(queryResult),
     loadFailed: (queryResult.isError && !sheet) || (sheet?.status === 'open' && !ready && catalogError),
     reload: () => {
       void queryResult.refetch()

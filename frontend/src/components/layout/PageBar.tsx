@@ -14,8 +14,9 @@ import { useGoBack } from '../../hooks/useReturnTo'
  * (Modifier, Ajouter…) : elles vont dans la page.
  */
 
-/** Bas de la barre, zone sûre comprise : à utiliser pour tout élément collant (`position: sticky`). */
-export const PAGE_BAR_BOTTOM = 'var(--page-bar-height, 0px)'
+/** Bas de la barre, zone sûre et bandeau « Hors ligne » compris (story 6.2) : à utiliser pour tout élément collant
+ * (`position: sticky`). */
+export const PAGE_BAR_BOTTOM = 'calc(var(--page-bar-height, 0px) + var(--offline-banner-height, 0px))'
 /** Hauteur visible d'une page, sous la barre et au-dessus de la barre du bas (PWA). En `height` pour une page à défilement
  * interne (listes, steppers) ; jamais `100%`, la zone principale grandit avec son contenu. */
 export const PAGE_HEIGHT = 'var(--page-height, 100vh)'

@@ -3,7 +3,8 @@ import {hideNotification, showNotification, updateNotification} from "@mantine/n
 import {ActionIcon, Box, Group, Text, useMantineTheme} from "@mantine/core";
 import React from "react";
 import {RingCountdown} from "../components/forkedFromRefine/RingCountdown";
-import {IconCheck, IconRotate2, IconX} from "@tabler/icons-react";
+import {IconCheck, IconRotate2, IconWifiOff, IconX} from "@tabler/icons-react";
+import {networkNotification} from "../utils/networkError";
 
 
 export const useNotificationProvider = (): NotificationProvider => {
@@ -123,16 +124,18 @@ export const useNotificationProvider = (): NotificationProvider => {
           });
         }
       } else {
+        // Erreur réseau (story 6.2) : « Pas de réseau » ou « Réponse non reçue », sans code technique
+        const network = type === "error" ? networkNotification(description) : undefined;
+        if (network) {
+          message = network.message;
+          description = network.title;
+        }
+        const icon = type === "success" ? <IconCheck size={18} /> : network ? <IconWifiOff size={18} /> : <IconX size={18} />;
         if (isNotificationActive(key)) {
           updateNotification({
             id: key!,
             color: type === "success" ? theme.primaryColor : "red",
-            icon:
-              type === "success" ? (
-                <IconCheck size={18} />
-              ) : (
-                <IconX size={18} />
-              ),
+            icon,
             message,
             title: description,
             autoClose: 5000,
@@ -143,12 +146,7 @@ export const useNotificationProvider = (): NotificationProvider => {
           showNotification({
             id: key!,
             color: type === "success" ? theme.primaryColor : "red",
-            icon:
-              type === "success" ? (
-                <IconCheck size={18} />
-              ) : (
-                <IconX size={18} />
-              ),
+            icon,
             message,
             title: description,
             onClose: () => {

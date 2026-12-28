@@ -16,6 +16,7 @@ import {
   SEVERITY_COLOR, SEVERITY_ORDER, SEVERITY_WORDS, ctDate, ctStatusDisplay, defectCountsLabel, groupCounterVisits,
   technicalControlCreateRoute, technicalControlRoute,
 } from './technicalControlUtils'
+import { OfflineListNote } from '../../network/OfflineListNote'
 
 
 /** Compteurs de défaillances par gravité (couleur, icône et texte, jamais la couleur seule). */
@@ -56,7 +57,7 @@ export function TechnicalControlsPanel({ vehicleId, summary }: { vehicleId: numb
   const { isAuthorized } = useAccessControl()
   const canAdd = !!isAuthorized('garage.add_technicalcontrol')
 
-  const { data, isLoading, isError, refetch } = useList<TechnicalControl>({
+  const { data, isLoading, isError, fetchStatus, refetch } = useList<TechnicalControl>({
     resource: 'garage/technical-control',
     filters: [{ field: 'vehicle', operator: 'eq', value: vehicleId }],
     pagination: { current: 1, pageSize: 100 },
@@ -80,6 +81,8 @@ export function TechnicalControlsPanel({ vehicleId, summary }: { vehicleId: numb
       </StateBlock>
     )
   }
+  // Sans réseau et rien en cache : un message court, jamais un chargement sans fin (story 6.2)
+  if (isLoading && fetchStatus === 'paused') return <OfflineListNote query={{ fetchStatus }} />
   if (isLoading) {
     return (
       <Stack gap={8} aria-busy="true" aria-label="Chargement des contrôles techniques">

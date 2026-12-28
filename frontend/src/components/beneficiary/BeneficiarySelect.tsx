@@ -5,6 +5,7 @@ import {humanizeFirstName, humanizeLastName} from "../../constants";
 import React, {useState} from "react";
 import {useDebouncedValue} from "@mantine/hooks";
 import {ComboboxItem} from "@mantine/core/lib/components/Combobox";
+import {offlineSelectProps} from "../network/offlineSelect";
 
 
 const BeneficiarySelect = ({ value, onChange, onChangeCompleteBeneficiary, ...otherProps }: Omit<SelectProps, "data"> & {onChangeCompleteBeneficiary?: (beneficiry: Beneficiary) => any}) => {
@@ -13,7 +14,7 @@ const BeneficiarySelect = ({ value, onChange, onChangeCompleteBeneficiary, ...ot
     const [searchDebounced] = useDebouncedValue(search, 300)
 
 
-    const {data, isFetching} = useList<Beneficiary>({
+    const {data, isFetching, ...query} = useList<Beneficiary>({
         resource: "beneficiary",
         pagination: {pageSize: 30},
         filters: [
@@ -50,6 +51,7 @@ const BeneficiarySelect = ({ value, onChange, onChangeCompleteBeneficiary, ...ot
             searchValue={search}
             onSearchChange={setSearch}
             rightSection={isFetching ? <Loader  size="xs" type="bars"/>: undefined}
+            {...offlineSelectProps(query)}
             {...otherProps}
         />
     )

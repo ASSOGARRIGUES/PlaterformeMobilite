@@ -40,6 +40,7 @@ import {
   unsavedFields,
 } from './inspectionStepperUtils'
 import type { DamageChoice } from './inspectionStepperUtils'
+import { isWaitingForNetwork } from '../../components/network/NeedsNetwork'
 
 const RESOURCE = 'garage/inspection'
 const DAMAGES_STEP = 4
@@ -519,6 +520,8 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     isLoading: (queryResult.isLoading || !ready || !config || measurableLoading) && !loadFailed,
     loadFailed,
     notFound: errorStatus(queryResult.error) === 404,
+    // Sans réseau et sans fiche en cache : « Cette page a besoin du réseau » au lieu du chargement (story 6.2)
+    waitingForNetwork: isWaitingForNetwork(queryResult),
     reload,
     isExpired,
     isDone,

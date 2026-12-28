@@ -2,6 +2,7 @@ import {Loader, Select, SelectProps} from "@mantine/core";
 import {Parking} from "../../types/vehicle";
 import {useList, HttpError, CrudFilters} from "@refinedev/core";
 import React, {useEffect} from "react";
+import {offlineSelectProps} from "../network/offlineSelect";
 
 type ParkingSelectProps = Omit<SelectProps, "onChange" | "data" | "value"> & {onChange: (value: Parking | undefined) => void, value?: Parking, withLabel?: boolean, filters?: CrudFilters};
 const ParkingSelect = ({onChange, value, withLabel, filters, ...otherProps}:ParkingSelectProps) => {
@@ -12,7 +13,7 @@ const ParkingSelect = ({onChange, value, withLabel, filters, ...otherProps}:Park
         setSelectValue(value?.id.toString());
     }, [value]);
 
-    const { data, isLoading, isError } = useList<Parking, HttpError>({
+    const { data, isLoading, isError, ...query } = useList<Parking, HttpError>({
         resource: "parking",
         filters: filters || [],
     });
@@ -45,7 +46,7 @@ const ParkingSelect = ({onChange, value, withLabel, filters, ...otherProps}:Park
     }
 
     return (
-        <Select label={withLabel && "Emplacement de stationnement:" } onChange={handleChange} value={selectValue} data={options}  rightSection={isLoading ? <Loader  size="xs" variant="bars"/>: undefined} {...otherProps}/>
+        <Select label={withLabel && "Emplacement de stationnement:" } onChange={handleChange} value={selectValue} data={options}  rightSection={isLoading && query.fetchStatus !== "paused" ? <Loader  size="xs" variant="bars"/>: undefined} {...offlineSelectProps({...query, isError})} {...otherProps}/>
     )
 }
 

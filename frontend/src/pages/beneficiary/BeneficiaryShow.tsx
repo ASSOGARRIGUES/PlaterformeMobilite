@@ -22,6 +22,7 @@ import {DataTableColumn} from "mantine-datatable";
 import {PAGE_HEIGHT, PageBar} from "../../components/layout/PageBar";
 import {useGoBack} from "../../hooks/useReturnTo";
 import {useMediaQuery} from "@mantine/hooks";
+import {isWaitingForNetwork, NeedsNetwork} from "../../components/network/NeedsNetwork";
 
 
 const BeneficiaryShow = () => {
@@ -88,6 +89,9 @@ const BeneficiaryShow = () => {
         ],
         [],
     );
+
+    // Sans réseau et sans fiche en cache (story 6.2)
+    if (isWaitingForNetwork(showResponse)) return <><PageBar title="Bénéficiaire" crumbs={[{label: "Bénéficiaires", to: "/beneficiary"}]} onBack={goBack}/><NeedsNetwork/></>;
 
     return (
         <>

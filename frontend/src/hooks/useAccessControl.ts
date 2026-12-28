@@ -6,7 +6,7 @@ const useAccessControl = () => {
 
     const apiUrl = useApiUrl();
 
-    const {data, isLoading} = useCustom<WhoAmI>({
+    const {data, isLoading, isError, fetchStatus} = useCustom<WhoAmI>({
         url: `${apiUrl}/whoami/`,
         method: "get",
         queryOptions: {
@@ -25,7 +25,11 @@ const useAccessControl = () => {
         return data?.data?.permissions?.includes(perm_key);
     }
 
-    return {isAuthorized, isLoading};
+    // Story 6.2 : droits connus (lus ou gardés sur l'appareil), ou introuvables faute de réseau. Inconnus n'est pas refusés
+    const isKnown = !!data?.data;
+    const isUnavailable = !isKnown && (fetchStatus === "paused" || isError);
+
+    return {isAuthorized, isLoading, isKnown, isUnavailable};
 }
 
 export default useAccessControl;

@@ -1,4 +1,5 @@
 import React, {useEffect} from "react";
+import {useFormNetwork} from "../network/useFormNetwork";
 import {Box, LoadingOverlay, Modal, NumberInput, Select} from "@mantine/core";
 import "dayjs/locale/fr";
 import dayjs from "dayjs";
@@ -60,9 +61,13 @@ const ContractModal : React.FC<
     const {value: vehicleObj, ...vehicleInputProps} = getInputProps("vehicle");
     const {value: referentObj, ...referentInputProps} = getInputProps("referent");
 
+    // Story 6.2 : pas de voile sans fin hors ligne ; message réseau au-dessus du bouton
+    const network = useFormNetwork(refineCore, "L'enregistrement est peut-être passé. Vérifiez le contrat avant de recommencer.");
+
     return (
         <Modal opened={visible} onClose={close} title={title}>
-            <LoadingOverlay visible={refineCore.formLoading} overlayProps={{blur:2}} />
+            <LoadingOverlay visible={network.overlay} overlayProps={{blur:2}} />
+            {network.unavailable}
 
             <BeneficiarySelect label="Bénéficiaire" value={beneficiaryObj?.id} {...beneficiaryInputProps} error={errors.beneficiary} disabled/>
 
@@ -80,6 +85,7 @@ const ContractModal : React.FC<
 
             <ReferentSelect label="Référent" value={referentObj?.id} {...referentInputProps} error={errors.referent} />
 
+            {network.alert}
             <Box mt={8} style={{ display: "flex", justifyContent: "flex-end" }}>
                 <SaveButton {...saveButtonProps} />
             </Box>

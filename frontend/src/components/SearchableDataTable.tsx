@@ -19,6 +19,8 @@ import {MantineSpacing} from "@mantine/core/lib/core";
 import {GroupProps} from "@mantine/core/lib/components/Group/Group";
 import {PermissionType} from "../types/PermissionType";
 import CanAccess from "./CanAccess";
+import {OfflineListNote} from "./network/OfflineListNote";
+import {useOnlineStatus} from "../hooks/garage/useOnlineStatus";
 
 export type ColumnFilter<T> = (accessor: keyof T, value: LogicalFilter[] | undefined, setValue: (filter: LogicalFilter[] | undefined) => void) => React.ReactNode
 
@@ -147,6 +149,7 @@ function SearchableDataTable<T extends BaseRecord>({
     }, [defaultArchived]);
 
 
+    const isOnline = useOnlineStatus();
     const {
         tableQueryResult,
         current: currentPage,
@@ -155,6 +158,8 @@ function SearchableDataTable<T extends BaseRecord>({
         setSorters,
         setFilters,
     } = useTable<T, HttpError>({
+        // Hors ligne : au changement de filtre ou de page, les résultats précédents restent affichés (story 6.2)
+        queryOptions: {keepPreviousData: !isOnline},
         syncWithLocation,
         pagination: {pageSize: pageSize},
         resource: resource,
@@ -319,6 +324,8 @@ function SearchableDataTable<T extends BaseRecord>({
 
             {secondBarNodes}
 
+            <OfflineListNote query={tableQueryResult}/>
+
             <Box style={{
                 flex: "1 1 auto",
                 overflow: "hidden"
@@ -347,6 +354,7 @@ function SearchableDataTable<T extends BaseRecord>({
 
                     withTableBorder={withTableBorder}
                     {...(noResultText && debouncedSearch ? {emptyState: <Text size="sm" c="dimmed">{noResultText(debouncedSearch)}</Text>, noRecordsText: ""} : {})}
+                    {...(tableQueryResult.fetchStatus === "paused" && !tableQueryResult.data ? {noRecordsText: "Liste indisponible sans réseau"} : {})}
                     {...othersProps}
                 />
 

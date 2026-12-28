@@ -7,6 +7,7 @@ import { useOnlineStatus } from '../../../hooks/garage/useOnlineStatus'
 import { useStartSheet } from '../../../hooks/garage/useStartSheet'
 import { SHEET_KINDS, SheetKind } from './sheetKinds'
 import { StartByPlate } from './StartByPlate'
+import { useWorksOffline } from '../../network/NetworkGate'
 
 /**
  * Page « Nouveau contrôle » / « Nouvelle intervention » (story 9.1). Avec `?vehicle=` (fiche véhicule), la fiche est créée
@@ -16,6 +17,8 @@ export function StartSheetPage({ kind, onBack }: { kind: SheetKind; onBack: () =
   const [searchParams] = useSearchParams()
   const vehicleParam = searchParams.get('vehicle')
   const isOnline = useOnlineStatus()
+  // Hors ligne, la page a son propre message : rien ne peut être créé (story 9.1)
+  useWorksOffline(!isOnline)
   const { start, retry, error, isCreating } = useStartSheet(kind)
   const startedRef = useRef(false)
 

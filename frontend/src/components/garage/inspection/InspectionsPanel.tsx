@@ -12,6 +12,7 @@ import { InspectionSheet } from '../../../types/garage'
 import { WearConfig } from '../wearUtils'
 import { InspectionRow, TONE_ICON, inspectionDate, inspectionSummaryOf } from './InspectionRow'
 import { authorName } from './inspectionConsultUtils'
+import { OfflineListNote } from '../../network/OfflineListNote'
 
 type InspectionsPanelProps = {
   origin: 'vehicle' | 'contract'
@@ -65,7 +66,7 @@ export function InspectionsPanel({ origin, originId, context }: InspectionsPanel
   const [shown, setShown] = useState(INSPECTION_PAGE_SIZE)
   const [page, setPage] = useState(1)
   const scope = origin === 'vehicle' ? { vehicleId: originId } : { contractId: originId }
-  const { sheets, total, hasData, isLoading, isError, refetch } = useInspectionList(scope, {
+  const { sheets, total, hasData, isLoading, isError, fetchStatus, refetch } = useInspectionList(scope, {
     page: isMobile ? 1 : page,
     pageSize: isMobile ? shown : INSPECTION_PAGE_SIZE,
   })
@@ -91,6 +92,8 @@ export function InspectionsPanel({ origin, originId, context }: InspectionsPanel
         </StateBlock>
       )
     }
+    // Sans réseau et rien en cache : un message court, jamais un chargement sans fin (story 6.2)
+    if (isLoading && fetchStatus === 'paused') return <OfflineListNote query={{ fetchStatus }} />
     if (isLoading || !config) return <Loading />
     if (total === 0) {
       return (

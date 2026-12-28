@@ -1,4 +1,5 @@
 import {FormAction, RedirectAction} from "@refinedev/core/dist";
+import {unlessNetworkError} from "../../components/network/NetworkErrorAlert";
 import {Contract, ContractWritableFields, Payment, WritablePayment} from "../../types/contract";
 import {FormValidateInput} from "@mantine/form/lib/types";
 import {useModalForm, UseModalFormReturnType} from "@refinedev/mantine";
@@ -68,6 +69,8 @@ const usePaymentModalForm = ({contract, action, redirect=false}: {contract: Cont
             resource: `contract/${contract.id}/payment`,
             action: action,
             redirect: redirect,
+            // Erreur réseau : affichée dans la fenêtre (story 6.2)
+            errorNotification: unlessNetworkError,
             onMutationSuccess: () => {
                 // Invalidate the payment summary and the contract detail
                 queryClient.invalidateQueries(["contract-payment-summary"]);

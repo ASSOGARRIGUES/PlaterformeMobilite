@@ -6,6 +6,7 @@ import {useDebouncedValue} from "@mantine/hooks";
 import {User} from "../../types/auth";
 import {ComboboxItem} from "@mantine/core/lib/components/Combobox";
 import {useUserActions} from "../../context/UserActionsProvider";
+import {offlineSelectProps} from "../network/offlineSelect";
 
 
 const ReferentSelect = ({ value, onChange, filters, onChangeCompleteReferent, ...otherProps }: Omit<SelectProps, "data"> & {filters?:CrudFilters, onChangeCompleteReferent?:(referent: User)=>any}) => {
@@ -17,7 +18,7 @@ const ReferentSelect = ({ value, onChange, filters, onChangeCompleteReferent, ..
 
 
 
-    const {data, isLoading} = useList<User>({
+    const {data, isLoading, ...query} = useList<User>({
         resource: "referent",
         pagination: {pageSize: 10},
         filters: [
@@ -57,7 +58,8 @@ const ReferentSelect = ({ value, onChange, filters, onChangeCompleteReferent, ..
             clearable
             searchValue={search}
             onSearchChange={setSearch}
-            rightSection={isLoading ? <Loader  size="xs" variant="bars"/>: undefined}
+            rightSection={isLoading && query.fetchStatus !== "paused" ? <Loader  size="xs" variant="bars"/>: undefined}
+            {...offlineSelectProps(query)}
             {...otherProps}
         />
     )

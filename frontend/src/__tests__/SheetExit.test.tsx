@@ -16,6 +16,7 @@ const showOptions = vi.fn()
 let sheet: Record<string, unknown> | undefined
 let loadError: unknown = null
 let permissions: string[] = []
+let rights: 'known' | 'loading' | 'failed' = 'known'
 let openSheets: unknown[] = []
 let query: Record<string, unknown> = {}
 let catalog: Record<string, unknown> = {}
@@ -28,10 +29,13 @@ vi.mock('@refinedev/core', () => ({
     showOptions(options)
     return { queryResult: { data: sheet && { data: sheet }, isLoading: !sheet && !loadError, isError: !!loadError, error: loadError, refetch, ...query } }
   },
-  useCustom: ({ url }: { url: string }) => ({
-    data: { data: url.endsWith('/config/') ? { wear_critical_threshold: 2, wear_alert_threshold: 5 } : url.endsWith('/whoami/') ? { permissions } : [] },
-    isLoading: false, isInitialLoading: false, isError: false, refetch: vi.fn(),
-  }),
+  useCustom: ({ url }: { url: string }) => url.endsWith('/whoami/') && rights !== 'known'
+    // Droits pas encore lus, ou introuvables (story 6.2)
+    ? { data: undefined, isLoading: true, isInitialLoading: rights === 'loading', isError: rights === 'failed', fetchStatus: rights === 'failed' ? 'idle' : 'fetching', refetch: vi.fn() }
+    : {
+      data: { data: url.endsWith('/config/') ? { wear_critical_threshold: 2, wear_alert_threshold: 5 } : url.endsWith('/whoami/') ? { permissions } : [] },
+      isLoading: false, isInitialLoading: false, isError: false, refetch: vi.fn(),
+    },
   useList: ({ resource, filters = [] }: { resource: string; filters?: { field: string; value: unknown }[] }) => ({
     data: { data: filters.some((filter) => filter.value === 'open') ? openSheets : [] }, isLoading: false, isError: false, refetch: vi.fn(),
     ...(resource === 'garage/task-catalog' && catalog),
@@ -96,6 +100,7 @@ beforeEach(() => {
   query = {}
   catalog = {}
   permissions = ['garage.manage_intervention', 'garage.manage_inspection']
+  rights = 'known'
   window.history.replaceState(null, '')
 })
 afterEach(cleanup)
@@ -152,6 +157,37 @@ describe.each(KINDS)('sortir d’une fiche en cours : $kind (story 5.6)', ({ kin
     await click('Fermer')
     expect(screen.queryByRole('button', { name: /Supprimer/ })).toBeNull()
     expect(go).toHaveBeenCalledWith({ to: '/garage' })
+  })
+
+  it('droits en chargement ou introuvables (hors ligne) : la question s’ouvre sans « Supprimer » ; refusés : ✕ ferme (story 6.2)', async () => {
+    for (const state of ['loading', 'failed'] as const) {
+      rights = state
+      sheet = make({ current_step: 2 })
+      open(Page)
+      await click('Fermer')
+      const names = (await screen.findByRole('dialog')).querySelectorAll('button')
+      expect([...names].map((item) => item.textContent)).toEqual(['Garder pour plus tard', 'Continuer la saisie'])
+      expect(go).not.toHaveBeenCalled()
+      cleanup()
+    }
+    rights = 'known'
+    permissions = []
+    sheet = make()
+    open(Page)
+    await click('Fermer')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(go).toHaveBeenCalledWith({ to: '/garage' })
+  })
+
+  it('hors ligne : « Suivant » échoue tout de suite, puis ✕ ouvre « Quitter la fiche ? » (story 6.2)', async () => {
+    sheet = make()
+    open(Page)
+    fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
+    update.mockRejectedValueOnce({ message: "Pas de réseau. Rien n'a été enregistré.", statusCode: 'ERR_NETWORK', network: 'not_sent' })
+    await click('Suivant')
+    expect(await screen.findByText(/La connexion a échoué/)).toBeTruthy()
+    await click('Fermer')
+    expect(await button('Garder pour plus tard')).toBeTruthy()
   })
 
   it('garder sans rien à envoyer : aucune requête, même hors ligne', async () => {
