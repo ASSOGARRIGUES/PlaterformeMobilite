@@ -42,15 +42,27 @@ let opening: Promise<IDBDatabase> | null = null
 
 function openDb(): Promise<IDBDatabase> {
   opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1)
+    let req: IDBOpenDBRequest
+    try {
+      req = indexedDB.open(DB_NAME, 1)
+    } catch (error) {
+      // Stockage interdit (SecurityError) : pas de promesse rejetée gardée, le prochain essai rouvre
+      opening = null
+      reject(error)
+      return
+    }
     req.onupgradeneeded = () => {
-      req.result.createObjectStore(SHEETS, { keyPath: ['userId', 'id'] })
-      req.result.createObjectStore(META)
+      if (!req.result.objectStoreNames.contains(SHEETS)) req.result.createObjectStore(SHEETS, { keyPath: ['userId', 'id'] })
+      if (!req.result.objectStoreNames.contains(META)) req.result.createObjectStore(META)
     }
     req.onsuccess = () => {
       // Une nouvelle version ouverte ailleurs (mise à jour de l'application) : on ferme pour ne pas la bloquer
       req.result.onversionchange = () => {
         req.result.close()
+        opening = null
+      }
+      // Fermée par le navigateur (données effacées, manque de mémoire) : rouvrir à la prochaine écriture
+      req.result.onclose = () => {
         opening = null
       }
       resolve(req.result)

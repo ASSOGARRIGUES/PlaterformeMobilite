@@ -106,7 +106,8 @@ class OfflineSendTestCase(APITestCase):
         row = IdempotentRequest.objects.get(key=key)
         self.assertEqual((row.kind, row.status_code, row.user_id), ('damage', 201, self.garagiste.id))
         self.assertEqual({f.name for f in IdempotentRequest._meta.fields},
-                         {'id', 'user', 'key', 'kind', 'object_id', 'status_code', 'created_at'})
+                         {'id', 'user', 'key', 'kind', 'object_id', 'status_code', 'ignored_fields', 'created_at'})
+        self.assertEqual(row.ignored_fields, [])  # des noms de champs seulement, jamais de valeurs
 
     def test_refused_request_keeps_no_key(self):
         key = uuid.uuid4()
@@ -211,6 +212,26 @@ class OfflineSendTestCase(APITestCase):
         newer = self._send('patch', data={'start_mileage': 10900, 'written_at': {'start_mileage': self._at(1)}})
         self.assertEqual(newer.data['ignored_fields'], [])
         self.assertEqual(newer.data['start_mileage'], 10900)
+
+    def test_replay_keeps_ignored_fields(self):
+        """Réponse perdue d'un envoi dont un champ a été ignoré : le rejeu le dit encore (revue de code)."""
+        self._send('patch', data={'start_mileage': 10800, 'written_at': {'start_mileage': self._at(5)}})
+        key = uuid.uuid4()
+        body = {'start_mileage': 10500, 'written_at': {'start_mileage': self._at(10)}}
+        self.assertEqual(self._send('patch', data=body, key=key).data['ignored_fields'], ['start_mileage'])
+        again = self._send('patch', data=body, key=key)
+        self.assertEqual(again.data['ignored_fields'], ['start_mileage'])
+        self.assertEqual(again.data['start_mileage'], 10800)
+
+    def test_unreadable_times_do_not_fail(self):
+        """Heure sans fuseau ou date impossible : jamais une erreur 500, renvoyée sans fin (revue de code)."""
+        for when in ('2026-12-28T10:00:00', '2026-02-30T10:00:00Z', 'pas une date'):
+            response = self._send('patch', data={'oil_ok': True, 'written_at': {'oil_ok': when}})
+            self.assertEqual(response.status_code, 200, (when, response.data))
+
+    def test_body_not_an_object_is_400(self):
+        response = self.client.patch(self._url(self.sheet), [1, 2], format='json', HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+        self.assertEqual(response.status_code, 400)
 
     def test_ignored_field_is_not_validated(self):
         """Une valeur ancienne n'est pas refusée (400) : elle est ignorée, l'envoi ne boucle pas."""

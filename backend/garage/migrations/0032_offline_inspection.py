@@ -26,6 +26,7 @@ class Migration(migrations.Migration):
                 ('kind', models.CharField(choices=[('sheet', 'Fiche'), ('task', 'Opération à prévoir'), ('damage', 'Dégât'), ('deleted', 'Suppression')], max_length=10)),
                 ('object_id', models.PositiveIntegerField(blank=True, null=True)),
                 ('status_code', models.PositiveSmallIntegerField(blank=True, null=True)),
+                ('ignored_fields', models.JSONField(blank=True, default=list)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='garage_idempotent_requests', to=settings.AUTH_USER_MODEL)),
             ],

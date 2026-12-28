@@ -156,6 +156,48 @@ describe('syncAll : envoi des fiches gardées (story 6.1)', () => {
     expect((await get(10))!.inflight).toBeNull()
   })
 
+  it('erreur du serveur sur une fiche : elle attend, les suivantes partent quand même (revue de code)', async () => {
+    await put(pendingMileage())
+    await put(pendingMileage({ id: 10 }))
+    const server = fakeServer({
+      ...TOKEN,
+      'PATCH garage/inspection/9/': [{ status: 500 }],
+      'PATCH garage/inspection/10/': [{ status: 200, body: { ignored_fields: [] } }],
+    })
+    const report = await syncAll({ store, fetch: server.fetch })
+    expect(report).toMatchObject({ sent: 1, pending: true })
+    expect((await get(9))!.inflight).not.toBeNull()
+    expect((await get(9))!.failure).toBeNull()
+  })
+
+  it('succès dont le corps n’est pas du JSON (portail Wi-Fi) : jamais pris pour un succès, même clé au retour', async () => {
+    await put(pendingMileage())
+    const html: typeof globalThis.fetch = (async (input: RequestInfo | URL) =>
+      String(input).includes('token/') ? new Response(JSON.stringify({ access: 'A1' }), { status: 200 })
+        : new Response('<html>Connexion au Wi-Fi</html>', { status: 200 })) as typeof globalThis.fetch
+    expect((await syncAll({ store, fetch: html })).pending).toBe(true)
+    const sheet = (await get())!
+    expect(sheet.inflight).not.toBeNull()
+    expect(sheet.synced.fields.startMileage).toBeNull()
+  })
+
+  it('404 sur une création alors que la fiche existe : un refus, pas une boucle (revue de code)', async () => {
+    const wanted = state({ damages: [item({ description: 'Rayure' })] })
+    await put(offlineSheet({ wanted, draft: wanted }))
+    const server = fakeServer({ ...TOKEN, 'POST garage/inspection/9/damages/': [{ status: 404 }], 'GET garage/inspection/9/': [{ status: 200, body: {} }] })
+    await syncAll({ store, fetch: server.fetch })
+    expect(server.sent()).toHaveLength(1)
+    expect((await get())!.failure).toMatchObject({ code: 'refused', status: 404 })
+  })
+
+  it('renouvellement accepté : le refus passé de la session est oublié', async () => {
+    await store.setMeta(SESSION_ENDED_META, true)
+    await put(pendingMileage())
+    const server = fakeServer({ ...TOKEN, 'PATCH garage/inspection/9/': [{ status: 200, body: { ignored_fields: [] } }] })
+    await syncAll({ store, fetch: server.fetch })
+    expect(await store.getMeta(SESSION_ENDED_META)).toBeUndefined()
+  })
+
   it('jamais avec le compte d’un autre (D6) ; identifiant du jeton en chaîne comparé en nombre', async () => {
     await put(pendingMileage({ userId: 2 }))
     await put(pendingMileage({ id: 10 }))

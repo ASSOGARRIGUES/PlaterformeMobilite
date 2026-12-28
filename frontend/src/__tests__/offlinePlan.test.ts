@@ -135,6 +135,18 @@ describe('nextRequest : prochaine requête selon l’état (story 6.1)', () => {
     expect(nextRequest(sheet)).toMatchObject({ method: 'POST', path: 'garage/inspection/9/damages/' })
   })
 
+  it('dégât recréé : ses photos déjà parties avec l’ancien sont oubliées, la fiche finit « Enregistré » (revue de code)', () => {
+    const photo = { id: 30, key: 'id:30', src: null }
+    const damage = item({ localId: 'a', serverId: 4, description: 'x', photos: [photo] })
+    let sheet = offlineSheet({ synced: state({ damages: [damage] }), wanted: state({ damageChoice: 'none', damages: [damage] }), draft: state({ damageChoice: 'report', damages: [damage] }) })
+    sheet = applySuccess(sheet, nextRequest(sheet)!, 204, null)
+    sheet = { ...sheet, wanted: { ...sheet.wanted, damageChoice: 'report' } }
+    sheet = applySuccess(sheet, nextRequest(sheet)!, 201, { id: 5 })
+    expect(sheet.wanted.damages[0]).toMatchObject({ serverId: 5, photos: [] })
+    expect(nextRequest(sheet)).toBeNull()
+    expect(draftDiffers(sheet)).toBe(false)
+  })
+
   it('champ ignoré par le serveur (D5) : sa valeur est reprise, sans boucle', () => {
     const wanted = state({ fields: { ...emptyDraft(), startMileage: 84350, oil: true } })
     let sheet = offlineSheet({ wanted, draft: wanted, writtenAt: { start_mileage: '2026-12-28T08:01:00.000Z' } })
