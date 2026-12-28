@@ -56,7 +56,8 @@ vi.mock('../components/layout/PageBar', () => ({
   PAGE_HEIGHT: '100vh',
   PageBar: ({ onClose }: { onClose?: () => void }) => <button onClick={onClose}>Fermer</button>,
 }))
-vi.mock('../components/garage/OfflineBanner', () => ({ OfflineBanner: () => null }))
+// Le texte du bandeau hors ligne seulement (AC 19) ; sa place et son retour en ligne sont testés dans OfflineBanner.test
+vi.mock('../components/garage/OfflineBanner', () => ({ OfflineBanner: ({ message }: { message?: string }) => (!navigator.onLine && message ? <p>{message}</p> : null) }))
 vi.mock('../components/garage/stepper/InterventionSidePanel', () => ({ InterventionSidePanel: () => null }))
 vi.mock('../components/Vehicle/VehicleAvatar', () => ({ default: () => null }))
 vi.mock('../pages/garage/intervention/InterventionShow', () => ({ InterventionShow: () => <p>consultation</p> }))
@@ -69,6 +70,8 @@ import { useFreshSheet } from '../hooks/garage/sheetSave'
 import { REFRESH_TOKEN_KEY } from '../constants'
 import { memoryStore, setOfflineStore } from '../offline/store'
 import { resetSyncSession, SESSION_META } from '../offline/sync'
+import { requestSync } from '../hooks/garage/offlineInspection'
+import { STORAGE_ERROR_MESSAGE } from '../hooks/garage/useInspectionStepper'
 
 // ── Copie gardée sur l'appareil (story 6.1) : base en mémoire, jeton du compte 1, faux serveur pour l'envoi ──
 type Sent = { method: string; url: string; body?: Record<string, unknown> }
@@ -498,6 +501,46 @@ describe('contrôle : garder', () => {
     expect(await screen.findByText(/Kilométrage trop bas/)).toBeTruthy()
     expect(screen.queryByText('État des niveaux moteur.')).toBeNull()
     expect((await store.getSheet(1, 9))?.failure?.code).toBe('invalid')
+  })
+
+  it('réseau faible : « Suivant » attend la réponse 4 s au plus, puis avance ; l’envoi continue (AC 2, revue de code)', async () => {
+    await startSync()
+    sheet = inspection()
+    let answer: (response: Response) => void = () => undefined
+    vi.stubGlobal('fetch', (async (input: RequestInfo | URL, init: RequestInit = {}) =>
+      (init.method ?? 'GET').toUpperCase() === 'PATCH'
+        ? new Promise<Response>((resolve) => { answer = resolve }) : fakeFetch(input, init)) as typeof fetch)
+    open(InspectionStepper)
+    fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
+    const started = Date.now()
+    await click('Suivant')
+    expect(await screen.findByText('État des niveaux moteur.', undefined, { timeout: 6000 })).toBeTruthy()
+    expect(Date.now() - started).toBeGreaterThanOrEqual(3500)
+    expect((await store.getSheet(1, 9))?.wanted.fields.startMileage).toBe(1300)
+    // La réponse finit par arriver : l'envoi se termine derrière
+    await act(async () => { answer(new Response(JSON.stringify({ ignored_fields: [] }), { status: 200 })); await requestSync() })
+  }, 10_000)
+
+  it('écriture impossible sur le téléphone : on reste sur l’étape, un message le dit, jamais « Non synchronisé » (AC 3)', async () => {
+    await startSync()
+    sheet = inspection()
+    online = false
+    open(InspectionStepper)
+    fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
+    await waitFor(async () => expect(await store.getSheet(1, 9)).toBeTruthy())
+    store.updateSheet = async () => { throw new DOMException('plein', 'QuotaExceededError') }
+    await click('Suivant')
+    expect(await screen.findByText(STORAGE_ERROR_MESSAGE)).toBeTruthy()
+    expect(screen.queryByText('État des niveaux moteur.')).toBeNull()
+  })
+
+  it('hors ligne, le bandeau dit que la saisie est gardée sur le téléphone (AC 19)', async () => {
+    await startSync()
+    sheet = inspection()
+    online = false
+    open(InspectionStepper)
+    await act(async () => { window.dispatchEvent(new Event('offline')) })
+    expect((await screen.findAllByText('Hors ligne : gardé sur le téléphone')).length).toBeGreaterThan(0)
   })
 
   it('supprimer : 204 ou 404 efface la copie du téléphone ; un échec la garde (story 6.1)', async () => {
