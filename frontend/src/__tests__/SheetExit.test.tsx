@@ -72,6 +72,7 @@ import { memoryStore, setOfflineStore } from '../offline/store'
 import { resetSyncSession, SESSION_META } from '../offline/sync'
 import type { OfflineSheet } from '../offline/types'
 import { requestSync } from '../hooks/garage/offlineInspection'
+import { hasLocalChanges } from '../offline/plan'
 import { STORAGE_ERROR_MESSAGE } from '../hooks/garage/useInspectionStepper'
 
 // ── Copie gardée sur l'appareil (story 6.1) : base en mémoire, jeton du compte 1, faux serveur pour l'envoi ──
@@ -463,6 +464,30 @@ describe('contrôle : garder', () => {
     expect(damage).toMatchObject({ method: 'PATCH', body: { description: 'Rayure profonde' } })
     expect(update).not.toHaveBeenCalled()
     expect(mutate).not.toHaveBeenCalled()
+  })
+
+  it('dégât supprimé par « Aucun » puis signalé de nouveau : recréé sans ses anciennes photos, la fiche finit « Enregistré » (revue de code)', async () => {
+    await startSync()
+    sheet = inspection({ current_step: 5, damages: [{ id: 4, description: 'Rayure', photos: [photo(30)] }], road_test_done: true })
+    reply = (call) => call.method === 'DELETE' ? { status: 204 }
+      : call.method === 'POST' && call.url === 'garage/inspection/9/damages/' ? { status: 201, body: { id: 5, description: 'Rayure', photos: [] } }
+        : { status: 200, body: { ignored_fields: [] } }
+    open(InspectionStepper)
+    await screen.findByDisplayValue('Rayure')
+    fireEvent.click(screen.getByText('Aucun'))
+    await click('Suivant')
+    await waitFor(() => expect(sentRequests().some((call) => call.method === 'DELETE')).toBe(true))
+    await click('Retour')
+    fireEvent.click(await screen.findByText('À signaler'))
+    await click('Suivant')
+    await waitFor(() => expect(sentRequests().some((call) => call.method === 'POST')).toBe(true))
+    await act(async () => { await requestSync() })
+    await click('Retour')
+    await click('Suivant')
+    await act(async () => { await requestSync() })
+    const kept = (await store.getSheet(1, 9))!
+    expect(hasLocalChanges(kept)).toBe(false)
+    expect(kept.draft.damages[0]).toMatchObject({ serverId: 5, photos: [] })
   })
 
   it('« Garder pour plus tard » hors ligne : on sort, la saisie reste sur le téléphone, rien n’est perdu (story 6.1)', async () => {
