@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useApiUrl, useCustom, useCustomMutation, useGo, useInvalidate, useList, useOne, useShow, useUpdate } from '@refinedev/core'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useApiUrl, useCustom, useCustomMutation, useGo, useInvalidate, useList, useOne, useShow } from '@refinedev/core'
 import { showNotification } from '@mantine/notifications'
 import dayjs from 'dayjs'
 import {
@@ -12,41 +12,57 @@ import {
   MileageEntry,
   ValidateInspectionResponse,
 } from '../../types/garage'
-import { TaskCatalogItem } from '../../components/garage/taskCardUtils'
+
+type Vehicle = InspectionSheet['vehicle']
+import { TaskCatalogItem, newLocalId } from '../../components/garage/taskCardUtils'
 import { SaveState } from '../../components/garage/inspection/SaveStatus'
 import { StepErrorState } from '../../components/garage/inspection/SaveErrorAlert'
 import { useGarageConfig } from './useGarageConfig'
 import { useOnlineStatus } from './useOnlineStatus'
 import { useStepperView } from './useStepperView'
-import { saveFailure, SaveResult, useFreshSheet } from './sheetSave'
+import { SaveResult, useFreshSheet } from './sheetSave'
 import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
-import { errorStatus, extractFieldErrors, extractStepError, isRetryableError, localTaskToUpdatePayload } from './interventionStepperUtils'
+import { errorStatus, extractFieldErrors, extractStepError, isRetryableError } from './interventionStepperUtils'
 import {
   INSPECTION_STEP_COUNT,
   InspectionDraft,
   WEAR_STEP,
-  buildStepPatch,
   chunkWearTasks,
-  damageToCreatePayload,
-  damageToUpdatePayload,
   draftFromSheet,
   emptyDraft,
   firstUnansweredStep,
   groupFieldErrors,
   lastWearByTask,
-  localDamageFromApi,
-  localPlannedTaskFromApi,
-  markStepSaved,
-  unsavedFields,
 } from './inspectionStepperUtils'
 import type { DamageChoice } from './inspectionStepperUtils'
 import { isWaitingForNetwork } from '../../components/network/NeedsNetwork'
+import { API_FIELDS, STEP_FIELD, WEAR_FIELD, hasLocalChanges, itemWrittenKey, photoKey } from '../../offline/plan'
+import { onSheetChanged } from '../../offline/events'
+import { offlineStore } from '../../offline/store'
+import { SESSION_ENDED_META, withSyncLock } from '../../offline/sync'
+import { OfflineSheet, SheetState, SyncFailure } from '../../offline/types'
+import {
+  OFFLINE_PHOTO_SRC, askPersistentStorage, damageToItem, itemToDamage, itemToTask, photoUrls, refsFromServer, requestSync, stateFromServer,
+  taskToItem, tokenUserId, useSyncActivity,
+} from './offlineInspection'
 
 const RESOURCE = 'garage/inspection'
 const DAMAGES_STEP = 4
 const PLANNED_STEP = INSPECTION_STEP_COUNT - 1
+/** En ligne, « Suivant » attend l'envoi au plus ce temps, puis avance ; l'envoi continue derrière (AC 2). */
+export const NEXT_WAIT_MS = 4000
+/** La frappe est écrite sur l'appareil après ce délai sans saisie, et quand la page se cache. */
+export const DRAFT_WRITE_MS = 500
+/** Fiche gardée sans rien en attente : on attend le serveur au plus ce temps, puis on rouvre la copie. */
+const SERVER_WAIT_MS = 3000
+
+export const STORAGE_ERROR_MESSAGE =
+  "Impossible d'enregistrer sur ce téléphone (stockage plein ou bloqué). Libérez de la place, puis touchez « Suivant »."
 
 export type { DamageChoice }
+
+/** Refus définitif : il ne reste qu'à relire ou supprimer ses saisies (E6). */
+export const DEFINITIVE_FAILURES: SyncFailure['code'][] = ['sheet_validated', 'sheet_expired', 'sheet_deleted']
 
 /** Erreur « métier » levée localement (pas une réponse HTTP) : dégât sans description. */
 class LocalValidationError extends Error {
@@ -55,10 +71,20 @@ class LocalValidationError extends Error {
   }
 }
 
+type View = { draft: InspectionDraft; damages: LocalDamage[]; damageChoice: DamageChoice; planned: LocalTask[]; step: number }
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Erreurs de champ d'un refus 400 gardé sur l'appareil, au format de l'alerte du stepper. */
+export function failureFields(failure: SyncFailure | null) {
+  if (!failure || failure.code !== 'invalid' || !failure.fields) return []
+  return groupFieldErrors(extractFieldErrors({ response: { status: 400, data: failure.fields } }))
+}
+
 /**
- * Stepper de la fiche de contrôle. Les saisies vivent en état local, initialisé une seule fois (le PATCH invalide la fiche :
- * sans garde, la relecture écraserait la saisie en cours) ; elles sont écrites à chaque passage d'étape avec les seuls
- * champs modifiés. En ligne uniquement : un échec garde l'utilisateur sur l'étape, saisies intactes (story 3.2, D4).
+ * Stepper de la fiche de contrôle (story 6.1). Les saisies vivent en état local, initialisé une seule fois, et sont
+ * écrites sur l'appareil (`offline/`) **avant** de changer d'étape ; l'envoi part ensuite, en ligne comme hors ligne, et
+ * compare ce qui est voulu à ce que le serveur a confirmé. Un seul chemin : plus d'envoi direct des étapes.
  * `enabled: false` pendant la suppression de la fiche : la relire répondrait 404.
  */
 export function useInspectionStepper(sheetId: number, wearPageSizes: number[], { enabled = true } = {}) {
@@ -66,21 +92,49 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
   const go = useGo()
   const invalidate = useInvalidate()
   const isOnline = useOnlineStatus()
+  const { syncing } = useSyncActivity()
+  const store = offlineStore()
+  const [userId] = useState(tokenUserId)
 
   const { queryResult } = useShow<InspectionSheet>({
     resource: RESOURCE, id: sheetId, queryOptions: { enabled }, errorNotification: false,
   })
   const sheet = useFreshSheet(queryResult)
-  const vehicle = sheet?.vehicle
-  const { config, isError: configError, refetch: refetchConfig } = useGarageConfig()
+  const { config: servedConfig, isError: configError, refetch: refetchConfig } = useGarageConfig()
+
+  // ── Copie gardée sur l'appareil ─────────────────────────────────────────
+  const [record, setRecord] = useState<OfflineSheet | null | undefined>(undefined)
+  const [sessionEnded, setSessionEnded] = useState(false)
+  const readRecord = useCallback(async () => {
+    if (userId === null) return null
+    try {
+      return (await store.getSheet(userId, sheetId)) ?? null
+    } catch {
+      return null
+    }
+  }, [store, userId, sheetId])
+
+  const vehicle: Vehicle | undefined = sheet?.vehicle ?? (record?.refs.vehicle as unknown as Vehicle | undefined)
+  // Relancée sans réseau, l'appli n'a pas toujours la configuration : celle gardée avec la fiche
+  const config = servedConfig ?? record?.refs.config
+  useEffect(() => {
+    if (!servedConfig || !record || userId === null) return
+    const kept = record.refs.config
+    if (kept?.wear_alert_threshold === servedConfig.wear_alert_threshold && kept?.wear_critical_threshold === servedConfig.wear_critical_threshold) return
+    void store.updateSheet(userId, sheetId, (current) => current && { ...current, refs: { ...current.refs, config: servedConfig } })
+      .then((saved) => saved && setRecord(saved)).catch(() => undefined)
+  }, [servedConfig, record, store, userId, sheetId])
 
   const { data: measurableData, isInitialLoading: measurableLoading, isError: measurableError } = useCustom<MeasurableTask[]>({
     url: `${apiUrl}/garage/inspection/measurable-tasks/`,
     method: 'get',
     config: { query: { vehicle: vehicle?.id } },
-    queryOptions: { enabled: !!vehicle && sheet?.status === 'open' },
+    queryOptions: { enabled: !!sheet?.vehicle && sheet?.status === 'open' },
   })
-  const measurableTasks = useMemo(() => measurableData?.data ?? [], [measurableData])
+  const measurableTasks = useMemo(
+    () => measurableData?.data ?? (record?.refs.measurableTasks as MeasurableTask[] | undefined) ?? [],
+    [measurableData, record],
+  )
 
   const { data: catalogData, isError: catalogError, refetch: refetchCatalog } = useList<TaskCatalogItem>({
     resource: 'garage/task-catalog',
@@ -88,7 +142,11 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     pagination: { mode: 'off' },
     queryOptions: { enabled: !!vehicle },
   })
-  const catalogById = useMemo(() => new Map((catalogData?.data ?? []).map((item) => [item.id, item])), [catalogData])
+  const catalog = useMemo(
+    () => catalogData?.data ?? (record?.refs.catalog as unknown as TaskCatalogItem[] | undefined) ?? [],
+    [catalogData, record],
+  )
+  const catalogById = useMemo(() => new Map(catalog.map((item) => [item.id, item])), [catalog])
 
   // Dernier relevé d'usure : seulement pour la ligne de la carte « aérée » (une seule tâche) ; 403 ou erreur -> ligne omise.
   const { data: maintenanceData } = useOne<MaintenanceSummary>({
@@ -98,7 +156,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
   })
   const lastWear = useMemo(() => lastWearByTask(maintenanceData?.data), [maintenanceData])
 
-  // Relevé plus récent que la date du contrôle (retour de contrat entre-temps) : le relevé de la fiche ne mettra pas le véhicule à jour.
+  // Relevé plus récent que la date du contrôle : le relevé de la fiche ne mettra pas le véhicule à jour. Hors ligne : omis.
   const { data: latestMileageData } = useList<MileageEntry>({
     resource: `garage/mileage/${vehicle?.id}`,
     pagination: { pageSize: 1 },
@@ -109,71 +167,289 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     latestMileageEntry && sheet?.start_date && dayjs(latestMileageEntry.date).isAfter(sheet.start_date, 'day') ? latestMileageEntry : null
 
   const [draft, setDraft] = useState<InspectionDraft>(emptyDraft)
-  const [saved, setSaved] = useState<InspectionDraft>(emptyDraft)
   const [damages, setDamagesState] = useState<LocalDamage[]>([])
-  const [savedDamages, setSavedDamages] = useState<LocalDamage[]>([])
   const [damageChoice, setDamageChoice] = useState<DamageChoice>(null)
   const [invalidDamageIndex, setInvalidDamageIndex] = useState<number | null>(null)
   const [plannedTasks, setPlannedTasks] = useState<LocalTask[]>([])
-  const [syncedPlanned, setSyncedPlanned] = useState<LocalTask[]>([])
   const [activeStep, setActiveStep] = useState(0)
   const [wearPage, setWearPage] = useState(0)
   const [resumedFromStep, setResumedFromStep] = useState<number | null>(null)
-  const [saveFailed, setSaveFailed] = useState(false)
   const [stepError, setStepError] = useState<StepErrorState | null>(null)
   const [expiredAfterError, setExpiredAfterError] = useState(false)
   const [isDone, setIsDone] = useState(false)
   const [isBusy, setIsBusy] = useState(false)
   const [ready, setReady] = useState(false)
+  const [serverWaitOver, setServerWaitOver] = useState(false)
   const initializedRef = useRef(false)
-  const deletedDamageIdsRef = useRef<number[]>([])
   const busyRef = useRef(false)
   const lastMoveRef = useRef<'next' | 'back'>('next')
+  // Dernier état écrit sur l'appareil par la page, et heures de saisie pas encore écrites (D5)
+  const writtenRef = useRef<SheetState | null>(null)
+  const stampsRef = useRef<Record<string, string>>({})
+  const viewRef = useRef<View>({ draft, damages, damageChoice, planned: plannedTasks, step: activeStep })
+  viewRef.current = { draft, damages, damageChoice, planned: plannedTasks, step: activeStep }
 
   const { viewStep, recapView, setRecapView } = useStepperView(activeStep, PLANNED_STEP)
   const pageCount = chunkWearTasks(measurableTasks, wearPageSizes).length
   // La pagination varie avec la place disponible (clavier, rotation, alerte) : la page courante est bornée à chaque rendu.
   const currentWearPage = Math.min(wearPage, Math.max(pageCount - 1, 0))
 
-  // Initialisation unique une fois la fiche ET le catalogue chargés.
   useEffect(() => {
-    if (!sheet || catalogData === undefined || initializedRef.current) return
+    let alive = true
+    void readRecord().then((found) => alive && setRecord(found))
+    const stop = onSheetChanged((change) => {
+      if (change.userId !== userId || change.id !== sheetId) return
+      void readRecord().then((found) => {
+        if (!alive) return
+        setRecord(found)
+        if (found && initializedRef.current) mergeEngineChanges(found)
+      })
+    })
+    if (userId !== null) void store.getMeta<boolean>(SESSION_ENDED_META).then((ended) => alive && setSessionEnded(!!ended)).catch(() => undefined)
+    return () => {
+      alive = false
+      stop()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readRecord, sheetId, userId])
+
+  useEffect(() => {
+    const timer = setTimeout(() => setServerWaitOver(true), SERVER_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
+  /** État de l'écran -> état gardé (sans URL, photos par identifiant ou empreinte). */
+  const toState = (view: View): SheetState => ({
+    fields: view.draft,
+    currentStep: view.step + 1,
+    damageChoice: view.damageChoice,
+    damages: view.damages.map(damageToItem),
+    tasks: view.planned.map(taskToItem),
+  })
+
+  const applyState = (state: SheetState, urls: Map<number, string>) => {
+    setDraft(state.fields)
+    setDamagesState(state.damages.map((item) => itemToDamage(item, urls)))
+    setDamageChoice(state.damageChoice)
+    setPlannedTasks(state.tasks.map((item) => itemToTask(item, catalogById, urls, sheetId)))
+  }
+
+  /**
+   * L'envoi a reporté des identifiants, ou une valeur gardée par le serveur (D5, saisie plus récente ailleurs) : on les
+   * reprend à l'écran, sans toucher à ce que l'utilisateur a retouché depuis la dernière écriture.
+   */
+  const mergeEngineChanges = (found: OfflineSheet) => {
+    const written = writtenRef.current
+    if (!written) return
+    const engine = found.draft
+    const fieldKeys = Object.keys(engine.fields) as (keyof InspectionDraft)[]
+    const changed = fieldKeys.filter((key) => JSON.stringify(engine.fields[key]) !== JSON.stringify(written.fields[key]))
+    if (changed.length) {
+      setDraft((current) => {
+        const next = { ...current }
+        changed.forEach((key) => {
+          if (JSON.stringify(current[key]) === JSON.stringify(written.fields[key])) (next as Record<string, unknown>)[key] = engine.fields[key]
+        })
+        return next
+      })
+    }
+    const ids = (items: { localId: string; serverId: number | null; photos: { id: number | null; key: string }[]; description: string }[]) =>
+      new Map(items.map((item) => [item.localId, item]))
+    const engineDamages = ids(engine.damages)
+    const engineTasks = ids(engine.tasks)
+    const settle = <T extends { localId: string; serverId?: number; photos: string[]; photoIds?: (number | null)[]; description?: string }>(
+      item: T, source: Map<string, { serverId: number | null; photos: { id: number | null; key: string }[]; description: string }>,
+      before: Map<string, { description: string }>,
+    ): T => {
+      const engineItem = source.get(item.localId)
+      if (!engineItem) return item
+      const converted = item.photos.map((src, index) => ({ src, id: item.photoIds?.[index] ?? null }))
+      const photoIds = converted.map(({ src, id }) => {
+        if (id != null) return id
+        return engineItem.photos.find((photo) => photo.key === photoKey(src))?.id ?? null
+      })
+      const serverText = before.get(item.localId)?.description
+      const description = serverText !== undefined && engineItem.description !== serverText && item.description === serverText
+        ? engineItem.description : item.description
+      return { ...item, serverId: engineItem.serverId ?? item.serverId, photoIds, description }
+    }
+    const before = (list: { localId: string; description: string }[]) => new Map(list.map((item) => [item.localId, item]))
+    setDamagesState((current) => current.map((item) => settle(item, engineDamages, before(written.damages))))
+    setPlannedTasks((current) => current.map((item) => settle(item, engineTasks, before(written.tasks))))
+    writtenRef.current = engine
+  }
+
+  // Initialisation unique : la copie de l'appareil fait foi si elle attend quelque chose (envoi, refus) ; sinon la
+  // version du serveur, si elle est joignable ; sinon la copie (rouverte sans réseau).
+  useEffect(() => {
+    if (initializedRef.current || record === undefined) return
+    // Saisie pas encore partie (frappe, dégât sans description) ou envoi en attente : la copie du téléphone gagne (AC 4)
+    const waiting = record && hasLocalChanges(record)
+    const serverReady = !!sheet && catalogData !== undefined && (sheet.status !== 'open' || measurableData !== undefined)
+    const serverUnreachable = queryResult.fetchStatus === 'paused' || queryResult.isError || serverWaitOver
+    let state: SheetState | null = null
+    let urls = new Map<number, string>()
+    if (record && (waiting || (!serverReady && serverUnreachable))) {
+      state = record.draft
+      urls = photoUrls(sheet)
+    } else if (serverReady && sheet) {
+      urls = photoUrls(sheet)
+      const fromServer = stateFromServer(sheet, draftFromSheet(sheet))
+      // « Aucun dégât » n'existe pas côté serveur : la réponse donnée ici est gardée
+      if (record?.draft.damageChoice === 'none' && !sheet.damages.length) fromServer.damageChoice = 'none'
+      state = fromServer
+      if (userId !== null && sheet.status === 'open' && !sheet.is_expired) {
+        const now = new Date().toISOString()
+        const fresh: OfflineSheet = {
+          id: sheet.id, userId, createdAt: sheet.created_at, expiresAt: sheet.expires_at ?? null,
+          refs: refsFromServer(sheet, catalogData?.data ?? [], measurableData?.data ?? []),
+          draft: fromServer, wanted: fromServer, synced: fromServer, writtenAt: {}, finishedAt: null,
+          confirmedConditions: null, inflight: null, failure: null, updatedAt: now,
+        }
+        // Toute fiche ouverte en ligne a sa copie tout de suite : elle se reprend sans réseau
+        // Relu dans la base : une saisie écrite entre-temps (autre onglet) n'est jamais écrasée
+        void store.updateSheet(userId, sheet.id, (current) => (current && hasLocalChanges(current) ? undefined : fresh)).then((saved) => {
+          setRecord(saved ?? null)
+          askPersistentStorage()
+        }).catch(() => undefined)
+      } else if (userId !== null && record) {
+        // Validée, expirée sans rien en attente : la copie n'a plus de raison d'être (AC 20)
+        void store.updateSheet(userId, sheetId, () => null).catch(() => undefined)
+      }
+    }
+    if (!state) return
     initializedRef.current = true
-    const initial = draftFromSheet(sheet)
-    setDraft(initial)
-    setSaved(initial)
-    const initialDamages = sheet.damages.map(localDamageFromApi)
-    setDamagesState(initialDamages)
-    setSavedDamages(initialDamages)
-    const initialChoice: DamageChoice = initialDamages.length ? 'report' : null
-    setDamageChoice(initialChoice)
-    const initialPlanned = sheet.tasks.map((task) => localPlannedTaskFromApi(task, catalogById))
-    setPlannedTasks(initialPlanned)
-    setSyncedPlanned(initialPlanned)
-    const savedStep = Math.min(Math.max(sheet.current_step ?? 1, 1), INSPECTION_STEP_COUNT) - 1
-    // Reprise au-delà d'une étape restée sans réponse (« Aucun dégât » n'est pas enregistré) : on y revient
-    const step = firstUnansweredStep(
-      { lightsOk: initial.lightsOk, damageChoice: initialChoice, roadTestDone: initial.roadTestDone }, savedStep,
+    writtenRef.current = state
+    applyState(state, urls)
+    const savedStep = Math.min(Math.max(state.currentStep ?? 1, 1), INSPECTION_STEP_COUNT) - 1
+    // Refus d'une valeur : on arrive directement à l'étape à corriger (E5)
+    const fixStep = failureFields(record?.failure ?? null).find((field) => field.step != null)?.step ?? null
+    const step = fixStep ?? firstUnansweredStep(
+      { lightsOk: state.fields.lightsOk, damageChoice: state.damageChoice, roadTestDone: state.fields.roadTestDone }, savedStep,
     ) ?? savedStep
     setActiveStep(step)
-    if (step > 0) setResumedFromStep(step + 1)
+    if (step > 0 && fixStep == null) setResumedFromStep(step + 1)
     setReady(true)
-  }, [sheet, catalogData, catalogById])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [record, sheet, catalogData, measurableData, queryResult.fetchStatus, queryResult.isError, serverWaitOver])
 
-  const { mutateAsync: customMutate, isLoading: isMutating } = useCustomMutation()
-  const { mutateAsync: updateSheet } = useUpdate()
+  // ── Écriture sur l'appareil ─────────────────────────────────────────────
 
-  const isExpired = !!sheet?.is_expired || expiredAfterError
-  // Échec du chargement initial (fiche, catalogue, seuils) ou des tâches mesurables : sans cela le Loader tournerait indéfiniment.
-  const loadFailed = (!ready && (queryResult.isError || catalogError || configError)) || (measurableError && !measurableData)
+  /** Heures de saisie des champs changés depuis la dernière écriture (D5). */
+  const stampChanges = (state: SheetState) => {
+    const before = writtenRef.current
+    if (!before) return
+    const now = new Date().toISOString()
+    ;(Object.keys(API_FIELDS) as (keyof typeof API_FIELDS)[]).forEach((key) => {
+      if (state.fields[key] !== before.fields[key]) stampsRef.current[API_FIELDS[key]] = now
+    })
+    if (JSON.stringify(state.fields.wear) !== JSON.stringify(before.fields.wear)) stampsRef.current[WEAR_FIELD] = now
+    if (state.currentStep !== before.currentStep) stampsRef.current[STEP_FIELD] = now
+    const items = (kind: 'damage' | 'task', list: SheetState['damages'], previous: SheetState['damages']) =>
+      list.forEach((item) => {
+        const old = previous.find((p) => p.localId === item.localId)
+        if (!old || old.description !== item.description || old.name !== item.name) stampsRef.current[itemWrittenKey(kind, item.localId)] = now
+      })
+    items('damage', state.damages, before.damages)
+    items('task', state.tasks, before.tasks)
+  }
+
+  /**
+   * Écrit l'écran sur l'appareil : `draft` seul pendant la frappe, `draft` et `wanted` (ce qui part) quand `commit`.
+   * Corriger efface le refus corrigeable. Renvoie false si l'écriture est impossible : jamais « Non synchronisé » pour
+   * une saisie qui n'est pas écrite (AC 3).
+   */
+  const persist = async (commit: boolean, view: View = viewRef.current): Promise<boolean> => {
+    if (userId === null || !initializedRef.current) return false
+    const state = toState(view)
+    stampChanges(state)
+    const stamps = { ...stampsRef.current }
+    try {
+      const saved = await store.updateSheet(userId, sheetId, (current) => {
+        if (!current) return undefined
+        return {
+          ...current,
+          draft: state,
+          writtenAt: { ...current.writtenAt, ...stamps },
+          ...(commit ? { wanted: state, failure: current.failure?.code === 'invalid' ? null : current.failure } : {}),
+          updatedAt: new Date().toISOString(),
+        }
+      })
+      if (!saved) return false
+      writtenRef.current = state
+      stampsRef.current = {}
+      setRecord(saved)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  // Frappe en cours : écrite 500 ms après la dernière saisie, et quand la page se cache (AC 4)
+  useEffect(() => {
+    if (!ready) return
+    const timer = setTimeout(() => void persist(false), DRAFT_WRITE_MS)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, damages, damageChoice, plannedTasks, ready])
+  useEffect(() => {
+    const hide = () => {
+      if (document.visibilityState === 'hidden' && initializedRef.current) void persist(false)
+    }
+    document.addEventListener('visibilitychange', hide)
+    return () => document.removeEventListener('visibilitychange', hide)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Supprimée ailleurs sans rien en attente : la copie n'a plus de raison d'être
+  // Validée ailleurs (ou réponse de la validation perdue) : idem, sinon elle se rouvrirait hors ligne, modifiable
+  const goneOnServer = errorStatus(queryResult.error) === 404 || sheet?.status === 'validated'
+  useEffect(() => {
+    if (goneOnServer && record && !hasLocalChanges(record) && userId !== null) {
+      void store.updateSheet(userId, sheetId, (current) => (current && !hasLocalChanges(current) ? null : undefined)).catch(() => undefined)
+    }
+  }, [goneOnServer, record, store, userId, sheetId])
+
+  // Copie rouverte avant l'arrivée de la fiche : les vignettes neutres prennent l'adresse des photos du serveur
+  useEffect(() => {
+    if (!sheet || !ready) return
+    const urls = photoUrls(sheet)
+    const fill = <T extends { photos: string[]; photoIds?: (number | null)[] }>(item: T): T => {
+      if (!item.photos.includes(OFFLINE_PHOTO_SRC)) return item
+      return { ...item, photos: item.photos.map((src, index) => (src === OFFLINE_PHOTO_SRC ? urls.get(item.photoIds?.[index] ?? -1) ?? src : src)) }
+    }
+    setDamagesState((current) => current.map(fill))
+    setPlannedTasks((current) => current.map(fill))
+  }, [sheet, ready])
+
+  // Session refusée pendant un envoi : relue après chaque envoi, pas seulement à l'ouverture
+  useEffect(() => {
+    if (syncing || userId === null) return
+    void store.getMeta<boolean>(SESSION_ENDED_META).then((ended) => setSessionEnded(!!ended)).catch(() => undefined)
+  }, [syncing, store, userId])
+
+  const failure = record?.failure ?? null
+  const localExpired = !!record?.expiresAt && dayjs(record.expiresAt).isBefore(dayjs())
+  const pendingSend = !!record && hasLocalChanges(record)
+  // Expirée avec des saisies pas envoyées : c'est le refus « Contrôle expiré » (E6-B), pas l'écran sans saisies
+  // Validée ou supprimée ailleurs, vue à la relecture avant même que l'envoi ne le dise
+  const definitiveFailure: SyncFailure | null =
+    failure && DEFINITIVE_FAILURES.includes(failure.code) ? failure
+      : pendingSend && sheet?.status === 'validated' ? { code: 'sheet_validated', message: '' }
+        : pendingSend && errorStatus(queryResult.error) === 404 ? { code: 'sheet_deleted', message: '' }
+          : localExpired && pendingSend ? { code: 'sheet_expired', message: '' } : null
+  const isExpired = !definitiveFailure && (!!sheet?.is_expired || expiredAfterError || (localExpired && !pendingSend && !sheet))
+  const hasLocal = !!record
+  // Échec du chargement initial (fiche, catalogue, seuils) ou des tâches mesurables, sans copie sur l'appareil.
+  const loadFailed = !ready && !record && ((queryResult.isError && errorStatus(queryResult.error) !== 404) || catalogError || configError || (measurableError && !measurableData))
   const reload = () => {
     void queryResult.refetch()
     void refetchCatalog()
     void refetchConfig()
   }
-  const saveState: SaveState = !isOnline ? 'offline' : saveFailed ? 'error' : 'saved'
+  const saveState: SaveState = failure ? 'error' : pendingSend ? (syncing && isOnline ? 'sending' : 'pending') : 'saved'
 
-  /** Toute 400 : la fiche a peut-être expiré en cours de saisie (le message générique ne le dit pas). */
+  /** Toute 400 de la validation : la fiche a peut-être expiré en cours de saisie (le message générique ne le dit pas). */
   const checkExpiry = async (error: unknown) => {
     if (errorStatus(error) !== 400) return
     try {
@@ -184,172 +460,97 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     }
   }
 
-  /** `retryStep: false` : échec d'un ajout / retrait immédiat (étape 7) — le message s'affiche, mais « Réessayer » ne rejoue pas l'étape. */
-  const handleError = async (error: unknown, retryStep = true) => {
+  const handleError = async (error: unknown) => {
     if (error instanceof LocalValidationError) {
       setStepError(error.state)
       setInvalidDamageIndex(error.damageIndex)
-      setSaveFailed(true)
       return
     }
-    if (!retryStep) {
-      setStepError({ message: extractStepError(error), retryable: false, fields: [] })
-      await checkExpiry(error)
-      return
-    }
-    setStepError({
-      message: extractStepError(error),
-      retryable: isRetryableError(error),
-      fields: groupFieldErrors(extractFieldErrors(error)),
-    })
-    setSaveFailed(true)
+    setStepError({ message: extractStepError(error), retryable: isRetryableError(error), fields: groupFieldErrors(extractFieldErrors(error)) })
     await checkExpiry(error)
   }
 
-  const request = (url: string, method: 'post' | 'patch' | 'delete', values: Record<string, unknown> = {}) =>
-    customMutate({ url: `${apiUrl}/${RESOURCE}/${sheetId}/${url}`, method, values, successNotification: false, errorNotification: false })
+  const missingDescription = (view: View = viewRef.current) => {
+    if (view.damageChoice === 'none') return null
+    const missing = view.damages.findIndex((damage) => !damage.description.trim())
+    if (missing < 0) return null
+    return new LocalValidationError(
+      { message: `Dégât ${missing + 1} : description manquante`, retryable: false, fields: [{ field: 'damages', label: `Dégât ${missing + 1}`, message: 'description manquante', step: DAMAGES_STEP }] },
+      missing,
+    )
+  }
 
   // ── Dégâts ────────────────────────────────────────────────────────────────
 
   const setDamages = (items: LocalDamage[]) => {
     setInvalidDamageIndex(null)
-    damages
-      .filter((damage) => damage.serverId != null && !items.some((item) => item.localId === damage.localId))
-      .forEach((damage) => deletedDamageIdsRef.current.push(damage.serverId as number))
     setDamagesState(items)
   }
 
-  /** `beforeRequest` : appelé avant chaque envoi. */
-  const syncDamages = async (beforeRequest?: () => void) => {
-    // Toutes les descriptions sont contrôlées avant le premier envoi.
-    if (damageChoice !== 'none') {
-      const missing = damages.findIndex((damage) => !damage.description.trim())
-      if (missing >= 0) {
-        throw new LocalValidationError(
-          { message: `Dégât ${missing + 1} : description manquante`, retryable: false, fields: [{ field: 'damages', label: `Dégât ${missing + 1}`, message: 'description manquante', step: DAMAGES_STEP }] },
-          missing,
-        )
-      }
-    }
-    const toDelete = damageChoice === 'none' ? damages.filter((d) => d.serverId != null).map((d) => d.serverId as number) : []
-    const ids = [...deletedDamageIdsRef.current, ...toDelete]
-    for (const id of ids) {
-      beforeRequest?.()
-      await request(`damages/${id}/`, 'delete')
-      deletedDamageIdsRef.current = deletedDamageIdsRef.current.filter((pending) => pending !== id)
-      // « Aucun dégât » : un échec en cours de boucle ne doit jamais faire rejouer un DELETE déjà passé (404).
-      if (toDelete.includes(id)) {
-        setDamagesState((prev) => prev.filter((item) => item.serverId !== id))
-        setSavedDamages((prev) => prev.filter((item) => item.serverId !== id))
-      }
-    }
-    if (damageChoice === 'none') {
-      setDamagesState([])
-      setSavedDamages([])
-      return
-    }
-    // Chaque réussite est conservée tout de suite : un échec en cours de boucle ne doit jamais faire renvoyer un dégât déjà créé.
-    const commit = (rebuilt: LocalDamage) => {
-      setDamagesState((prev) => prev.map((item) => (item.localId === rebuilt.localId ? rebuilt : item)))
-      setSavedDamages((prev) => (prev.some((item) => item.localId === rebuilt.localId) ? prev.map((item) => (item.localId === rebuilt.localId ? rebuilt : item)) : [...prev, rebuilt]))
-    }
-    for (const damage of damages) {
-      if (!damage.serverId) {
-        beforeRequest?.()
-        const response = await request('damages/', 'post', damageToCreatePayload(damage))
-        commit({ ...localDamageFromApi(response.data as never), localId: damage.localId })
-        continue
-      }
-      const previous = savedDamages.find((item) => item.localId === damage.localId)
-      const payload = previous ? damageToUpdatePayload(damage, previous) : {}
-      if (Object.keys(payload).length === 0) continue
-      beforeRequest?.()
-      const response = await request(`damages/${damage.serverId}/`, 'patch', payload)
-      commit({ ...localDamageFromApi(response.data as never), localId: damage.localId })
-    }
-  }
+  // ── Opérations à prévoir : sur l'appareil tout de suite, envoyées ensuite (marche hors ligne) ────────────
 
-  // ── Opérations à prévoir ──────────────────────────────────────────────────
+  const commitNow = async (view: View) => {
+    if (!(await persist(true, view))) {
+      setStepError({ message: STORAGE_ERROR_MESSAGE, retryable: false, fields: [] })
+      return false
+    }
+    void requestSync()
+    return true
+  }
 
   const addPlanned = async (picked: LocalTask) => {
     if (busyRef.current) return
-    busyRef.current = true
-    setIsBusy(true)
     setStepError(null)
-    try {
-      const response = await request('tasks/', 'post', picked.catalogTaskId ? { catalog_task: picked.catalogTaskId } : { name: picked.name })
-      const rebuilt = localPlannedTaskFromApi(response.data as never, catalogById)
-      setPlannedTasks((prev) => [rebuilt, ...prev])
-      setSyncedPlanned((prev) => [rebuilt, ...prev])
-    } catch (error) {
-      await handleError(error, false)
-    } finally {
-      busyRef.current = false
-      setIsBusy(false)
-    }
+    const task: LocalTask = { ...picked, localId: newLocalId(), serverId: undefined, sheetId, photos: [], photoIds: [] }
+    const planned = [task, ...viewRef.current.planned]
+    setPlannedTasks(planned)
+    await commitNow({ ...viewRef.current, planned })
   }
 
   const updatePlanned = (task: LocalTask) => setPlannedTasks((prev) => prev.map((item) => (item.localId === task.localId ? task : item)))
 
   const removePlanned = async (localId: string) => {
     if (busyRef.current) return
-    const task = plannedTasks.find((item) => item.localId === localId)
-    if (!task) return
-    busyRef.current = true
-    setIsBusy(true)
     setStepError(null)
-    try {
-      if (task.serverId) await request(`tasks/${task.serverId}/`, 'delete')
-      setPlannedTasks((prev) => prev.filter((item) => item.localId !== localId))
-      setSyncedPlanned((prev) => prev.filter((item) => item.localId !== localId))
-    } catch (error) {
-      await handleError(error, false)
-    } finally {
-      busyRef.current = false
-      setIsBusy(false)
-    }
-  }
-
-  const syncPlanned = async (beforeRequest?: () => void) => {
-    const syncedById = new Map(syncedPlanned.map((task) => [task.localId, task]))
-    for (const task of plannedTasks) {
-      const previous = syncedById.get(task.localId)
-      if (!task.serverId || !previous) continue
-      const payload = localTaskToUpdatePayload(task, previous)
-      if (Object.keys(payload).length === 0) continue
-      beforeRequest?.()
-      const response = await request(`tasks/${task.serverId}/`, 'patch', payload)
-      const rebuilt = { ...localPlannedTaskFromApi(response.data as never, catalogById), localId: task.localId }
-      setPlannedTasks((prev) => prev.map((item) => (item.localId === task.localId ? rebuilt : item)))
-      setSyncedPlanned((prev) => prev.map((item) => (item.localId === task.localId ? rebuilt : item)))
-    }
+    const planned = viewRef.current.planned.filter((item) => item.localId !== localId)
+    setPlannedTasks(planned)
+    await commitNow({ ...viewRef.current, planned })
   }
 
   // ── Navigation ────────────────────────────────────────────────────────────
 
-  /** Écrit l'étape quittée puis déplace le curseur ; en cas d'échec, reste sur l'étape et garde les saisies. */
-  const transition = async (target: number, onSuccess: () => void, syncDamagesOnLeave = true) => {
+  /**
+   * Écrit l'écran sur l'appareil, puis déplace le curseur. En ligne, attend l'envoi au plus 4 s : un refus d'une valeur
+   * reçu entre-temps garde sur l'étape ; une coupure ou une erreur du serveur ne bloque plus (AC 1, 2).
+   */
+  const transition = async (target: number, onSuccess: () => void, checkDamages = true) => {
     if (busyRef.current) return
-    busyRef.current = true
-    setIsBusy(true)
     setStepError(null)
     setInvalidDamageIndex(null)
+    if (checkDamages && activeStep === DAMAGES_STEP) {
+      const missing = missingDescription()
+      if (missing) {
+        await handleError(missing)
+        return
+      }
+    }
+    busyRef.current = true
+    setIsBusy(true)
     try {
-      if (activeStep === DAMAGES_STEP && syncDamagesOnLeave) await syncDamages()
-      if (activeStep === PLANNED_STEP) await syncPlanned()
-      await updateSheet({
-        resource: RESOURCE,
-        id: sheetId,
-        values: buildStepPatch(activeStep, target, draft, saved),
-        successNotification: false,
-        errorNotification: false,
-        invalidates: [],
-      })
-      setSaved((current) => markStepSaved(activeStep, draft, current))
-      setSaveFailed(false)
+      if (!(await persist(true, { ...viewRef.current, step: target }))) {
+        setStepError({ message: STORAGE_ERROR_MESSAGE, retryable: false, fields: [] })
+        return
+      }
+      const sending = requestSync()
+      if (navigator.onLine) await Promise.race([sending, sleep(NEXT_WAIT_MS)])
+      const after = await readRecord()
+      if (after) setRecord(after)
+      const fields = failureFields(after?.failure ?? null)
+      if (fields.length) {
+        setStepError({ message: after!.failure!.message, retryable: false, fields })
+        return
+      }
       onSuccess()
-    } catch (error) {
-      await handleError(error)
     } finally {
       busyRef.current = false
       setIsBusy(false)
@@ -403,6 +604,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     }
     if (activeStep === 0) return
     const target = activeStep - 1
+    // « Retour » ne contrôle pas les descriptions : un dégât incomplet attend sur l'appareil, il ne part pas
     await transition(target, () => {
       setActiveStep(target)
       setWearPage(target === WEAR_STEP ? Math.max(0, pageCount - 1) : 0)
@@ -415,11 +617,31 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
   /** Saut vers une étape à corriger (lien « Corriger › » de l'alerte d'erreur) : sans écriture, l'erreur est levée. */
   const jumpToStep = (step: number) => {
     setStepError(null)
-    setSaveFailed(false)
     setInvalidDamageIndex(null)
     setRecapView(false)
     setActiveStep(unansweredBefore(step) ?? step)
     setWearPage(0)
+  }
+
+  /** Refus à décider (403, 413…) : « Réessayer » repart avec une nouvelle clé. */
+  const retrySend = async () => {
+    if (userId === null) return
+    await store.updateSheet(userId, sheetId, (current) => current && { ...current, failure: null }).catch(() => undefined)
+    setRecord(await readRecord())
+    void requestSync()
+  }
+
+  /** « Supprimer mes saisies » d'une fiche validée, expirée ou supprimée : effacement sur l'appareil seulement. */
+  const dropLocal = async () => {
+    if (userId === null) return
+    await withSyncLock(() => store.updateSheet(userId, sheetId, () => null))
+    go({ to: '/garage', type: 'replace' })
+  }
+
+  /** Après la suppression de la fiche (204 ou 404) : la copie de l'appareil part aussi. */
+  const forgetLocal = async () => {
+    if (userId === null) return
+    await store.updateSheet(userId, sheetId, () => null).catch(() => undefined)
   }
 
   // ── Validation ────────────────────────────────────────────────────────────
@@ -427,21 +649,30 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
   // Stepper quitté pendant l'avertissement (retour Android) : la modale (globale) se ferme, rien n'est envoyé
   useEffect(() => closeMaintenanceConfirmation, [])
 
+  const { mutateAsync: customMutate } = useCustomMutation()
+  const request = (url: string, values: Record<string, unknown> = {}) =>
+    customMutate({ url: `${apiUrl}/${RESOURCE}/${sheetId}/${url}`, method: 'post', values, successNotification: false, errorNotification: false })
+
+  // PR 1 : « Valider » demande le réseau et que tout soit parti (la validation sans réseau arrive avec la PR 2)
+  const canValidate = isOnline && !pendingSend && !failure
+
   /** `confirmedConditions` : renvoi après « Confirmer et valider », avec les clés des conditions montrées dans
    * l'avertissement de maintenance (story 4.6). */
   const validateSheet = async (confirmedConditions?: string[]) => {
-    if (busyRef.current) return
+    if (busyRef.current || !canValidate) return
     busyRef.current = true
     setIsBusy(true)
     setStepError(null)
     let confirmation: MaintenanceConfirmation | null = null
     try {
-      const { data } = await request('validate/', 'post', confirmedConditions ? { confirmed_conditions: confirmedConditions } : {})
+      const { data } = await request('validate/', confirmedConditions ? { confirmed_conditions: confirmedConditions } : {})
       // Rien n'a été enregistré : la fiche reste ouverte, la saisie intacte, jusqu'à la réponse du garagiste.
       if (isConfirmationRequest(data)) {
         confirmation = data
       } else {
         const result = data as ValidateInspectionResponse
+        // Validée : la copie de l'appareil est effacée (AC 20)
+        await forgetLocal()
         invalidate({ resource: RESOURCE, id: sheetId, invalidates: ['list', 'detail'] })
         if (vehicle) {
           invalidate({ resource: 'vehicle', id: vehicle.id, invalidates: ['detail'] })
@@ -451,17 +682,16 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
         if (warning) {
           showNotification({ color: 'orange', title: 'Kilométrage du véhicule non mis à jour', message: warning.message, autoClose: false })
         }
-        setSaveFailed(false)
         setIsDone(true)
       }
     } catch (error) {
       await handleError(error)
+      // Réponse perdue : la fiche est peut-être validée, on la relit
+      if (errorStatus(error) === undefined) void queryResult.refetch()
     } finally {
       busyRef.current = false
       setIsBusy(false)
     }
-    // Hors du verrou : la modale attend le garagiste. Un échec du renvoi s'affiche comme les autres (handleError) ;
-    // des conditions changées entre-temps donnent une nouvelle demande, donc une modale avec la liste à jour.
     if (confirmation && (await askMaintenanceConfirmation(confirmation, vehicle?.imat ?? ''))) {
       await validateSheet(confirmation.blocking_conditions.map((condition) => condition.key))
     }
@@ -469,70 +699,41 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
 
   const goHome = () => go({ to: '/garage' })
 
-  /** « Garder pour plus tard » : envoie tout ce qui ne l'est pas encore, dégâts compris, quelle que soit l'étape affichée. */
+  /** « Garder pour plus tard » : tout est écrit sur l'appareil, puis part ; réussit donc aussi hors ligne (5.6). */
   const saveAll = async (): Promise<SaveResult> => {
     if (busyRef.current) return 'failed'
-    busyRef.current = true
-    setIsBusy(true)
     setStepError(null)
     setInvalidDamageIndex(null)
-    // Envois partis, le dernier compris : un refus après un envoi réussi est un enregistrement en partie (saveFailure)
-    let requests = 0
-    const counted = () => {
-      requests += 1
-    }
-    try {
-      await syncDamages(counted)
-      await syncPlanned(counted)
-      const values = unsavedFields(draft, saved)
-      if (Object.keys(values).length) {
-        counted()
-        await updateSheet({
-          resource: RESOURCE,
-          id: sheetId,
-          values: { ...values, current_step: activeStep + 1 },
-          successNotification: false,
-          errorNotification: false,
-          invalidates: [],
-        })
-        setSaved(draft)
-      }
-      setSaveFailed(false)
-      return 'saved'
-    } catch (error) {
-      const failure = saveFailure(error, requests)
-      if (failure !== 'invalid') {
-        setSaveFailed(true)
-        return failure
-      }
-      await handleError(error)
-      // Fiche supprimée ailleurs : la relecture affiche « n'existe plus »
-      if (errorStatus(error) === 404) void queryResult.refetch()
-      // La description manquante se corrige à l'étape Dégâts
-      if (error instanceof LocalValidationError) {
-        setRecapView(false)
-        setActiveStep(DAMAGES_STEP)
-      }
+    const missing = missingDescription()
+    if (missing) {
+      await handleError(missing)
+      setRecapView(false)
+      setActiveStep(DAMAGES_STEP)
       return 'invalid'
-    } finally {
-      busyRef.current = false
-      setIsBusy(false)
     }
+    if (!(await commitNow(viewRef.current))) return 'invalid'
+    return 'saved'
   }
+
+  // Fiche jamais ouverte ici, ou validée : l'écran de la 6.2 (« a besoin du réseau ») ; sinon la copie suffit
+  const worksOffline = hasLocal && record?.refs != null
 
   return {
     sheet,
     vehicle,
-    isLoading: (queryResult.isLoading || !ready || !config || measurableLoading) && !loadFailed,
+    createdAt: sheet?.created_at ?? record?.createdAt,
+    isLoading: (!ready || !config || (measurableLoading && !record)) && !loadFailed,
     loadFailed,
-    notFound: errorStatus(queryResult.error) === 404,
-    // Sans réseau et sans fiche en cache : « Cette page a besoin du réseau » au lieu du chargement (story 6.2)
-    waitingForNetwork: isWaitingForNetwork(queryResult),
+    notFound: errorStatus(queryResult.error) === 404 && !definitiveFailure && !(record && hasLocalChanges(record)),
+    // Sans réseau et sans fiche ni copie : « Cette page a besoin du réseau » au lieu du chargement (story 6.2)
+    waitingForNetwork: isWaitingForNetwork(queryResult) && !record,
+    worksOffline,
     reload,
     isExpired,
     isDone,
     config,
     measurableTasks,
+    catalog,
     lastWear,
     moreRecentEntry,
     draft,
@@ -554,12 +755,20 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     resumedFromStep,
     saveState,
     stepError,
-    isBusy: isBusy || isMutating,
+    failure,
+    definitiveFailure,
+    sessionEnded: sessionEnded && pendingSend,
+    pendingSend,
+    canValidate,
+    isBusy,
     isOnline,
     missingAnswer: !recapView && unansweredBefore(activeStep + 1) !== null,
     goNext,
     goBack,
     retry,
+    retrySend,
+    dropLocal,
+    forgetLocal,
     jumpToStep,
     validateSheet,
     goHome,

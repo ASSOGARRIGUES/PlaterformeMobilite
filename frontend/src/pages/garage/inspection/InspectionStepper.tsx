@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { useGo } from '@refinedev/core'
 import { Alert, Box, Button, Center, Group, Loader, Paper, Stack, Text, Textarea, Title } from '@mantine/core'
-import { IconAlertTriangle, IconArrowRight, IconBulb, IconBulbOff, IconCheck, IconCircleCheck, IconCloudCheck, IconHome, IconRefresh, IconRoad, IconTrash, IconWifiOff } from '@tabler/icons-react'
+import { IconAlertTriangle, IconArrowRight, IconBulb, IconBulbOff, IconCheck, IconCircleCheck, IconCloudCheck, IconCloudUpload, IconHome, IconRefresh, IconRoad, IconTrash, IconWifiOff } from '@tabler/icons-react'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/fr'
@@ -25,6 +25,10 @@ import { useWearInput } from '../../../hooks/garage/useWearInput'
 import { closeMaintenanceConfirmation, isMaintenanceConfirmationOpen } from '../../../hooks/garage/useBlockingPanel'
 import { INSPECTION_STEP_COUNT, INSPECTION_STEP_LABELS, WEAR_STEP } from '../../../hooks/garage/inspectionStepperUtils'
 import { NeedsNetwork } from '../../../components/network/NeedsNetwork'
+import { useWorksOffline } from '../../../components/network/NetworkGate'
+import { OfflineRefusalScreen } from '../../../components/garage/inspection/OfflineRefusalScreen'
+import { failureFields } from '../../../hooks/garage/useInspectionStepper'
+import { withSheetLock } from '../../../hooks/garage/offlineInspection'
 
 dayjs.extend(relativeTime)
 dayjs.locale('fr')
@@ -67,6 +71,10 @@ const InspectionStepper = () => {
   const [isDeleting, setIsDeleting] = useState(false)
   const s = useInspectionStepper(sheetId, wearPageSizes, { enabled: !isDeleting })
   const [toastVisible, setToastVisible] = useState(false)
+  // Envoi refusé pour de bon : « Relire mes saisies » montre le récapitulatif, sans modification (E6)
+  const [reviewing, setReviewing] = useState(false)
+  // Fiche gardée sur le téléphone : elle se rouvre sans réseau, l'écran « a besoin du réseau » ne la remplace pas
+  useWorksOffline(s.worksOffline)
 
   useEffect(() => {
     if (s.resumedFromStep == null) return
@@ -78,8 +86,8 @@ const InspectionStepper = () => {
   const exit = useSheetExit({
     kind: 'inspection',
     sheetId,
-    sheet: s.sheet,
-    editing: s.sheet?.status === 'open' && !s.isDone && !s.isExpired,
+    sheet: s.sheet ?? (s.vehicle ? { vehicle: { imat: s.vehicle.imat } } : undefined),
+    editing: (s.sheet ? s.sheet.status === 'open' : s.worksOffline) && !s.isDone && !s.isExpired && !s.definitiveFailure,
     isBusy: s.isBusy,
     canGoBack: s.recapView || s.activeStep > 0,
     // Bouton retour du téléphone : l'étape précédente, pas la sortie de la fiche (revue de Simon, 22/12)
@@ -92,6 +100,9 @@ const InspectionStepper = () => {
     reload: s.reload,
     isDeleting,
     setIsDeleting,
+    saveOnQuietClose: true,
+    withLock: withSheetLock,
+    onDeleted: s.forgetLocal,
   })
 
   if (s.notFound) return <SheetGone kind="inspection" onHome={s.goHome} />
@@ -128,28 +139,68 @@ const InspectionStepper = () => {
     )
   }
 
+  if (s.definitiveFailure && s.vehicle && s.config) {
+    const vehicleId = s.vehicle.id
+    const photoCount = s.damages.reduce((count, damage) => count + damage.photos.length, 0)
+      + s.plannedTasks.reduce((count, task) => count + task.photos.length, 0)
+    if (reviewing) {
+      return (
+        <Stack gap="md" p="md" maw={640} mx="auto">
+          <Title order={3}>Vos saisies</Title>
+          <Text c="dimmed" size="sm">Elles sont encore sur ce téléphone et ne peuvent plus être envoyées.</Text>
+          <InspectionSummary
+            draft={s.draft}
+            tasks={s.measurableTasks}
+            damages={s.damages}
+            damageChoice={s.damageChoice}
+            plannedTasks={s.plannedTasks}
+            config={s.config}
+            input={wearInput}
+            moreRecentEntry={null}
+          />
+          <Button mih={48} variant="default" onClick={() => setReviewing(false)}>Retour</Button>
+        </Stack>
+      )
+    }
+    return (
+      <OfflineRefusalScreen
+        failure={s.definitiveFailure}
+        imat={s.vehicle.imat}
+        photoCount={photoCount}
+        onReview={() => setReviewing(true)}
+        onDrop={s.dropLocal}
+        onSeeValidated={() => go({ to: `/vehicle/${vehicleId}/inspection/${sheetId}` })}
+      />
+    )
+  }
+
   // Une fiche validée se consulte (et se corrige) depuis la fiche du véhicule : plus de cul-de-sac « déjà validée » (story 3.3).
   if (s.sheet?.status === 'validated') {
     return <Navigate to={`/vehicle/${s.sheet.vehicle.id}/inspection/${s.sheet.id}`} replace />
   }
 
-  if (s.isExpired && s.sheet) {
+  if (s.isExpired && s.vehicle && s.createdAt) {
     return (
       <ExpiredSheetScreen
-        imat={s.sheet.vehicle.imat}
-        openedAt={dayjs(s.sheet.created_at).fromNow()}
+        imat={s.vehicle.imat}
+        openedAt={dayjs(s.createdAt).fromNow()}
         onNew={() => go({ to: '/garage/inspection/create' })}
       />
     )
   }
 
-  const { sheet, vehicle, config, draft, activeStep, viewStep } = s
-  if (!sheet || !vehicle || !config) return null
+  const { vehicle, config, draft, activeStep, viewStep } = s
+  if (!vehicle || !config) return null
 
   const onWearStep = s.activeStep === WEAR_STEP && !s.recapView
   const showRecap = s.recapView
   const retryable = s.stepError?.retryable === true
   const offlineOnRecap = showRecap && !s.isOnline
+  // PR 1 : la validation demande le réseau et que tout soit reçu par le serveur ; l'écran dit pourquoi elle attend
+  const sendingOnRecap = showRecap && s.isOnline && s.pendingSend && !s.failure
+  // Refus d'une valeur arrivé après « Suivant » (envoi en retard) : même alerte que pendant la saisie (E5)
+  const failureAlert = !s.stepError && s.failure?.code === 'invalid'
+    ? { message: s.failure.message, retryable: false, fields: failureFields(s.failure) } : null
   const missingMileage = activeStep === 0 && !showRecap && (draft.startMileage == null || draft.startMileage < 0)
 
   const nextLabel = retryable ? 'Réessayer' : activeStep === LAST_STEP && !showRecap ? 'Vérifier' : 'Suivant'
@@ -168,8 +219,8 @@ const InspectionStepper = () => {
           mih={48}
           style={{ flex: 2 }}
           leftSection={<IconCheck size={18} />}
-          disabled={offlineOnRecap || s.isBusy}
-          aria-disabled={offlineOnRecap || s.isBusy}
+          disabled={!s.canValidate || s.isBusy}
+          aria-disabled={!s.canValidate || s.isBusy}
           loading={s.isBusy}
           onClick={() => void s.validateSheet()}
         >
@@ -193,9 +244,33 @@ const InspectionStepper = () => {
   const footerAlert = (
     <>
       {s.stepError && <SaveErrorAlert error={s.stepError} compact={onWearStep} onFix={s.jumpToStep} />}
+      {failureAlert && <SaveErrorAlert error={failureAlert} compact={onWearStep} onFix={s.jumpToStep} />}
+      {s.failure?.code === 'refused' && (
+        <Alert color="red" icon={<IconAlertTriangle size={18} />} mx="md" mb={10} style={{ flexShrink: 0 }}>
+          <Stack gap={8}>
+            <Text size="sm"><b>Envoi refusé.</b> {s.failure.message} Vos saisies restent sur le téléphone.</Text>
+            <Group gap="sm">
+              <Button size="xs" variant="default" leftSection={<IconRefresh size={14} />} onClick={() => void s.retrySend()}>Réessayer</Button>
+              {exit.canDelete && (
+                <Button size="xs" variant="default" c="red.8" leftSection={<IconTrash size={14} />} onClick={exit.askDelete}>Supprimer</Button>
+              )}
+            </Group>
+          </Stack>
+        </Alert>
+      )}
+      {s.sessionEnded && (
+        <Alert color="orange" icon={<IconAlertTriangle size={18} />} mx="md" mb={10} style={{ flexShrink: 0 }}>
+          <b>Session terminée.</b> Reconnectez-vous pour envoyer vos saisies : elles restent sur le téléphone.
+        </Alert>
+      )}
       {offlineOnRecap && (
         <Alert color="gray" icon={<IconWifiOff size={18} />} mx="md" mb={10} style={{ flexShrink: 0 }}>
-          <b>Validation impossible hors ligne.</b> Reconnectez-vous pour valider la fiche.
+          <b>Validation impossible hors ligne.</b> Vos saisies sont gardées sur le téléphone ; reconnectez-vous pour valider la fiche.
+        </Alert>
+      )}
+      {sendingOnRecap && (
+        <Alert color="blue" icon={<IconCloudUpload size={18} />} mx="md" mb={10} style={{ flexShrink: 0 }}>
+          <b>Envoi des saisies en cours.</b> Vous pourrez valider dès qu&apos;elles seront toutes reçues.
         </Alert>
       )}
     </>
@@ -207,6 +282,7 @@ const InspectionStepper = () => {
         title="Contrôle"
         subtitle={<>{vehicle.brand} {vehicle.modele} · <Text component="span" ff="monospace" inherit className="sentry-mask">{vehicle.imat}</Text></>}
         onClose={exit.close}
+        offlineMessage="Hors ligne : gardé sur le téléphone"
         stepError={null}
         progress={<InspectionProgress step={viewStep} total={INSPECTION_STEP_COUNT} saveState={s.saveState} />}
         footerAlert={footerAlert}
@@ -343,6 +419,7 @@ const InspectionStepper = () => {
             onAdd={s.addPlanned}
             onChange={s.updatePlanned}
             onRemove={(localId) => void s.removePlanned(localId)}
+            offlineCatalog={s.catalog}
           />
         )}
       </InterventionStepperShell>

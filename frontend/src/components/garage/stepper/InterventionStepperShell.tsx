@@ -33,6 +33,8 @@ type InterventionStepperShellProps = {
   footerAlert?: ReactNode
   /** Panneau de contexte véhicule (story 2.8) — desktop uniquement (≥1100px), non monté sous ce seuil (arbitrage 8, AC8). */
   sidePanel?: ReactNode
+  /** Texte du bandeau hors ligne (contrôle : la saisie est gardée sur le téléphone, story 6.1). */
+  offlineMessage?: string
   children: ReactNode
 }
 
@@ -54,6 +56,7 @@ export function InterventionStepperShell({
   progress,
   footerAlert,
   sidePanel,
+  offlineMessage,
   children,
 }: InterventionStepperShellProps) {
   const theme = useMantineTheme()
@@ -76,7 +79,7 @@ export function InterventionStepperShell({
     >
       <PageBar title={title} subtitle={subtitle} onBack={onBack} onClose={onClose} refreshable={false} />
 
-      <OfflineBanner inline message="Hors ligne : saisie en attente du réseau" />
+      <OfflineBanner inline message={offlineMessage ?? 'Hors ligne : saisie en attente du réseau'} />
 
       {stepError && (
         <Alert color="red" icon={<IconAlertCircle size={18} />} mx="md" mb="md" style={{ flexShrink: 0 }}>

@@ -39,8 +39,10 @@ export function packWearPages(heights: number[], available: number, gap: number)
   return sizes
 }
 
-/** Réponse à l'étape Dégâts : « Aucun » n'est pas enregistré côté serveur (seule la liste des dégâts l'est). */
-export type DamageChoice = 'none' | 'report' | null
+// Saisies et réponse « Aucun dégât » : définies avec la copie gardée sur l'appareil (story 6.1), sans React
+export { emptyDraft } from '../../offline/types'
+export type { DamageChoice, InspectionDraft } from '../../offline/types'
+import type { DamageChoice, InspectionDraft } from '../../offline/types'
 
 /** Réponses des étapes « l'un ou l'autre » (Éclairage, Dégâts, Essai routier) : `null` tant qu'aucun choix n'est fait. */
 export type RequiredAnswers = { lightsOk: boolean | null; damageChoice: DamageChoice; roadTestDone: boolean | null }
@@ -56,34 +58,6 @@ export function firstUnansweredStep(answers: RequiredAnswers, target: number): n
     [5, answers.roadTestDone === null],
   ]
   return missing.find(([step, isMissing]) => step < target && isMissing)?.[0] ?? null
-}
-
-/** Saisies du garagiste sur les champs de la fiche elle-même (dégâts et « à prévoir » passent par des sous-ressources). */
-export type InspectionDraft = {
-  startMileage: number | null
-  oil: boolean | null
-  coolant: boolean | null
-  washer: boolean | null
-  /** id de tâche catalogue -> niveau 0-10 ; une tâche non mesurée est absente. */
-  wear: Record<number, number>
-  lightsOk: boolean | null
-  lightsNotes: string
-  roadTestDone: boolean | null
-  roadTestNotes: string
-}
-
-export function emptyDraft(): InspectionDraft {
-  return {
-    startMileage: null,
-    oil: null,
-    coolant: null,
-    washer: null,
-    wear: {},
-    lightsOk: null,
-    lightsNotes: '',
-    roadTestDone: null,
-    roadTestNotes: '',
-  }
 }
 
 export function draftFromSheet(sheet: InspectionSheet): InspectionDraft {
@@ -193,6 +167,9 @@ const FIELD_STEPS: Record<string, { step: number; label: string }> = {
   lights_notes: { step: 3, label: 'Éclairage' },
   road_test_done: { step: 5, label: 'Essai routier' },
   road_test_notes: { step: 5, label: 'Essai routier' },
+  // Refus d'un dégât ou d'une opération envoyés depuis l'appareil (story 6.1)
+  damages: { step: 4, label: 'Dégâts' },
+  tasks: { step: 6, label: 'À prévoir' },
 }
 
 /** Étape (0-based) à rouvrir pour corriger un champ refusé par l'API ; null si le champ n'a pas d'étape propre. */

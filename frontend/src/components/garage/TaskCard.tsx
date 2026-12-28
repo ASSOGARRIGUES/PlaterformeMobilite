@@ -16,6 +16,8 @@ import {
 import { IconTrash, IconChevronDown, IconChevronUp, IconX, IconCameraFilled, IconPlus } from '@tabler/icons-react'
 import { LocalTask, LocalTaskPart } from '../../types/garage'
 import { computePartsSubtotal, newLocalId, readAsBase64 } from './taskCardUtils'
+import { compressedOrOriginal } from './photoUtils'
+import { PendingPhotoMark } from './inspection/PendingPhotoMark'
 import { WearSlider } from './WearSlider'
 import { wearZoneKey } from './wearUtils'
 import { useGarageConfig } from '../../hooks/garage/useGarageConfig'
@@ -39,6 +41,8 @@ type TaskCardProps = {
   variant?: 'default' | 'planned'
   /** Confirmation avant de retirer une photo (édition d'une fiche validée, story 3.3) ; absent : retrait immédiat. */
   onConfirmPhotoRemoval?: (proceed: () => void) => void
+  /** Saisie du contrôle (story 6.1) : une horloge sur chaque photo pas encore reçue par le serveur. */
+  pendingPhotos?: boolean
 }
 
 export function TaskCard({
@@ -52,6 +56,7 @@ export function TaskCard({
   onToggleExpanded,
   variant = 'default',
   onConfirmPhotoRemoval,
+  pendingPhotos = false,
 }: TaskCardProps) {
   const isPlanned = variant === 'planned'
   const [internalExpanded, setInternalExpanded] = useState(defaultExpanded)
@@ -84,15 +89,16 @@ export function TaskCard({
   const addPhoto = async (file: File | null) => {
     if (!file) return
     try {
-      const dataUrl = await readAsBase64(file)
-      commit({ ...task, photos: [...task.photos, dataUrl] })
+      const dataUrl = await readAsBase64(await compressedOrOriginal(file))
+      commit({ ...task, photos: [...task.photos, dataUrl], photoIds: task.photoIds && [...task.photoIds, null] })
     } catch (error) {
       console.error('Erreur de lecture de la photo', error)
     }
   }
 
   const removePhoto = (index: number) => {
-    const proceed = () => commit({ ...task, photos: task.photos.filter((_, i) => i !== index) })
+    // `photoIds` reste aligné sur `photos` : sinon une photo du serveur prendrait l'identifiant d'une autre (story 6.1)
+    const proceed = () => commit({ ...task, photos: task.photos.filter((_, i) => i !== index), photoIds: task.photoIds?.filter((_, i) => i !== index) })
     if (onConfirmPhotoRemoval) onConfirmPhotoRemoval(proceed)
     else proceed()
   }
@@ -229,6 +235,7 @@ export function TaskCard({
                     style={{ cursor: 'pointer' }}
                     onClick={() => setPreviewIndex(index)}
                   />
+                  {pendingPhotos && task.photoIds?.[index] == null && <PendingPhotoMark />}
                   {!readOnly && (
                     <ActionIcon
                       size="xs"

@@ -14,7 +14,7 @@ import {
   IconFileSearch, IconFileTypePdf, IconFileUpload, IconHistory, IconInfoCircle, IconLock, IconPencil, IconPlus, IconReplace,
   IconRotateClockwise2, IconTrash, IconCheck, IconEyeExclamation, IconArrowDown, IconCircleCheck, IconChevronDown, IconChevronUp,
 } from '@tabler/icons-react'
-import Compressor from 'compressorjs'
+import { compressPhoto } from '../../../components/garage/photoUtils'
 import dayjs from 'dayjs'
 import * as Sentry from '@sentry/react'
 import { ErrorComponent } from '../../../components/ErrorComponent'
@@ -85,12 +85,6 @@ const MONO_FIELD_48 = { input: { height: 48, minHeight: 48, fontFamily: 'monospa
 
 const toIso = (date: Date | null) => (date ? dayjs(date).format('YYYY-MM-DD') : null)
 const fromIso = (iso: string | null | undefined) => (iso ? dayjs(iso).toDate() : null)
-
-function compressPhoto(file: File): Promise<File> {
-  return new Promise((resolve, reject) => {
-    new Compressor(file, { maxWidth: 1600, quality: 0.7, mimeType: 'image/jpeg', success: (result) => resolve(result as File), error: reject })
-  })
-}
 
 /** Erreurs de validation DRF ({champ: [messages]}) → un message par champ ; le reste sous `_`. */
 function apiFieldErrors(error: unknown): FieldErrors {

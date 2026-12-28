@@ -66,6 +66,27 @@ import InterventionStepper from '../pages/garage/intervention/InterventionSteppe
 import { DeleteSheetConfirm, sheetLosses } from '../components/garage/start/DeleteSheetConfirm'
 import { showKeptNotification, showStartedNotification } from '../components/garage/start/startedNotification'
 import { useFreshSheet } from '../hooks/garage/sheetSave'
+import { REFRESH_TOKEN_KEY } from '../constants'
+import { memoryStore, setOfflineStore } from '../offline/store'
+import { resetSyncSession, SESSION_META } from '../offline/sync'
+
+// ── Copie gardée sur l'appareil (story 6.1) : base en mémoire, jeton du compte 1, faux serveur pour l'envoi ──
+type Sent = { method: string; url: string; body?: Record<string, unknown> }
+let store = memoryStore()
+let sent: Sent[] = []
+let reply: (call: Sent) => { status: number; body?: unknown } | 'network' = () => ({ status: 200, body: {} })
+const fakeFetch = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+  const call = { method: (init.method ?? 'GET').toUpperCase(), url: String(input).replace('http://api/', ''), body: init.body ? JSON.parse(String(init.body)) : undefined }
+  if (call.url === 'token/refresh/') return new Response(JSON.stringify({ access: 'A' }), { status: 200 })
+  if (!online) throw new TypeError('Failed to fetch')
+  sent.push(call)
+  const answer = reply(call)
+  if (answer === 'network') throw new TypeError('Failed to fetch')
+  return new Response(answer.status === 204 ? null : JSON.stringify(answer.body ?? {}), { status: answer.status })
+})
+/** Session de l'envoi, écrite en vrai par `OfflineSync` (monté dans le cadre). */
+const startSync = () => store.setMeta(SESSION_META, { refresh: 'R', userId: 1, apiUrl: 'http://api' })
+const sentRequests = () => sent.filter((call) => call.method !== 'GET')
 
 let online = true
 beforeAll(() => {
@@ -102,6 +123,13 @@ beforeEach(() => {
   permissions = ['garage.manage_intervention', 'garage.manage_inspection']
   rights = 'known'
   window.history.replaceState(null, '')
+  store = memoryStore()
+  setOfflineStore(store)
+  resetSyncSession()
+  sent = []
+  reply = () => ({ status: 200, body: {} })
+  vi.stubGlobal('fetch', fakeFetch)
+  localStorage.setItem(REFRESH_TOKEN_KEY, `x.${btoa(JSON.stringify({ user_id: 1 }))}.y`)
 })
 afterEach(cleanup)
 
@@ -156,7 +184,8 @@ describe.each(KINDS)('sortir d’une fiche en cours : $kind (story 5.6)', ({ kin
     open(Page)
     await click('Fermer')
     expect(screen.queryByRole('button', { name: /Supprimer/ })).toBeNull()
-    expect(go).toHaveBeenCalledWith({ to: '/garage' })
+    // Contrôle : la saisie est d'abord écrite sur le téléphone (story 6.1)
+    await waitFor(() => expect(go).toHaveBeenCalledWith({ to: '/garage' }))
   })
 
   it('droits en chargement ou introuvables (hors ligne) : la question s’ouvre sans « Supprimer » ; refusés : ✕ ferme (story 6.2)', async () => {
@@ -176,10 +205,11 @@ describe.each(KINDS)('sortir d’une fiche en cours : $kind (story 5.6)', ({ kin
     open(Page)
     await click('Fermer')
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(go).toHaveBeenCalledWith({ to: '/garage' })
+    await waitFor(() => expect(go).toHaveBeenCalledWith({ to: '/garage' }))
   })
 
-  it('hors ligne : « Suivant » échoue tout de suite, puis ✕ ouvre « Quitter la fiche ? » (story 6.2)', async () => {
+  // Contrôle : la saisie est gardée sur le téléphone, voir « contrôle : garder » (story 6.1)
+  it.runIf(kind === 'intervention')('hors ligne : « Suivant » échoue tout de suite, puis ✕ ouvre « Quitter la fiche ? » (story 6.2)', async () => {
     sheet = make()
     open(Page)
     fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
@@ -201,7 +231,8 @@ describe.each(KINDS)('sortir d’une fiche en cours : $kind (story 5.6)', ({ kin
     expect(mutate).not.toHaveBeenCalled()
   })
 
-  it('garder envoie le kilométrage ; hors ligne, réponse perdue ou en échec, on reste avec un message', async () => {
+  // Contrôle : la saisie est gardée sur le téléphone, voir « contrôle : garder » (story 6.1)
+  it.runIf(kind === 'intervention')('garder envoie le kilométrage ; hors ligne, réponse perdue ou en échec, on reste avec un message', async () => {
     sheet = make()
     open(Page)
     fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
@@ -224,7 +255,8 @@ describe.each(KINDS)('sortir d’une fiche en cours : $kind (story 5.6)', ({ kin
     expect(update.mock.calls[3][0].values).toMatchObject({ start_mileage: 1300 })
   })
 
-  it('une saisie refusée ferme la question et montre l’erreur sur la fiche', async () => {
+  // Contrôle : la saisie est gardée sur le téléphone, voir « contrôle : garder » (story 6.1)
+  it.runIf(kind === 'intervention')('une saisie refusée ferme la question et montre l’erreur sur la fiche', async () => {
     sheet = make()
     open(Page)
     fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '5' } })
@@ -288,7 +320,8 @@ describe.each(KINDS)('sortir d’une fiche en cours : $kind (story 5.6)', ({ kin
     expect(screen.queryByRole('button', { name: /Supprimer|Fermer/ })).toBeNull()
   })
 
-  it('garder une fiche sans droit : la question reste ; supprimée ailleurs : la fiche est relue', async () => {
+  // Contrôle : la saisie est gardée sur le téléphone, voir « contrôle : garder » (story 6.1)
+  it.runIf(kind === 'intervention')('garder une fiche sans droit : la question reste ; supprimée ailleurs : la fiche est relue', async () => {
     sheet = make()
     open(Page)
     fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
@@ -341,6 +374,8 @@ describe.each(KINDS)('sortir d’une fiche en cours : $kind (story 5.6)', ({ kin
     open(Page)
     expect(await screen.findByText(/n'existe plus/)).toBeTruthy()
     cleanup()
+    // Fiche supprimée ailleurs sans rien en attente : la copie du téléphone est effacée, l'erreur du serveur se voit
+    await waitFor(async () => expect(await store.getSheet(1, 9)).toBeUndefined())
     loadError = { statusCode: 500 }
     open(Page)
     await click('Réessayer')
@@ -413,36 +448,90 @@ describe('contrôle : garder', () => {
     expect(screen.queryByRole('button', { name: /Supprimer/ })).toBeNull()
   })
 
-  it('envoie les dégâts depuis une autre étape que « Dégâts »', async () => {
+  it('« Retour » garde la saisie puis l’envoie : le dégât corrigé part, sans passer par Refine (story 6.1)', async () => {
+    await startSync()
     sheet = inspection({ current_step: 5, damages: [{ id: 4, description: 'Rayure', photos: [] }], road_test_done: true })
     open(InspectionStepper)
     fireEvent.change(await screen.findByDisplayValue('Rayure'), { target: { value: 'Rayure profonde' } })
     await click('Retour')
-    await waitFor(() => expect(update).toHaveBeenCalledOnce())
-    expect(mutate).not.toHaveBeenCalled() // « Retour » n'envoie pas les dégâts
-    mutate.mockResolvedValueOnce({ data: { id: 4, description: 'Rayure profonde', photos: [] } })
-    await click('Fermer')
-    await click('Garder pour plus tard')
-    await waitFor(() => expect(mutate).toHaveBeenCalledOnce())
-    expect(mutate.mock.calls[0][0]).toMatchObject({ url: 'http://api/garage/inspection/9/damages/4/', method: 'patch', values: { description: 'Rayure profonde' } })
+    await waitFor(() => expect(sentRequests().some((call) => call.url === 'garage/inspection/9/damages/4/')).toBe(true))
+    const damage = sentRequests().find((call) => call.url === 'garage/inspection/9/damages/4/')!
+    expect(damage).toMatchObject({ method: 'PATCH', body: { description: 'Rayure profonde' } })
+    expect(update).not.toHaveBeenCalled()
+    expect(mutate).not.toHaveBeenCalled()
   })
 
-  it('réseau perdu en cours d’envoi : « une partie est enregistrée », jamais « rien n’a été enregistré » (story 6.2)', async () => {
-    sheet = inspection({ current_step: 5, damages: [{ id: 4, description: 'Rayure', photos: [] }, { id: 5, description: 'Choc', photos: [] }], road_test_done: true })
+  it('« Garder pour plus tard » hors ligne : on sort, la saisie reste sur le téléphone, rien n’est perdu (story 6.1)', async () => {
+    await startSync()
+    sheet = inspection()
     open(InspectionStepper)
-    fireEvent.change(await screen.findByDisplayValue('Rayure'), { target: { value: 'Rayure profonde' } })
-    fireEvent.change(screen.getByDisplayValue('Choc'), { target: { value: 'Choc arrière' } })
-    await click('Retour')
-    await waitFor(() => expect(update).toHaveBeenCalledOnce())
-    mutate.mockResolvedValueOnce({ data: { id: 4, description: 'Rayure profonde', photos: [] } })
-    mutate.mockRejectedValueOnce({ message: "Pas de réseau. Rien n'a été enregistré.", statusCode: 'ERR_NETWORK', network: 'not_sent' })
+    fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
+    online = false
     await click('Fermer')
     await click('Garder pour plus tard')
-    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2))
-    const alert = await screen.findByRole('alert')
-    expect(alert.textContent).toContain('Une partie de la fiche est enregistrée')
-    expect(alert.textContent).not.toContain("Rien n'a été enregistré")
-    expect(go).not.toHaveBeenCalled()
+    await waitFor(() => expect(go).toHaveBeenCalledWith({ to: '/garage' }))
+    const kept = await store.getSheet(1, 9)
+    expect(kept?.wanted.fields.startMileage).toBe(1300)
+    expect(kept?.synced.fields.startMileage).toBe(1200)
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('« Suivant » hors ligne avance tout de suite ; en ligne, un refus d’une valeur garde sur l’étape (E5)', async () => {
+    await startSync()
+    sheet = inspection()
+    online = false
+    open(InspectionStepper)
+    fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
+    await click('Suivant')
+    expect(await screen.findByText('État des niveaux moteur.')).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toContain('Non synchronisé')
+    cleanup()
+    online = true
+    store = memoryStore()
+    setOfflineStore(store)
+    await startSync()
+    reply = (call) => call.method === 'PATCH' && call.url === 'garage/inspection/9/'
+      ? { status: 400, body: { start_mileage: ['Kilométrage trop bas.'] } } : { status: 200, body: {} }
+    open(InspectionStepper)
+    fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '5' } })
+    await click('Suivant')
+    expect(await screen.findByText(/Kilométrage trop bas/)).toBeTruthy()
+    expect(screen.queryByText('État des niveaux moteur.')).toBeNull()
+    expect((await store.getSheet(1, 9))?.failure?.code).toBe('invalid')
+  })
+
+  it('supprimer : 204 ou 404 efface la copie du téléphone ; un échec la garde (story 6.1)', async () => {
+    sheet = inspection()
+    open(InspectionStepper)
+    await screen.findByDisplayValue(/1\s?200/)
+    await waitFor(async () => expect(await store.getSheet(1, 9)).toBeTruthy())
+    await askDelete()
+    remove.mockRejectedValueOnce({ statusCode: 500 })
+    await confirm()
+    expect((await screen.findByRole('alert')).textContent).toContain('Impossible de supprimer')
+    expect(await store.getSheet(1, 9)).toBeTruthy()
+    remove.mockRejectedValueOnce({ statusCode: 404 })
+    await confirm()
+    await waitFor(async () => expect(await store.getSheet(1, 9)).toBeUndefined())
+  })
+
+  it('rouverte sans réseau : reprise depuis la copie du téléphone, à l’étape gardée', async () => {
+    sheet = inspection({ current_step: 2 })
+    open(InspectionStepper)
+    fireEvent.click(await button('Retour'))
+    await screen.findByDisplayValue(/1\s?200/)
+    fireEvent.change(screen.getByDisplayValue(/1\s?200/), { target: { value: '1400' } })
+    online = false
+    await click('Suivant')
+    await screen.findByText('État des niveaux moteur.')
+    cleanup()
+    // Plus de fiche du serveur : la page ne vit que de la copie
+    sheet = undefined
+    query = { fetchStatus: 'paused' }
+    open(InspectionStepper)
+    expect(await screen.findByText('État des niveaux moteur.')).toBeTruthy()
+    await click('Retour')
+    expect(await screen.findByDisplayValue(/1\s?400/)).toBeTruthy()
   })
 
   it('dégât sans description : la question se ferme, l’erreur est à l’étape Dégâts', async () => {

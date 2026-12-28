@@ -31,7 +31,7 @@ export function isPersistedQuery(queryKey: QueryKey): boolean {
 type Persisted = { owner: number | null; savedAt: number; queries: { queryKey: QueryKey; data: unknown; updatedAt: number }[] };
 
 /** Compte du jeton de renouvellement : la copie d'un autre compte (autre onglet, déconnexion ratée) n'est jamais reprise. */
-function tokenOwner(): number | null {
+export function tokenOwner(): number | null {
   const token = localStorage.getItem(REFRESH_TOKEN_KEY);
   try {
     const payload = JSON.parse(atob(token!.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
