@@ -58,6 +58,13 @@ vi.mock('../components/layout/PageBar', () => ({
 }))
 // Le texte du bandeau hors ligne seulement (AC 19) ; sa place et son retour en ligne sont testés dans OfflineBanner.test
 vi.mock('../components/garage/OfflineBanner', () => ({ OfflineBanner: ({ message }: { message?: string }) => (!navigator.onLine && message ? <p>{message}</p> : null) }))
+// Fenêtre « maintenance à confirmer » (4.6) pilotée par les tests ; fermée par le démontage comme la vraie (réponse : non)
+const maintenanceAnswer: { resolve: ((confirmed: boolean) => void) | null } = { resolve: null }
+vi.mock('../hooks/garage/useBlockingPanel', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../hooks/garage/useBlockingPanel')>()),
+  askMaintenanceConfirmation: () => new Promise<boolean>((resolve) => { maintenanceAnswer.resolve = resolve }),
+  closeMaintenanceConfirmation: () => { maintenanceAnswer.resolve?.(false); maintenanceAnswer.resolve = null },
+}))
 vi.mock('../components/garage/stepper/InterventionSidePanel', () => ({ InterventionSidePanel: () => null }))
 vi.mock('../components/Vehicle/VehicleAvatar', () => ({ default: () => null }))
 vi.mock('../pages/garage/intervention/InterventionShow', () => ({ InterventionShow: () => <p>consultation</p> }))
@@ -735,6 +742,39 @@ describe('contrôle : terminer sans réseau (story 6.1, PR 2)', () => {
     expect(sentRequests().filter((call) => call.url.endsWith('validate/'))).toHaveLength(1)
     expect(await screen.findByText('Fiche enregistrée', {}, { timeout: 5000 })).toBeTruthy()
   }, 20_000)
+
+  const waitingMaintenance = async () => {
+    await startSync()
+    sheet = finishable()
+    online = false
+    fireEvent.click(await toRecap())
+    await screen.findByText('Contrôle terminé')
+    const confirmation = { requires_confirmation: true, vehicle_rented: false, blocking_conditions: [{ key: 'wear:1', code: 'wear_critical', message: 'Pneus' }] }
+    await store.updateSheet(1, 9, (current) => current && { ...current, failure: { code: 'maintenance', message: '', confirmation } as never })
+    cleanup()
+    maintenanceAnswer.resolve = null
+    open(InspectionStepper)
+    await waitFor(() => expect(maintenanceAnswer.resolve).not.toBeNull())
+  }
+
+  it('maintenance à confirmer, page quittée pendant la fenêtre : « Terminer » n’est pas annulé (revue de code)', async () => {
+    await waitingMaintenance()
+    cleanup()
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+    const kept = (await store.getSheet(1, 9))!
+    expect(kept.finishedAt).toBeTruthy()
+    expect(kept.failure?.code).toBe('maintenance')
+  })
+
+  it('maintenance à confirmer, « Confirmer et valider » : la validation repart avec les conditions, à l’heure du premier clic', async () => {
+    await waitingMaintenance()
+    const finishedAt = (await store.getSheet(1, 9))!.finishedAt
+    await act(async () => { maintenanceAnswer.resolve!(true) })
+    await waitFor(async () => expect((await store.getSheet(1, 9))?.confirmedConditions).toEqual(['wear:1']))
+    const kept = (await store.getSheet(1, 9))!
+    expect(kept.failure).toBeNull()
+    expect(kept.finishedAt).toBe(finishedAt)
+  })
 
   it('terminé à temps, 24 h passées : « Modifier » n’est plus proposé', async () => {
     await startSync()
