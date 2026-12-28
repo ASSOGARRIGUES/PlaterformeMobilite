@@ -43,6 +43,7 @@ import { MileageEntry, TechnicalControl, TechnicalControlPayload, TechnicalContr
 import { Vehicle } from '../../../types/vehicle'
 import { DefectSeverityEnum, TechnicalControlKindEnum, TechnicalControlResultEnum } from '../../../types/schema.d'
 import { useReturnTo } from '../../../hooks/useReturnTo'
+import { networkFailure, networkFailureText } from '../../../utils/networkError'
 
 const RESOURCE = 'garage/technical-control'
 const RESULT_HINT: Record<TechnicalControlResultEnum, string> = {
@@ -93,6 +94,12 @@ function compressPhoto(file: File): Promise<File> {
 
 /** Erreurs de validation DRF ({champ: [messages]}) → un message par champ ; le reste sous `_`. */
 function apiFieldErrors(error: unknown): FieldErrors {
+  // Sans réponse : dire si rien n'est parti ou si l'enregistrement est peut-être passé (story 6.2)
+  const failure = networkFailure(error)
+  if (failure) {
+    const { title, message } = networkFailureText(failure)
+    return { _: `${title}. ${message}` }
+  }
   const data = (error as { response?: { data?: unknown } })?.response?.data
   if (!data || typeof data !== 'object') return { _: "L'enregistrement a échoué. Vérifiez la connexion et réessayez." }
   const errors: FieldErrors = {}

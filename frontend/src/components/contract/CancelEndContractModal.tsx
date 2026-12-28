@@ -8,6 +8,7 @@ import {CancelEndContract, CancelEndRefusal} from "../../types/contract";
 import {VehicleStatusEnum} from "../../types/schema.d";
 import useRefreshContractData from "../../hooks/contract/useRefreshContractData";
 import {getErrorBody} from "../../utils/apiError";
+import {networkFailure} from "../../utils/networkError";
 import ContractDialog from "./ContractDialog";
 import ContractIdentity from "./ContractIdentity";
 
@@ -59,7 +60,16 @@ const CancelEndContractModal = ({contractId, onClose}: {contractId: BaseKey | un
             await mutateAsync({url, method: "post", values: {}, successNotification: false, errorNotification: false});
         } catch (error) {
             const body = getErrorBody(error) as CancelEndRefusal | undefined;
-            setPostRefusal(body ?? {error: "La clôture n'a pas été annulée. Vérifiez la connexion et réessayez."});
+            const failure = networkFailure(error);
+            if (failure === "unknown") {
+                // Réponse perdue : l'annulation est peut-être passée, le contrat est relu (story 6.2)
+                setPostRefusal({error: "Réponse non reçue. L'annulation est peut-être passée. Vérifiez le contrat avant de recommencer."});
+                refreshContractData();
+                return;
+            }
+            setPostRefusal(body ?? {error: failure === "not_sent"
+                ? "Pas de réseau. Rien n'a été enregistré. Réessayez quand il revient."
+                : "La clôture n'a pas été annulée. Vérifiez la connexion et réessayez."});
             return;
         }
         onClose();

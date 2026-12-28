@@ -33,6 +33,8 @@ export function PhotoLightbox({ photos, index, onIndexChange, onClose, itemLabel
   const containerRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
+  // Photo non chargée (hors ligne, pas en cache) : un message au lieu d'une image cassée (story 6.2)
+  const [failed, setFailed] = useState(false)
   // Pointeurs actifs (pincement à deux doigts, glisser à un) et point de départ du geste en cours
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const gesture = useRef<{ distance: number; scale: number; x: number; y: number; offset: { x: number; y: number } } | null>(null)
@@ -42,7 +44,8 @@ export function PhotoLightbox({ photos, index, onIndexChange, onClose, itemLabel
     setScale(value)
     if (value === 1) setOffset({ x: 0, y: 0 })
   }
-  useEffect(() => { setScale(1); setOffset({ x: 0, y: 0 }) }, [index])
+  const src = photos[index]
+  useEffect(() => { setScale(1); setOffset({ x: 0, y: 0 }); setFailed(false) }, [index, src])
 
   useEffect(() => {
     containerRef.current?.focus()
@@ -129,8 +132,15 @@ export function PhotoLightbox({ photos, index, onIndexChange, onClose, itemLabel
         touchAction: 'none',
       }}
     >
+      {failed && (
+        <Text c="white" fw={600} onClick={(e) => e.stopPropagation()}>
+          {navigator.onLine ? 'Image indisponible' : 'Image indisponible sans réseau'}
+        </Text>
+      )}
       <Image
-        src={photos[index]}
+        src={src}
+        onError={() => setFailed(true)}
+        display={failed ? 'none' : undefined}
         fit="contain"
         draggable={false}
         onClick={(e) => e.stopPropagation()}

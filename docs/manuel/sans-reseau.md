@@ -1,0 +1,44 @@
+# Sans réseau
+
+**Pour qui ?** Tout le monde.
+**À quoi ça sert ?** Savoir ce que l'application fait quand le réseau coupe, et ce qui a été enregistré ou non.
+
+## Le bandeau orange
+
+Quand le réseau coupe, un bandeau orange s'affiche sous la barre du haut : **Hors ligne : consultation seulement**. Dans une fiche en cours (contrôle, intervention), il dit **Hors ligne : saisie en attente du réseau**.
+
+Quand le réseau revient, il devient vert, **De retour en ligne**, puis disparaît. Les pages se mettent à jour toutes seules.
+
+## Une page qui n'a jamais été ouverte
+
+![Fiche d'un véhicule ouverte sans réseau. Sous la barre bleue, le bandeau orange « Hors ligne : consultation seulement ». Au milieu : une icône de wifi barré, « Cette page a besoin du réseau », « Elle s'affichera toute seule dès qu'il revient. » et le bouton « Retour à l'accueil ».](img/sans-reseau-page.png)
+
+- La barre et le menu restent : je peux aller sur une autre page.
+- Je n'ai rien à faire : la page s'affiche dès que le réseau revient.
+- Si le réseau est là mais très lent, la page dit **Le chargement est long**, avec un bouton **Réessayer**.
+
+## Une page déjà ouverte
+
+Les données déjà affichées restent. Une liste garde les résultats précédents et le dit :
+
+![Liste des contrats sans réseau, page 2 demandée. Sous la recherche, en orange : « Sans réseau : résultats précédents. La liste se mettra à jour à son retour. » Le tableau montre toujours les contrats de la page 1.](img/sans-reseau-liste.png)
+
+Une liste à choisir (bénéficiaire, véhicule…) qui n'a pas encore été chargée dit **Recherche impossible sans réseau. Votre saisie est gardée.**
+
+## Enregistrer sans réseau
+
+Rien n'est mis de côté pour plus tard : un enregistrement part tout de suite, ou pas du tout. Ce que j'ai saisi reste à l'écran.
+
+| Le message | Ce qui s'est passé | Ce que je fais |
+|---|---|---|
+| **Pas de réseau.** Rien n'a été enregistré. | L'envoi n'est pas parti. | Je réessaie quand le réseau revient. |
+| **Réponse non reçue.** L'enregistrement est peut-être passé. | L'envoi est parti, la réponse s'est perdue. | Je **vérifie** (la liste des paiements, le contrat…) **avant** de recommencer, pour ne pas l'enregistrer deux fois. |
+| **Envoi toujours en cours.** Ne fermez pas la page. | Le réseau est très lent. | J'attends. |
+
+Dans une fiche en cours, la croix ✕ pose toujours la question **Quitter la fiche ?** : **Garder pour plus tard** garde la fiche telle qu'elle est sur le serveur. **Supprimer** n'apparaît que si mes droits sont connus.
+
+## Se connecter et se déconnecter
+
+- **Se connecter** demande le réseau. Sans réseau, la page de connexion le dit et garde ce que j'ai tapé.
+- Une fois connecté, l'application s'ouvre même sans réseau : le menu et mes droits sont gardés sur l'appareil, 7 jours au plus.
+- **Se déconnecter** sans réseau : l'application demande confirmation, car je ne pourrai pas me reconnecter avant le retour du réseau.

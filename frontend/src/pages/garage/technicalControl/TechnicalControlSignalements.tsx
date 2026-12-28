@@ -16,6 +16,7 @@ import { useReturnTo } from '../../../hooks/useReturnTo'
 import { MaintenanceSummary, TechnicalControl } from '../../../types/garage'
 import { Vehicle } from '../../../types/vehicle'
 import { DefectSeverityEnum, MaintenanceSheetKindEnum } from '../../../types/schema.d'
+import { networkFailure, networkFailureText } from '../../../utils/networkError'
 
 const RESOURCE = 'garage/technical-control'
 /**
@@ -95,6 +96,12 @@ const TechnicalControlSignalements = () => {
         finish()
       },
       onError: (e: unknown) => {
+        const failure = networkFailure(e)
+        if (failure) {
+          const { title, message } = networkFailureText(failure)
+          setError(`${title}. ${message}`)
+          return
+        }
         const data = (e as { response?: { data?: Record<string, unknown> } })?.response?.data
         const first = data && Object.values(data)[0]
         setError(typeof first === 'string' ? first : Array.isArray(first) && typeof first[0] === 'string' ? first[0] : "L'enregistrement a échoué. Vérifiez la connexion et réessayez.")
