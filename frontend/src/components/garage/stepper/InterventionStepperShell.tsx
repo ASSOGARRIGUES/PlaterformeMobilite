@@ -79,7 +79,7 @@ export function InterventionStepperShell({
     >
       <PageBar title={title} subtitle={subtitle} onBack={onBack} onClose={onClose} refreshable={false} />
 
-      <OfflineBanner inline message={offlineMessage ?? 'Hors ligne : saisie en attente du réseau'} />
+      <OfflineBanner inline message={offlineMessage ?? 'Hors ligne : enregistrez au retour du réseau'} />
 
       {stepError && (
         <Alert color="red" icon={<IconAlertCircle size={18} />} mx="md" mb="md" style={{ flexShrink: 0 }}>

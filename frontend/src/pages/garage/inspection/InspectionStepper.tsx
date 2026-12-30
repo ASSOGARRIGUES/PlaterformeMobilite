@@ -118,7 +118,7 @@ const InspectionStepper = () => {
   }
 
   if (s.isLoading && !s.isExpired) {
-    if (s.waitingForNetwork) return <NeedsNetwork />
+    if (s.waitingForNetwork) return <NeedsNetwork slow={s.waitingForNetwork === 'slow'} />
     return (
       <Center h="60vh">
         <Loader />

@@ -12,7 +12,7 @@ import { authProvider } from '../providers/auth-provider'
 import { axiosInstance } from '../providers/rest-data-provider/utils'
 import { PERSIST_STORAGE_KEY, restorePersistedQueries, startPersisting, stopPersisting } from '../providers/persistedQueries'
 import { ACCESS_TOKEN_KEY, API_URL, REFRESH_TOKEN_KEY } from '../constants'
-import { NOT_SENT_MESSAGE, READ_TIMEOUT_MS, UNKNOWN_MESSAGE, isNetworkError, networkFailure } from '../utils/networkError'
+import { NOT_SENT_MESSAGE, READ_TIMEOUT_MS, SEND_IDLE_MS, SEND_MAX_MS, UNKNOWN_MESSAGE, isNetworkError, networkFailure } from '../utils/networkError'
 import { extractStepError } from '../hooks/garage/interventionStepperUtils'
 
 vi.mock('@sentry/react', () => ({ setUser: vi.fn() }))
@@ -76,11 +76,62 @@ describe('envois sans réseau (story 6.2)', () => {
     expect(extractStepError(notSent)).toBe('La connexion a échoué. Vos saisies sont gardées sur cet écran.')
   })
 
-  it('délai de 20 s sur les lectures seulement', async () => {
+  it('délai de 20 s sur les lectures, plafond de 5 min sur les envois', async () => {
     await axiosInstance.get(`${API_URL}/vehicle/`)
     await axiosInstance.post(`${API_URL}/payment/`, {})
     expect(server.requests[0].timeout).toBe(READ_TIMEOUT_MS)
-    expect(server.requests[1].timeout ?? 0).toBe(0)
+    expect(server.requests[1].timeout).toBe(SEND_MAX_MS)
+    // Les PDF gardent leur délai de 2 min
+    await axiosInstance.get(`${API_URL}/contract/1/pdf/`, { timeout: 120_000 })
+    expect(server.requests[2].timeout).toBe(120_000)
+  })
+
+  describe('envoi sans activité', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+
+    it('60 s sans aucun octet : « réponse non reçue », l’envoi a peut-être été traité', async () => {
+      server.handler = () => new Promise(() => {}) // connexion à moitié ouverte : rien ne revient
+      const sent = axiosInstance.post(`${API_URL}/payment/`, { amount: 60 }).catch((error) => error)
+      await vi.advanceTimersByTimeAsync(SEND_IDLE_MS - 1)
+      expect(server.requests).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(1)
+      const caught = await sent
+      expect(networkFailure(caught)).toBe('unknown')
+      expect((caught as Error).message).toBe(UNKNOWN_MESSAGE)
+    })
+
+    it('un envoi qui avance n’est pas coupé : la minuterie repart à chaque progrès', async () => {
+      let answer: (reply: { status: number; data?: unknown }) => void = () => {}
+      server.handler = (config) => {
+        const progress = config.onUploadProgress as (event: unknown) => void
+        setTimeout(() => progress({ loaded: 1 }), SEND_IDLE_MS - 1000)
+        setTimeout(() => progress({ loaded: 2 }), 2 * SEND_IDLE_MS - 2000)
+        return new Promise((resolve) => { answer = resolve })
+      }
+      let done = false
+      const sent = axiosInstance.post(`${API_URL}/photo/`, {}).then((response) => { done = true; return response })
+      await vi.advanceTimersByTimeAsync(2 * SEND_IDLE_MS)
+      answer({ status: 201, data: { id: 3 } })
+      await expect(sent).resolves.toMatchObject({ data: { id: 3 } })
+      expect(done).toBe(true)
+    })
+
+    it('une annulation voulue reste une annulation, pas une panne de réseau', async () => {
+      server.handler = () => new Promise(() => {})
+      const controller = new AbortController()
+      const sent = axiosInstance.post(`${API_URL}/payment/`, {}, { signal: controller.signal }).catch((error) => error)
+      controller.abort()
+      const caught = await sent
+      expect(isNetworkError(caught)).toBe(false)
+    })
+
+    it('les lectures ne sont pas concernées', async () => {
+      server.handler = () => new Promise(() => {})
+      void axiosInstance.get(`${API_URL}/vehicle/`).catch(() => undefined)
+      await vi.advanceTimersByTimeAsync(SEND_IDLE_MS + 1)
+      expect(server.requests[0].signal).toBeUndefined()
+    })
   })
 
   it('403 et 404 gardent leur message', async () => {

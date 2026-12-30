@@ -74,7 +74,8 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
   const back = () => returnTo(`/${origin}/${originId}?tab=inspections`)
   if (!sheet || !config) {
     const bar = <PageBar title="Contrôle" onBack={back} refreshable={false} />
-    if (isWaitingForNetwork(queryResult)) return <>{bar}<NeedsNetwork /></>
+    const wait = isWaitingForNetwork(queryResult)
+    if (wait) return <>{bar}<NeedsNetwork slow={wait === 'slow'} /></>
     return configError || queryResult.isError ? (
       <Stack align="center" gap="md" p="lg" ta="center">
         {bar}

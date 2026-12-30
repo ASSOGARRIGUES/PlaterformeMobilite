@@ -21,14 +21,20 @@ export function saveFailure(error: unknown, requests = 0): Exclude<SaveResult, '
   return errorStatus(error) === 403 ? 'forbidden' : 'invalid'
 }
 
-type SheetQuery<T> = { data?: { data: T }; isFetchedAfterMount?: boolean; fetchStatus?: string }
+type SheetQuery<T> = { data?: { data: T }; isFetchedAfterMount?: boolean; fetchStatus?: string; isError?: boolean }
 
 /** Fiche lue depuis l'ouverture de l'écran. Celle du cache peut dater d'avant le dernier « Garder », et les saisies n'en sont
  * recopiées qu'une fois : on attend la relecture en cours (hors ligne, elle est en pause : le cache sert). Une fois rendue, la
- * fiche ne disparaît plus : au retour du réseau, l'écran serait vidé et la saisie recopiée depuis le serveur. */
-export function useFreshSheet<T>(query: SheetQuery<T>): T | undefined {
+ * fiche ne disparaît plus : au retour du réseau, l'écran serait vidé et la saisie recopiée depuis le serveur.
+ *
+ * `fromServer` (intervention, décision de Simon du 2026-12-30) : en ligne, seule une relecture réussie depuis l'ouverture
+ * ouvre la fiche, jamais le cache après un échec ou une relecture coupée (« Réessayer ») : ses champs n'ont pas d'heure
+ * d'écriture, un « Garder » écraserait une version plus récente. Hors ligne, le cache sert toujours (story 6.3). */
+export function useFreshSheet<T>(query: SheetQuery<T>, { fromServer = false } = {}): T | undefined {
   const served = useRef(false)
-  const waiting = query.fetchStatus === 'fetching' && query.isFetchedAfterMount === false
-  if (!waiting && query.data) served.current = true
+  const ready = fromServer
+    ? query.fetchStatus === 'paused' || (query.isFetchedAfterMount !== false && !query.isError && query.fetchStatus !== 'fetching')
+    : !(query.fetchStatus === 'fetching' && query.isFetchedAfterMount === false)
+  if (ready && query.data) served.current = true
   return served.current ? query.data?.data : undefined
 }

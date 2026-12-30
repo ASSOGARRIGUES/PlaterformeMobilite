@@ -1,5 +1,5 @@
 import { ComponentType } from 'react'
-import useAccessControl from './hooks/useAccessControl'
+import useAccessControl, { RightsFailure } from './hooks/useAccessControl'
 import { PermissionType } from './types/PermissionType'
 import GarageHome from './pages/garage/GarageHome'
 import Dashboard from './pages/dashboard/Dashboard'
@@ -21,11 +21,11 @@ export function defaultDashboardKey(isAuthorized: (perm: PermissionType) => bool
   return isAuthorized('garage.manage_intervention') ? 'garage' : 'contracts'
 }
 
-/** Tableau d'accueil à afficher, null tant que les droits chargent, `unavailable` s'ils sont introuvables faute de réseau
- * (story 6.2). Demain : la préférence enregistrée si elle est encore permise, sinon ce défaut. */
-export function useHomeDashboard(): HomeDashboard | 'unavailable' | null {
-  const { isAuthorized, isLoading, isUnavailable } = useAccessControl()
-  if (isUnavailable) return 'unavailable'
+/** Tableau d'accueil à afficher, null tant que les droits chargent, `{ failure }` s'ils sont introuvables (story 6.2).
+ * Demain : la préférence enregistrée si elle est encore permise, sinon ce défaut. */
+export function useHomeDashboard(): HomeDashboard | { failure: RightsFailure } | null {
+  const { isAuthorized, isLoading, rightsFailure } = useAccessControl()
+  if (rightsFailure) return { failure: rightsFailure }
   if (isLoading) return null
   const key = defaultDashboardKey(isAuthorized)
   return DASHBOARDS.find((dashboard) => dashboard.key === key && isAuthorized(dashboard.permKey)) ?? CONTRACTS

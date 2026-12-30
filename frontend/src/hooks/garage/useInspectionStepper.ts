@@ -730,7 +730,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     loadFailed,
     notFound: errorStatus(queryResult.error) === 404 && !definitiveFailure && !(record && hasLocalChanges(record)),
     // Sans réseau et sans fiche ni copie : « Cette page a besoin du réseau » au lieu du chargement (story 6.2)
-    waitingForNetwork: isWaitingForNetwork(queryResult) && !record,
+    waitingForNetwork: !record && isWaitingForNetwork(queryResult),
     worksOffline,
     reload,
     isExpired,

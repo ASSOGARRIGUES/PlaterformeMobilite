@@ -3,6 +3,9 @@ import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import { BACK_ONLINE_MS, InlineBannerContext, OFFLINE_BANNER_HEIGHT, OfflineBanner } from '../components/garage/OfflineBanner'
+import { InterventionStepperShell } from '../components/garage/stepper/InterventionStepperShell'
+
+vi.mock('../components/layout/PageBar', () => ({ PAGE_HEIGHT: '100vh', PageBar: () => null }))
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -31,8 +34,16 @@ describe('OfflineBanner', () => {
     expect(screen.getByText('Hors ligne : consultation seulement')).toBeTruthy()
     expect(screen.getByRole('status').style.height).toBe(`${OFFLINE_BANNER_HEIGHT}px`)
     cleanup()
-    renderWithMantine(<OfflineBanner inline message="Hors ligne : saisie en attente du réseau" />)
-    expect(screen.getByText('Hors ligne : saisie en attente du réseau')).toBeTruthy()
+    renderWithMantine(<OfflineBanner inline message="Hors ligne : enregistrez au retour du réseau" />)
+    expect(screen.getByText('Hors ligne : enregistrez au retour du réseau')).toBeTruthy()
+  })
+
+  it('fiche d’intervention hors ligne : « enregistrez au retour du réseau » (décision de Simon du 2026-12-30)', () => {
+    Object.defineProperty(window.navigator, 'onLine', { value: false, writable: true, configurable: true })
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    renderWithMantine(<InterventionStepperShell title="Intervention" stepError={null} footer={null}><p>saisie</p></InterventionStepperShell>)
+    expect(screen.getByText('Hors ligne : enregistrez au retour du réseau')).toBeTruthy()
+    vi.unstubAllGlobals()
   })
 
   it('« De retour en ligne » pendant 3 s, puis plus rien', () => {

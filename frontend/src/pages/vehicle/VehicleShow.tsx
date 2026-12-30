@@ -171,7 +171,8 @@ const VehicleShowContent = () => {
     // If the vehicle is not found, show an error
     if(showResponse.error?.statusCode === 404) return <ErrorComponent errorMessage={"Le vehicule n'existe pas ou n'est pas accessible"}/>;
     // Sans réseau et sans fiche en cache (story 6.2)
-    if(isWaitingForNetwork(showResponse)) return <><PageBar title="Véhicule" crumbs={[{label: "Véhicules", to: "/vehicle"}]} onBack={goBack}/><NeedsNetwork/></>;
+    const wait = isWaitingForNetwork(showResponse);
+    if(wait) return <><PageBar title="Véhicule" crumbs={[{label: "Véhicules", to: "/vehicle"}]} onBack={goBack}/><NeedsNetwork slow={wait === "slow"}/></>;
 
     return (
         <>
