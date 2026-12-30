@@ -30,6 +30,7 @@ import { useGetToPath, useGo} from "@refinedev/core";
 import {MantineSpacing} from "@mantine/core/lib/core";
 import {GroupProps} from "@mantine/core/lib/components/Group/Group";
 import {OfflineListNote} from "../network/OfflineListNote";
+import {useOfflinePagination} from "../network/useOfflinePagination";
 import {useOnlineStatus} from "../../hooks/garage/useOnlineStatus";
 /*
 Ce composant donne une datable triable avec un champ de recherche et la logique de tri intégré.
@@ -152,6 +153,7 @@ function ContractTable<T extends BaseRecord>({
         },
     });
 
+    const pagination = useOfflinePagination(tableQueryResult, currentPage, setCurrentPage);
     let data = tableQueryResult?.data?.data ?? [];
 
 
@@ -265,14 +267,16 @@ function ContractTable<T extends BaseRecord>({
                     onSortStatusChange={setSortStatus}
 
                     totalRecords={tableQueryResult.data?.total ?? 0}
-                    page={currentPage}
-                    onPageChange={setCurrentPage}
+                    page={pagination.page}
+                    onPageChange={pagination.onPageChange}
                     recordsPerPage={apiPageSize}
 
                     paginationText={smallerThanMd ? ({from, to, totalRecords}) => <></> : undefined}
                     paginationSize={smallerThanMd ? "xs" : undefined}
 
                     style = {styles?.datatable}
+                    // Sans réseau : pagination grisée, on ne change plus de page (story 6.2)
+                    styles={pagination.paginationStyle ? {pagination: pagination.paginationStyle} : undefined}
                     onRowClick={rowClickHandler}
 
                     {...othersProps}
