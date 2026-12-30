@@ -3,6 +3,8 @@ import { IconAlertTriangle, IconCalendar, IconPhoto, IconTool, IconTrash } from 
 import { plural } from '../../../constants'
 import { useOnlineStatus } from '../../../hooks/garage/useOnlineStatus'
 import { SHEET_KINDS, SheetKind } from './sheetKinds'
+import { NetworkErrorAlert } from '../../network/NetworkErrorAlert'
+import { NetworkFailure } from '../../../utils/networkError'
 
 type WithPhotos = { photos: unknown[] }
 
@@ -29,12 +31,14 @@ type Props = {
   author?: string
   isDeleting: boolean
   error?: string | null
+  /** Échec réseau (story 6.2) : « Réponse non reçue » invite à réessayer, sans risque pour une suppression. */
+  failure?: NetworkFailure | null
   onCancel: () => void
   onConfirm: () => void
 }
 
 /** « Supprimer l'intervention ? » / « Supprimer le contrôle ? » : confirmation avant de supprimer une fiche ouverte (irréversible). */
-export function DeleteSheetConfirm({ opened, kind, imat, content, author, isDeleting, error, onCancel, onConfirm }: Props) {
+export function DeleteSheetConfirm({ opened, kind, imat, content, author, isDeleting, error, failure, onCancel, onConfirm }: Props) {
   const isOnline = useOnlineStatus()
   const losses = sheetLosses(content)
   const isInspection = kind === 'inspection'
@@ -81,6 +85,7 @@ export function DeleteSheetConfirm({ opened, kind, imat, content, author, isDele
         <Text>Cette action est définitive.</Text>
         {!isOnline && <Text c="dimmed" size="sm">Hors ligne : la suppression sera possible au retour de la connexion.</Text>}
         {error && <Text c="red.8" size="sm" role="alert">{error}</Text>}
+        <NetworkErrorAlert failure={failure} pending={isDeleting} unknownMessage="La suppression est peut-être passée. Réessayez." />
         <Group grow>
           <Button variant="default" mih={48} onClick={onCancel} disabled={isDeleting}>Annuler</Button>
           <Button color="red.8" mih={48} onClick={onConfirm} loading={isDeleting} disabled={!isOnline}>Supprimer</Button>

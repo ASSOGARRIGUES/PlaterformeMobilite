@@ -24,6 +24,7 @@ import { TechnicalControl } from '../../../types/garage'
 import { Vehicle } from '../../../types/vehicle'
 import { DefectSeverityEnum, TechnicalControlResultEnum } from '../../../types/schema.d'
 import { useReturnTo } from '../../../hooks/useReturnTo'
+import { isWaitingForNetwork, NeedsNetwork } from '../../../components/network/NeedsNetwork'
 
 const RESULT_HINT: Record<TechnicalControlResultEnum, string> = {
   [TechnicalControlResultEnum.favorable]: 'Aucune défaillance majeure ni critique',
@@ -55,6 +56,8 @@ const TechnicalControlShow = () => {
   const back = () => returnTo(`/vehicle/${vehicleId}?tab=technical-controls`)
   if (!control) {
     const loadingBar = <PageBar title="Contrôle technique" onBack={back} refreshable={false} />
+    const wait = isWaitingForNetwork(queryResult)
+    if (wait) return <>{loadingBar}<NeedsNetwork slow={wait === 'slow'} /></>
     return queryResult.isError ? (
       <Stack align="center" gap="md" p="lg" ta="center">
         {loadingBar}

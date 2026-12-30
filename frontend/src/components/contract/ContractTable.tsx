@@ -29,6 +29,9 @@ import {useDebouncedValue, useMediaQuery} from "@mantine/hooks";
 import { useGetToPath, useGo} from "@refinedev/core";
 import {MantineSpacing} from "@mantine/core/lib/core";
 import {GroupProps} from "@mantine/core/lib/components/Group/Group";
+import {OfflineListNote} from "../network/OfflineListNote";
+import {useOfflinePagination} from "../network/useOfflinePagination";
+import {useOnlineStatus} from "../../hooks/garage/useOnlineStatus";
 /*
 Ce composant donne une datable triable avec un champ de recherche et la logique de tri intégré.
 Les columns triable et recherchable sont les colones avec l'attribut (sortable: true).
@@ -122,6 +125,7 @@ function ContractTable<T extends BaseRecord>({
         setShowArchived(defaultArchived)
     }, [defaultArchived]);
 
+    const isOnline = useOnlineStatus();
     const {
         tableQueryResult,
         current: currentPage,
@@ -131,6 +135,8 @@ function ContractTable<T extends BaseRecord>({
         setFilters,
     } = useTable<T, HttpError>({
         resource: "contract",
+        // Hors ligne : au changement de filtre ou de page, les résultats précédents restent affichés (story 6.2)
+        queryOptions: {keepPreviousData: !isOnline},
         syncWithLocation: syncWithLocation === undefined ? true : syncWithLocation,
         pagination: { pageSize: pageSize },
         sorters: {
@@ -147,6 +153,7 @@ function ContractTable<T extends BaseRecord>({
         },
     });
 
+    const pagination = useOfflinePagination(tableQueryResult, currentPage, setCurrentPage);
     let data = tableQueryResult?.data?.data ?? [];
 
 
@@ -243,6 +250,8 @@ function ContractTable<T extends BaseRecord>({
 
             {secondBarNodes}
 
+            <OfflineListNote query={tableQueryResult}/>
+
             <Box style={{
                 flex: "1 1 auto",
                 overflow: "hidden"
@@ -258,14 +267,16 @@ function ContractTable<T extends BaseRecord>({
                     onSortStatusChange={setSortStatus}
 
                     totalRecords={tableQueryResult.data?.total ?? 0}
-                    page={currentPage}
-                    onPageChange={setCurrentPage}
+                    page={pagination.page}
+                    onPageChange={pagination.onPageChange}
                     recordsPerPage={apiPageSize}
 
                     paginationText={smallerThanMd ? ({from, to, totalRecords}) => <></> : undefined}
                     paginationSize={smallerThanMd ? "xs" : undefined}
 
                     style = {styles?.datatable}
+                    // Sans réseau : pagination grisée, on ne change plus de page (story 6.2)
+                    styles={pagination.paginationStyle ? {pagination: pagination.paginationStyle} : undefined}
                     onRowClick={rowClickHandler}
 
                     {...othersProps}

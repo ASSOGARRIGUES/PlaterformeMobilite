@@ -1,7 +1,8 @@
 import {SaveButton, UseModalFormReturnType} from "@refinedev/mantine";
+import {useFormNetwork} from "../network/useFormNetwork";
 import React from "react";
 import {BaseRecord, HttpError} from "@refinedev/core";
-import {Autocomplete, Box, Group, Input, LoadingOverlay, Modal, NumberInput, Select, TextInput} from "@mantine/core";
+import {Autocomplete, Box, Group, Input, LoadingOverlay, Modal, NumberInput, Select, TextInput, Fieldset} from "@mantine/core";
 import {VehicleTransformedFields, VehicleWritableFields} from "../../types/vehicle";
 import {FuelTypeEnum, TransmissionEnum, VehicleTypeEnum} from "../../types/schema.d";
 import AvatarUpload from "./AvatarUpload";
@@ -35,9 +36,15 @@ const VehicleModal: React.FC<
 
     const imat_in_id = useId();
 
+    // Story 6.2 : pas de voile sans fin hors ligne ; message réseau au-dessus du bouton
+    const network = useFormNetwork(refineCore, "L'enregistrement est peut-être passé. Vérifiez la liste des véhicules avant de recommencer.");
+
     return (
         <Modal opened={visible} onClose={close} title={title} size="lg">
-            <LoadingOverlay visible={refineCore.formLoading} overlayProps={{blur:2}} />
+            <LoadingOverlay visible={network.overlay} overlayProps={{blur:2}} />
+            {network.unavailable}
+            {/* Fiche pas lue faute de réseau : rien à modifier ni à envoyer, sinon des champs vides écraseraient la fiche */}
+            <Fieldset variant="unstyled" disabled={network.blocked}>
 
             {/*<FileInput label="Photo" {...getInputProps("photo")} error={errors.photo} />*/}
             <AvatarUpload {...getInputProps("photo")}/>
@@ -65,9 +72,11 @@ const VehicleModal: React.FC<
             </Group>
 
             <NumberInput label="Kilometrage" {...getInputProps("kilometer")} error={errors.kilometer} />
+            {network.alert}
             <Box mt={8} style={{ display: "flex", justifyContent: "flex-end" }}>
                 <SaveButton {...saveButtonProps} />
             </Box>
+            </Fieldset>
         </Modal>
     );
 

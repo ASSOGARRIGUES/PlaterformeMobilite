@@ -1,4 +1,4 @@
-import React, {CSSProperties} from "react";
+import React, {CSSProperties, useState} from "react";
 import { ThemedLayoutContextProvider } from "@refinedev/mantine";
 import Header from "./header";
 import {AppShell} from "@mantine/core";
@@ -7,7 +7,8 @@ import NavBar from "./sider";
 import {useThemedLayoutContext} from "@refinedev/mantine";
 import {ErrorBoundary} from "react-error-boundary";
 import ErrorFallback from "../ErrorFallback";
-import {OfflineBanner} from "../garage/OfflineBanner";
+import {InlineBannerContext, OFFLINE_BANNER_HEIGHT, OfflineBanner, useBannerState} from "../garage/OfflineBanner";
+import {NetworkGate} from "../network/NetworkGate";
 import {GarageBottomNav} from "../garage/GarageBottomNav";
 import {useLocation} from "react-router-dom";
 import {PAGE_HEIGHT, PageBarProvider, usePageRefreshable} from "./PageBar";
@@ -22,10 +23,6 @@ const isFocusedFlowPath = (pathname: string) =>
     // Formulaire d'un contrôle technique et son étape « Suivi d'entretien » : leur barre d'actions est collée en bas
     || /^\/vehicle\/\d+\/technical-control\/(create|\d+\/edit|\d+\/signalements)\/?$/.test(pathname);
 
-/** Pages de stepper (InterventionStepperShell) : elles affichent le bandeau « Hors ligne » dans leur flux. */
-const hasInlineOfflineBanner = (pathname: string) =>
-    /^\/garage\/(intervention|inspection)\/\d+(\/edit)?\/?$/.test(pathname);
-
 const LayoutContent: React.FC<RefineThemedLayoutV2Props> = ({Title, children}) => {
 
     const { siderCollapsed, mobileSiderOpen } = useThemedLayoutContext();
@@ -36,18 +33,24 @@ const LayoutContent: React.FC<RefineThemedLayoutV2Props> = ({Title, children}) =
     const isStandalone = useIsStandalone()
     const location = useLocation()
     const refreshable = usePageRefreshable()
+    // Fiche en cours (InterventionStepperShell) : le bandeau est dans son flux, pas sous la barre. Déclaré par la page, pas
+    // deviné par l'adresse : une intervention validée a la même adresse et n'a pas de bandeau à elle (story 6.2)
+    const [inlineBanner, setInlineBanner] = useState(false)
+    const bannerState = useBannerState()
+    const bannerHeight = !inlineBanner && bannerState !== 'online' ? `${OFFLINE_BANNER_HEIGHT}px` : '0px'
 
     const isPWAMobile = isMobile && isStandalone
     const showBottomNav = isPWAMobile && !isFocusedFlowPath(location.pathname)
 
     const headerHeight = `calc(${isMobile ? 52 : 56}px + env(safe-area-inset-top))`;
     const bottomNavHeight = 'calc(64px + env(safe-area-inset-bottom))';
-    const pagePadding = hasInlineOfflineBanner(location.pathname) && isMobile ? '0px' : isMobile ? '12px' : '16px';
+    const pagePadding = inlineBanner && isMobile ? '0px' : isMobile ? '12px' : '16px';
 
-    const pageHeight = `calc(var(--viewport-height) - ${headerHeight} - ${pagePadding} - ${showBottomNav ? bottomNavHeight : '0px'})`;
+    const pageHeight = `calc(var(--viewport-height) - ${headerHeight} - ${pagePadding} - ${bannerHeight} - ${showBottomNav ? bottomNavHeight : '0px'})`;
 
     return (
-        <div style={{'--page-bar-height': headerHeight, '--page-height': pageHeight} as CSSProperties}>
+        <InlineBannerContext.Provider value={setInlineBanner}>
+        <div style={{'--page-bar-height': headerHeight, '--offline-banner-height': bannerHeight, '--page-height': pageHeight} as CSSProperties}>
             <AppShell
                 layout="alt"
                 header={{height: headerHeight, offset: false}}
@@ -61,10 +64,10 @@ const LayoutContent: React.FC<RefineThemedLayoutV2Props> = ({Title, children}) =
                     pt={`calc(${headerHeight} + ${pagePadding})`}
                     style={{backgroundColor: "var(--mantine-color-scheme-dark)", minHeight: "var(--viewport-height)"}}
                 >
-                    {!hasInlineOfflineBanner(location.pathname) && <OfflineBanner />}
+                    {!inlineBanner && <OfflineBanner />}
                     <ErrorBoundary FallbackComponent={ErrorFallback}>
                         <PullToRefresh enabled={isMobile && refreshable} style={{paddingRight: 8, paddingLeft: 8, minHeight: PAGE_HEIGHT}}>
-                            {children}
+                            <NetworkGate>{children}</NetworkGate>
                         </PullToRefresh>
                     </ErrorBoundary>
 
@@ -78,6 +81,7 @@ const LayoutContent: React.FC<RefineThemedLayoutV2Props> = ({Title, children}) =
 
             </AppShell>
         </div>
+        </InlineBannerContext.Provider>
     );
 };
 

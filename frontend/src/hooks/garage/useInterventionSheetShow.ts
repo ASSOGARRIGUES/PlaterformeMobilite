@@ -1,5 +1,6 @@
 import { useShow } from '@refinedev/core'
 import { InterventionSheet } from '../../types/garage'
+import { isWaitingForNetwork } from '../../components/network/NeedsNetwork'
 
 /** Lecture seule d'une fiche d'intervention validée (story 2.7). */
 export function useInterventionSheetShow(sheetId: number) {
@@ -11,5 +12,6 @@ export function useInterventionSheetShow(sheetId: number) {
     sheet,
     vehicle,
     isLoading: queryResult.isLoading,
+    waitingForNetwork: isWaitingForNetwork(queryResult),
   }
 }

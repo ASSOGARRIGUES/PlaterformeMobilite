@@ -9,6 +9,7 @@ import {EndWarningOutcome, reportEndWarning, SeenWarnings} from "../utils/report
 import {getErrorBody} from "../utils/apiError";
 import useAccessControl from "./useAccessControl";
 import useRefreshContractData from "./contract/useRefreshContractData";
+import {networkFailure} from "../utils/networkError";
 
 const NOTIFICATION_ID = "contract-ended";
 
@@ -161,6 +162,12 @@ const useEndContractForm = () => {
                 refreshContractData();
             } else if(Object.keys(fieldErrors).length > 0) {
                 form.setErrors(fieldErrors as Record<string, string[]>);
+            } else if(networkFailure(error) === "unknown") {
+                // Réponse perdue : la clôture est peut-être passée, la page derrière est relue (story 6.2)
+                setRefusal({message: "Réponse non reçue. La clôture est peut-être passée. Vérifiez le contrat avant de recommencer.", final: false});
+                refreshContractData();
+            } else if(networkFailure(error) === "not_sent") {
+                setRefusal({message: "Pas de réseau. Rien n'a été enregistré. Réessayez quand il revient.", final: false});
             } else {
                 setRefusal({message: "La clôture n'a pas été enregistrée. Vérifiez la connexion et réessayez.", final: false});
             }

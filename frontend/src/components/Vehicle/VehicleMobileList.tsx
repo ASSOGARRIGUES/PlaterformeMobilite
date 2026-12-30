@@ -11,6 +11,7 @@ import PlateText from './PlateText'
 import VehicleTodo, { isBlockedAway } from './VehicleTodo'
 import CanAccess from '../CanAccess'
 import { useVehicleScanField } from '../../hooks/vehicle/useVehicleScanField'
+import { OfflineListNote } from '../network/OfflineListNote'
 
 type Props = {
   /** Tri par défaut (champ de l'API), comme sur PC. */
@@ -38,7 +39,7 @@ const VehicleMobileList = ({ sortField, withTodo, onTotalChange, onAdd }: Props)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch])
 
-  const { data, isLoading, isError, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteList<Vehicle>({
+  const { data, isLoading, isError, fetchStatus, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useInfiniteList<Vehicle>({
     resource: 'vehicle',
     pagination: { pageSize: PAGE_SIZE },
     sorters: [{ field: sortField, order: 'asc' }],
@@ -66,6 +67,9 @@ const VehicleMobileList = ({ sortField, withTodo, onTotalChange, onAdd }: Props)
         <Button variant="light" color="red" onClick={() => void refetch()}>Réessayer</Button>
       </Alert>
     )
+  } else if (isLoading && fetchStatus === 'paused') {
+    // Sans réseau et rien en cache : un message court, jamais un chargement sans fin (story 6.2)
+    content = <OfflineListNote query={{ fetchStatus }} />
   } else if (isLoading) {
     content = <Skeleton height={320} radius="md" />
   } else if (vehicles.length === 0) {

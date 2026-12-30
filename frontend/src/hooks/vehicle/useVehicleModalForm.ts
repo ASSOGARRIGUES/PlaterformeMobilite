@@ -1,4 +1,5 @@
 import {BaseKey, FormAction, HttpError, RedirectAction, useList} from "@refinedev/core";
+import {unlessNetworkError} from "../../components/network/NetworkErrorAlert";
 import {ShortVehicle, Vehicle, VehicleTransformedFields, VehicleWritableFields} from "../../types/vehicle";
 import {FuelTypeEnum, TransmissionEnum, VehicleTypeEnum} from "../../types/schema.d";
 import {useModalForm} from "@refinedev/mantine";
@@ -97,7 +98,7 @@ const useVehicleModalForm = ({action, redirect=false}: {action: FormAction | und
     const modalForm: UseModalFormReturnType<BaseRecord, HttpError, VehicleWritableFields, VehicleTransformedFields> = useModalForm({
         //Provide a default id of 0 to avoid warning in the console (about missing id when provided explicit resource)
         //Id is pass through the show method anyway.
-        refineCoreProps: {resource:"vehicle", action: action, redirect: redirect},
+        refineCoreProps: {resource:"vehicle", action: action, redirect: redirect, errorNotification: unlessNetworkError},
         initialValues,
         validate: validate,
         validateInputOnBlur: true,

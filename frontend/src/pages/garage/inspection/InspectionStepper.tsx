@@ -24,6 +24,7 @@ import { SheetGone } from '../../../components/garage/start/SheetGone'
 import { useWearInput } from '../../../hooks/garage/useWearInput'
 import { closeMaintenanceConfirmation, isMaintenanceConfirmationOpen } from '../../../hooks/garage/useBlockingPanel'
 import { INSPECTION_STEP_COUNT, INSPECTION_STEP_LABELS, WEAR_STEP } from '../../../hooks/garage/inspectionStepperUtils'
+import { NeedsNetwork } from '../../../components/network/NeedsNetwork'
 
 dayjs.extend(relativeTime)
 dayjs.locale('fr')
@@ -106,6 +107,7 @@ const InspectionStepper = () => {
   }
 
   if (s.isLoading && !s.isExpired) {
+    if (s.waitingForNetwork) return <NeedsNetwork slow={s.waitingForNetwork === 'slow'} />
     return (
       <Center h="60vh">
         <Loader />

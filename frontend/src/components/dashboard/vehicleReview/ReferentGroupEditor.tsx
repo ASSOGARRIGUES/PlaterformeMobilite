@@ -29,7 +29,7 @@ const ReferentGroupEditor = ({onChange} : {onChange: (groups:ReferentGroup[]) =>
     }, [groupsData, actionId]);
 
 
-    const {data, isLoading} = useList<User>({
+    const {data, isLoading, fetchStatus} = useList<User>({
         resource: "referent",
         pagination: {pageSize: 30},
         filters: [
@@ -111,7 +111,8 @@ const ReferentGroupEditor = ({onChange} : {onChange: (groups:ReferentGroup[]) =>
             key={group.id}
             referentGroup={group}
             referentData={referentOptions}
-            isLoading={isLoading}
+            // Sans réseau : pas de rond sans fin (story 6.2)
+            isLoading={isLoading && fetchStatus !== "paused"}
             onDelete={groupDelete}
             onChange={groupChange}
         />)

@@ -1,15 +1,17 @@
 import {Contract, ContractPaymentSummary} from "../../types/contract";
 import {useApiUrl, useCustom} from "@refinedev/core";
-import {Skeleton} from "@mantine/core";
+import {Skeleton, Text} from "@mantine/core";
 import usePaymentSummary from "../../hooks/contract/usePaymentSummary";
 
 const PaymentSummary = ({contract}: {contract: Contract}) => {
 
 
-    const {data, isLoading} = usePaymentSummary({contract})
+    const {data, isLoading, fetchStatus} = usePaymentSummary({contract})
 
     const remaining = data?.total_due && data?.payments_sum ?  data?.total_due - data?.payments_sum : "---"
 
+    // Sans réseau et rien en cache : un message court, jamais un chargement sans fin (story 6.2)
+    if (isLoading && fetchStatus === "paused") return <Text size="sm" c="dimmed">Montants indisponibles sans réseau.</Text>
     if (isLoading) return <Skeleton height={50} />
 
     return (

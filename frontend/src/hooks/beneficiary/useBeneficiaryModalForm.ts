@@ -1,4 +1,5 @@
 import {Beneficiary, BeneficiaryWritableFields} from "../../types/beneficiary";
+import {unlessNetworkError} from "../../components/network/NetworkErrorAlert";
 import {useModalForm} from "@refinedev/mantine";
 import {FormAction} from "@refinedev/core";
 import {BaseRecord, HttpError, RedirectAction} from "@refinedev/core/dist";
@@ -91,7 +92,7 @@ const useBeneficiaryModalForm = ({action, redirect=false}: {action: FormAction |
     const modalForm = useModalForm<BaseRecord,HttpError,BeneficiaryWritableFields>({
         //Provide a default id of 0 to avoid warning in the console (about missing id when provided explicit resource)
         //Id is pass through the show method anyway.
-        refineCoreProps: {resource:"beneficiary", action: action, redirect: redirect },
+        refineCoreProps: {resource:"beneficiary", action: action, redirect: redirect, errorNotification: unlessNetworkError },
         initialValues,
         validate: validate,
         transformValues: (values) => ({

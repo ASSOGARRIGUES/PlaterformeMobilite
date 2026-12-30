@@ -41,6 +41,7 @@ import { InspectionSheet, MileageEntry } from '../../../types/garage'
 import dayjs from 'dayjs'
 import { IconEnum } from '../../../types/schema.d'
 import { useReturnTo } from '../../../hooks/useReturnTo'
+import { isWaitingForNetwork, NeedsNetwork } from '../../../components/network/NeedsNetwork'
 
 type Origin = 'vehicle' | 'contract'
 
@@ -71,6 +72,8 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
   const back = () => returnTo(`/${origin}/${originId}?tab=inspections`)
   if (!sheet || !config) {
     const bar = <PageBar title="Contrôle" onBack={back} refreshable={false} />
+    const wait = isWaitingForNetwork(queryResult)
+    if (wait) return <>{bar}<NeedsNetwork slow={wait === 'slow'} /></>
     return configError || queryResult.isError ? (
       <Stack align="center" gap="md" p="lg" ta="center">
         {bar}

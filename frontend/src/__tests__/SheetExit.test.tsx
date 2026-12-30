@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest'
 import { render, renderHook, screen, cleanup, fireEvent, act, waitFor } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
 // ── Faux Refine : fiche, droits et envois pilotés par chaque test ──
@@ -16,6 +17,7 @@ const showOptions = vi.fn()
 let sheet: Record<string, unknown> | undefined
 let loadError: unknown = null
 let permissions: string[] = []
+let rights: 'known' | 'loading' | 'failed' = 'known'
 let openSheets: unknown[] = []
 let query: Record<string, unknown> = {}
 let catalog: Record<string, unknown> = {}
@@ -28,10 +30,13 @@ vi.mock('@refinedev/core', () => ({
     showOptions(options)
     return { queryResult: { data: sheet && { data: sheet }, isLoading: !sheet && !loadError, isError: !!loadError, error: loadError, refetch, ...query } }
   },
-  useCustom: ({ url }: { url: string }) => ({
-    data: { data: url.endsWith('/config/') ? { wear_critical_threshold: 2, wear_alert_threshold: 5 } : url.endsWith('/whoami/') ? { permissions } : [] },
-    isLoading: false, isInitialLoading: false, isError: false, refetch: vi.fn(),
-  }),
+  useCustom: ({ url }: { url: string }) => url.endsWith('/whoami/') && rights !== 'known'
+    // Droits pas encore lus, ou introuvables (story 6.2)
+    ? { data: undefined, isLoading: true, isInitialLoading: rights === 'loading', isError: rights === 'failed', fetchStatus: rights === 'failed' ? 'idle' : 'fetching', refetch: vi.fn() }
+    : {
+      data: { data: url.endsWith('/config/') ? { wear_critical_threshold: 2, wear_alert_threshold: 5 } : url.endsWith('/whoami/') ? { permissions } : [] },
+      isLoading: false, isInitialLoading: false, isError: false, refetch: vi.fn(),
+    },
   useList: ({ resource, filters = [] }: { resource: string; filters?: { field: string; value: unknown }[] }) => ({
     data: { data: filters.some((filter) => filter.value === 'open') ? openSheets : [] }, isLoading: false, isError: false, refetch: vi.fn(),
     ...(resource === 'garage/task-catalog' && catalog),
@@ -96,6 +101,7 @@ beforeEach(() => {
   query = {}
   catalog = {}
   permissions = ['garage.manage_intervention', 'garage.manage_inspection']
+  rights = 'known'
   window.history.replaceState(null, '')
 })
 afterEach(cleanup)
@@ -107,9 +113,11 @@ const KINDS = [
 
 const open = (Page: () => JSX.Element | null) =>
   render(
-    <MantineProvider>
-      <MemoryRouter initialEntries={['/fiche/9']}><Routes><Route path="/fiche/:id" element={<Page />} /><Route path="*" element={<p>ailleurs</p>} /></Routes></MemoryRouter>
-    </MantineProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MantineProvider>
+        <MemoryRouter initialEntries={['/fiche/9']}><Routes><Route path="/fiche/:id" element={<Page />} /><Route path="*" element={<p>ailleurs</p>} /></Routes></MemoryRouter>
+      </MantineProvider>
+    </QueryClientProvider>,
   )
 const button = (name: string | RegExp) => screen.findByRole('button', { name })
 const click = async (name: string | RegExp) => { fireEvent.click(await button(name)) }
@@ -154,6 +162,37 @@ describe.each(KINDS)('sortir d’une fiche en cours : $kind (story 5.6)', ({ kin
     expect(go).toHaveBeenCalledWith({ to: '/garage' })
   })
 
+  it('droits en chargement ou introuvables (hors ligne) : la question s’ouvre sans « Supprimer » ; refusés : ✕ ferme (story 6.2)', async () => {
+    for (const state of ['loading', 'failed'] as const) {
+      rights = state
+      sheet = make({ current_step: 2 })
+      open(Page)
+      await click('Fermer')
+      const names = (await screen.findByRole('dialog')).querySelectorAll('button')
+      expect([...names].map((item) => item.textContent)).toEqual(['Garder pour plus tard', 'Continuer la saisie'])
+      expect(go).not.toHaveBeenCalled()
+      cleanup()
+    }
+    rights = 'known'
+    permissions = []
+    sheet = make()
+    open(Page)
+    await click('Fermer')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(go).toHaveBeenCalledWith({ to: '/garage' })
+  })
+
+  it('hors ligne : « Suivant » échoue tout de suite, puis ✕ ouvre « Quitter la fiche ? » (story 6.2)', async () => {
+    sheet = make()
+    open(Page)
+    fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
+    update.mockRejectedValueOnce({ message: "Pas de réseau. Rien n'a été enregistré.", statusCode: 'ERR_NETWORK', network: 'not_sent' })
+    await click('Suivant')
+    expect(await screen.findByText(/La connexion a échoué/)).toBeTruthy()
+    await click('Fermer')
+    expect(await button('Garder pour plus tard')).toBeTruthy()
+  })
+
   it('garder sans rien à envoyer : aucune requête, même hors ligne', async () => {
     online = false
     sheet = make()
@@ -165,24 +204,27 @@ describe.each(KINDS)('sortir d’une fiche en cours : $kind (story 5.6)', ({ kin
     expect(mutate).not.toHaveBeenCalled()
   })
 
-  it('garder envoie le kilométrage ; hors ligne ou en échec, on reste avec un message', async () => {
+  it('garder envoie le kilométrage ; hors ligne, réponse perdue ou en échec, on reste avec un message', async () => {
     sheet = make()
     open(Page)
     fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
     await click('Fermer')
-    online = false
+    // Story 6.2 : hors ligne, l'envoi est refusé avant de partir (intercepteur d'axios)
+    update.mockRejectedValueOnce({ message: "Pas de réseau. Rien n'a été enregistré.", statusCode: 'ERR_NETWORK', network: 'not_sent' })
     await click('Garder pour plus tard')
-    expect((await screen.findByRole('alert')).textContent).toContain("Impossible d'enregistrer")
-    expect(update).not.toHaveBeenCalled()
-    online = true
-    update.mockRejectedValueOnce({ message: 'Network Error', statusCode: 'ERR_NETWORK' })
+    expect((await screen.findByRole('alert')).textContent).toContain("Rien n'a été enregistré")
+    // Réponse perdue : peut-être enregistré, pas d'invitation à réessayer (doublons)
+    update.mockRejectedValueOnce({ message: 'Réponse non reçue.', statusCode: 'ERR_NETWORK', network: 'unknown' })
     await click('Garder pour plus tard')
-    await waitFor(() => expect(update).toHaveBeenCalledOnce())
-    expect((await screen.findByRole('alert')).textContent).toContain("Impossible d'enregistrer")
+    await waitFor(() => expect((screen.getByRole('alert')).textContent).toContain('Réponse non reçue'))
+    expect(screen.getByRole('alert').textContent).not.toContain("Rien n'a été enregistré")
+    update.mockRejectedValueOnce({ statusCode: 502, response: { status: 502 } })
+    await click('Garder pour plus tard')
+    await waitFor(() => expect((screen.getByRole('alert')).textContent).toContain("Impossible d'enregistrer"))
     expect(go).not.toHaveBeenCalled()
     await click('Garder pour plus tard')
     await waitFor(() => expect(go).toHaveBeenCalledWith({ to: '/garage' }))
-    expect(update.mock.calls[1][0].values).toMatchObject({ start_mileage: 1300 })
+    expect(update.mock.calls[3][0].values).toMatchObject({ start_mileage: 1300 })
   })
 
   it('une saisie refusée ferme la question et montre l’erreur sur la fiche', async () => {
@@ -313,10 +355,13 @@ describe('intervention : garder', () => {
   it('ouverte hors ligne : la saisie survit au retour du réseau', async () => {
     sheet = intervention()
     query = { fetchStatus: 'paused', isFetchedAfterMount: false }
+    const client = new QueryClient()
     const page = () => (
-      <MantineProvider>
-        <MemoryRouter initialEntries={['/fiche/9']}><Routes><Route path="/fiche/:id" element={<InterventionStepper />} /></Routes></MemoryRouter>
-      </MantineProvider>
+      <QueryClientProvider client={client}>
+        <MantineProvider>
+          <MemoryRouter initialEntries={['/fiche/9']}><Routes><Route path="/fiche/:id" element={<InterventionStepper />} /></Routes></MemoryRouter>
+        </MantineProvider>
+      </QueryClientProvider>
     )
     const { rerender } = render(page())
     fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
@@ -388,6 +433,24 @@ describe('contrôle : garder', () => {
     expect(mutate.mock.calls[0][0]).toMatchObject({ url: 'http://api/garage/inspection/9/damages/4/', method: 'patch', values: { description: 'Rayure profonde' } })
   })
 
+  it('réseau perdu en cours d’envoi : « une partie est enregistrée », jamais « rien n’a été enregistré » (story 6.2)', async () => {
+    sheet = inspection({ current_step: 5, damages: [{ id: 4, description: 'Rayure', photos: [] }, { id: 5, description: 'Choc', photos: [] }], road_test_done: true })
+    open(InspectionStepper)
+    fireEvent.change(await screen.findByDisplayValue('Rayure'), { target: { value: 'Rayure profonde' } })
+    fireEvent.change(screen.getByDisplayValue('Choc'), { target: { value: 'Choc arrière' } })
+    await click('Retour')
+    await waitFor(() => expect(update).toHaveBeenCalledOnce())
+    mutate.mockResolvedValueOnce({ data: { id: 4, description: 'Rayure profonde', photos: [] } })
+    mutate.mockRejectedValueOnce({ message: "Pas de réseau. Rien n'a été enregistré.", statusCode: 'ERR_NETWORK', network: 'not_sent' })
+    await click('Fermer')
+    await click('Garder pour plus tard')
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Une partie de la fiche est enregistrée')
+    expect(alert.textContent).not.toContain("Rien n'a été enregistré")
+    expect(go).not.toHaveBeenCalled()
+  })
+
   it('dégât sans description : la question se ferme, l’erreur est à l’étape Dégâts', async () => {
     sheet = inspection({ current_step: 5, damages: [{ id: 4, description: 'Rayure', photos: [] }] })
     open(InspectionStepper)
@@ -443,5 +506,49 @@ describe('useFreshSheet', () => {
     expect(result.current).toBe(data.data)
     rerender(fetching)
     expect(result.current).toBe(data.data)
+  })
+  it('intervention (`fromServer`) : jamais le cache après une relecture ratée ou coupée ; hors ligne, le cache sert', () => {
+    const fromServer = (props: Record<string, unknown>) => useFreshSheet(props, { fromServer: true })
+    const { result, rerender } = renderHook(fromServer, { initialProps: fetching as Record<string, unknown> })
+    expect(result.current).toBeUndefined()
+    // « Réessayer » : la relecture est coupée puis relancée, la requête repasse un instant au repos avec le cache
+    rerender({ data, fetchStatus: 'idle', isFetchedAfterMount: false })
+    expect(result.current).toBeUndefined()
+    // Délai dépassé : échec, le cache reste là mais ne sert pas
+    rerender({ data, fetchStatus: 'idle', isFetchedAfterMount: true, isError: true })
+    expect(result.current).toBeUndefined()
+    rerender({ data, fetchStatus: 'idle', isFetchedAfterMount: true, isError: false })
+    expect(result.current).toBe(data.data)
+    const offline = renderHook(fromServer, { initialProps: { ...fetching, fetchStatus: 'paused' } as Record<string, unknown> })
+    expect(offline.result.current).toBe(data.data)
+  })
+})
+
+describe('intervention, serveur lent (décision de Simon du 2026-12-30)', () => {
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('fiche en cache : attend le serveur, puis « Le chargement est long » au bout de 8 s, « Réessayer » relit', async () => {
+    sheet = intervention()
+    query = { fetchStatus: 'fetching', isFetchedAfterMount: false }
+    open(InterventionStepper)
+    await act(() => vi.advanceTimersByTimeAsync(7500))
+    expect(screen.queryByText('Le chargement est long')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Suivant/ })).toBeNull()
+    await act(() => vi.advanceTimersByTimeAsync(600))
+    expect(screen.getByText('Le chargement est long')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }))
+    await waitFor(() => expect(refetch).toHaveBeenCalled())
+    // Le compteur repart : 8 s de plus avant de le redire
+    expect(screen.queryByText('Le chargement est long')).toBeNull()
+  })
+
+  it('relecture en échec sans réponse : le message tout de suite, jamais la fiche du cache', async () => {
+    sheet = intervention()
+    loadError = { statusCode: 'ECONNABORTED' }
+    query = { fetchStatus: 'idle', isFetchedAfterMount: true }
+    open(InterventionStepper)
+    expect(await screen.findByText('Le chargement est long')).toBeTruthy()
+    expect(screen.queryByText(/Impossible de charger/)).toBeNull()
   })
 })

@@ -15,11 +15,11 @@ export function useInspectionList(scope: Scope, { page = 1, pageSize = INSPECTIO
     scope.vehicleId !== undefined
       ? { field: 'vehicle', operator: 'eq' as const, value: scope.vehicleId }
       : { field: 'contract', operator: 'eq' as const, value: scope.contractId }
-  const { data, isLoading, isError, isFetching, refetch } = useList<InspectionSheet>({
+  const { data, isLoading, isError, isFetching, isPreviousData, fetchStatus, refetch } = useList<InspectionSheet>({
     resource: 'garage/inspection',
     filters: [scopeFilter, { field: 'status', operator: 'eq', value: 'validated' }],
     pagination: { current: page, pageSize },
     queryOptions: { keepPreviousData: true },
   })
-  return { sheets: data?.data ?? [], total: data?.total ?? 0, hasData: !!data, isLoading, isError, isFetching, refetch }
+  return { sheets: data?.data ?? [], total: data?.total ?? 0, hasData: !!data, isLoading, isError, isFetching, isPreviousData, fetchStatus, refetch }
 }

@@ -1,5 +1,6 @@
 import React from "react";
-import {Box, Divider, LoadingOverlay, Modal, NumberInput, Select, Stack, TextInput, Title} from "@mantine/core";
+import {useFormNetwork} from "../network/useFormNetwork";
+import {Box, Divider, LoadingOverlay, Modal, NumberInput, Select, Stack, TextInput, Title, Fieldset} from "@mantine/core";
 import {SaveButton} from "../SaveButton";
 import {PaymentModeEnum} from "../../types/schema.d";
 import {paymentModeLabelMap} from "../../constants";
@@ -21,9 +22,15 @@ const PaymentModal : React.FC<
 
     const paymentModeInputProps = getInputProps("mode");
 
+    // Story 6.2 : pas de voile sans fin hors ligne ; message réseau au-dessus du bouton
+    const network = useFormNetwork(refineCore, "L'enregistrement est peut-être passé. Vérifiez la liste des paiements avant de recommencer.");
+
     return (
         <Modal opened={visible} onClose={close} title={"Edition paiements"}>
-            <LoadingOverlay visible={refineCore.formLoading} overlayProps={{blur: 2}} />
+            <LoadingOverlay visible={network.overlay} overlayProps={{blur: 2}} />
+            {network.unavailable}
+            {/* Fiche pas lue faute de réseau : rien à modifier ni à envoyer, sinon des champs vides écraseraient la fiche */}
+            <Fieldset variant="unstyled" disabled={network.blocked}>
 
             <Stack>
                 <Stack>
@@ -42,6 +49,7 @@ const PaymentModal : React.FC<
                         <TextInput label="Numéro de chèque" {...getInputProps("check_number")} error={errors.check_number} withAsterisk/>
                     )}
 
+                    {network.alert}
                     <Box mt={8} style={{ display: "flex", justifyContent: "flex-end" }}>
                         <SaveButton {...saveButtonProps} />
                     </Box>
@@ -51,6 +59,7 @@ const PaymentModal : React.FC<
 
 
 
+            </Fieldset>
         </Modal>
     )
 

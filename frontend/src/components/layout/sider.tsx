@@ -27,6 +27,7 @@ import type { RefineThemedLayoutV2SiderProps } from "@refinedev/mantine";
 import {APP_TITLE, VERSION} from "../../constants";
 import CanAccess from "../CanAccess";
 import {PermissionType} from "../../types/PermissionType";
+import {confirmOfflineLogout} from "./confirmOfflineLogout";
 
 const defaultNavIcon = <IconList size={20} />;
 
@@ -176,7 +177,9 @@ const NavBar: React.FC<RefineThemedLayoutV2SiderProps> = ({
 
 
     const handleLogout = () => {
-        if (warnWhen) {
+        if (!navigator.onLine) {
+            confirmOfflineLogout(() => mutateLogout());
+        } else if (warnWhen) {
             const confirm = window.confirm(
                 t(
                     "warnWhenUnsavedChanges",

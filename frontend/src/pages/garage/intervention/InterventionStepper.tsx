@@ -28,6 +28,7 @@ import { useSheetExit } from '../../../hooks/garage/useSheetExit'
 import { closeMaintenanceConfirmation, isMaintenanceConfirmationOpen } from '../../../hooks/garage/useBlockingPanel'
 import { SheetExitDialogs } from '../../../components/garage/start/SheetExitDialogs'
 import { SheetGone } from '../../../components/garage/start/SheetGone'
+import { NeedsNetwork } from '../../../components/network/NeedsNetwork'
 
 // Même découpage 5 étapes sur mobile et desktop (cf. story 2.8 + revue mobile/desktop) : "Récapitulatif"
 // est une sous-vue locale de l'étape modèle 3 (cf. `recapView` ci-dessous) — le modèle persisté
@@ -44,6 +45,9 @@ const InterventionStepper = () => {
     sheet,
     vehicle,
     isLoading,
+    waitingForNetwork,
+    slowServer,
+    retrySlow,
     notFound,
     loadFailed,
     reload,
@@ -145,6 +149,9 @@ const InterventionStepper = () => {
 
   if (notFound) return <SheetGone kind="intervention" onHome={() => go({ to: '/garage' })} />
 
+  // Serveur lent ou injoignable, réseau présent : jamais la fiche du cache, jamais un rond sans fin (story 6.2)
+  if (slowServer) return <NeedsNetwork slow onRetry={retrySlow} />
+
   if (loadFailed) {
     return (
       <Stack align="center" gap="md" p="lg" ta="center">
@@ -156,6 +163,7 @@ const InterventionStepper = () => {
   }
 
   if (isLoading || !sheet || !vehicle) {
+    if (waitingForNetwork) return <NeedsNetwork slow={waitingForNetwork === 'slow'} />
     return (
       <Center h="60vh">
         <Loader />

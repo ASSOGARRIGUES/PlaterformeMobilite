@@ -12,6 +12,7 @@ import {
   countByFilter, filterRows, flattenDashboard, groupByVehicle, isBlockedAway, TASK_FILTERS, TaskFilter, TaskRow, VehicleGroup,
   vehicleUrl,
 } from './dashboardUtils'
+import { OfflineListNote } from '../../network/OfflineListNote'
 
 const hideMadKey = (userId: number) => `garage.dashboard.hideMad.${userId}`
 const REFRESH_MS = 5 * 60 * 1000
@@ -88,7 +89,7 @@ function VehicleCell({ group }: { group: VehicleGroup }) {
 export function WorkshopTaskList() {
   const navigate = useNavigate()
   const apiUrl = useApiUrl()
-  const { data, isLoading, isError, refetch } = useCustom<DashboardVehicle[]>({
+  const { data, isLoading, isError, fetchStatus, refetch } = useCustom<DashboardVehicle[]>({
     url: `${apiUrl}/garage/dashboard/`,
     method: 'get',
     errorNotification: false,
@@ -119,13 +120,15 @@ export function WorkshopTaskList() {
     },
   ]
 
-  if (isError) {
+  // Une actualisation ratée garde les données affichées (story 6.2)
+  if (isError && !data) {
     return (
       <Alert color="red" title="Le tableau de bord n'a pas pu être chargé.">
         <Button variant="light" color="red" onClick={() => void refetch()}>Réessayer</Button>
       </Alert>
     )
   }
+  if (isLoading && fetchStatus === 'paused') return <OfflineListNote query={{ fetchStatus }} />
   if (isLoading || hideMad === null) return <Skeleton height={320} radius="md" />
 
   return (

@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useState } from 'react'
-import { Box, Button, Group, Skeleton, Stack, Text, ThemeIcon, useMantineTheme } from '@mantine/core'
+import { Box, Button, Group, MantineStyleProp, Skeleton, Stack, Text, ThemeIcon, useMantineTheme } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useGo } from '@refinedev/core'
 import { IconChevronRight, IconClipboardOff, IconClipboardPlus, IconCloudX, IconRefresh } from '@tabler/icons-react'
@@ -12,6 +12,8 @@ import { InspectionSheet } from '../../../types/garage'
 import { WearConfig } from '../wearUtils'
 import { InspectionRow, TONE_ICON, inspectionDate, inspectionSummaryOf } from './InspectionRow'
 import { authorName } from './inspectionConsultUtils'
+import { OfflineListNote } from '../../network/OfflineListNote'
+import { useOfflinePagination } from '../../network/useOfflinePagination'
 
 type InspectionsPanelProps = {
   origin: 'vehicle' | 'contract'
@@ -65,10 +67,12 @@ export function InspectionsPanel({ origin, originId, context }: InspectionsPanel
   const [shown, setShown] = useState(INSPECTION_PAGE_SIZE)
   const [page, setPage] = useState(1)
   const scope = origin === 'vehicle' ? { vehicleId: originId } : { contractId: originId }
-  const { sheets, total, hasData, isLoading, isError, refetch } = useInspectionList(scope, {
+  const { sheets, total, hasData, isLoading, isError, isPreviousData, fetchStatus, refetch } = useInspectionList(scope, {
     page: isMobile ? 1 : page,
     pageSize: isMobile ? shown : INSPECTION_PAGE_SIZE,
   })
+  // Sans réseau : ni changement de page ni « Voir plus », la page affichée est celle des résultats montrés (story 6.2)
+  const pagination = useOfflinePagination({ data: hasData || undefined, isPreviousData }, page, setPage)
 
   // Le total a baissé (fiche supprimée entre deux chargements) : la page courante n'existe plus, on revient à la dernière page valide
   const lastPage = Math.max(1, Math.ceil(total / INSPECTION_PAGE_SIZE))
@@ -91,6 +95,8 @@ export function InspectionsPanel({ origin, originId, context }: InspectionsPanel
         </StateBlock>
       )
     }
+    // Sans réseau et rien en cache : un message court, jamais un chargement sans fin (story 6.2)
+    if (isLoading && fetchStatus === 'paused') return <OfflineListNote query={{ fetchStatus }} />
     if (isLoading || !config) return <Loading />
     if (total === 0) {
       return (
@@ -104,9 +110,9 @@ export function InspectionsPanel({ origin, originId, context }: InspectionsPanel
       )
     }
     return isMobile ? (
-      <MobileList sheets={sheets} total={total} config={config} origin={origin} originId={originId} onMore={() => setShown(shown + INSPECTION_PAGE_SIZE)} />
+      <MobileList sheets={sheets} total={total} config={config} origin={origin} originId={originId} moreDisabled={pagination.disabled} onMore={() => setShown(shown + INSPECTION_PAGE_SIZE)} />
     ) : (
-      <DesktopTable sheets={sheets} total={total} config={config} page={page} onPage={setPage} onOpen={open} />
+      <DesktopTable sheets={sheets} total={total} config={config} page={pagination.page} onPage={pagination.onPageChange} paginationStyle={pagination.paginationStyle} onOpen={open} />
     )
   })()
 
@@ -118,8 +124,8 @@ export function InspectionsPanel({ origin, originId, context }: InspectionsPanel
   )
 }
 
-function MobileList({ sheets, total, config, origin, originId, onMore }: {
-  sheets: InspectionSheet[]; total: number; config: WearConfig; origin: 'vehicle' | 'contract'; originId: number; onMore: () => void
+function MobileList({ sheets, total, config, origin, originId, moreDisabled, onMore }: {
+  sheets: InspectionSheet[]; total: number; config: WearConfig; origin: 'vehicle' | 'contract'; originId: number; moreDisabled: boolean; onMore: () => void
 }) {
   const rest = total - sheets.length
   return (
@@ -130,7 +136,7 @@ function MobileList({ sheets, total, config, origin, originId, onMore }: {
         </div>
       ))}
       {rest > 0 && (
-        <Button variant="outline" mih={48} onClick={onMore}>
+        <Button variant="outline" mih={48} onClick={onMore} disabled={moreDisabled}>
           Voir plus<Text component="span" c="dimmed" fw={500} ml={6}>· {rest} {rest > 1 ? 'autres' : 'autre'}</Text>
         </Button>
       )}
@@ -138,8 +144,9 @@ function MobileList({ sheets, total, config, origin, originId, onMore }: {
   )
 }
 
-function DesktopTable({ sheets, total, config, page, onPage, onOpen }: {
-  sheets: InspectionSheet[]; total: number; config: WearConfig; page: number; onPage: (page: number) => void; onOpen: (sheet: InspectionSheet) => void
+function DesktopTable({ sheets, total, config, page, onPage, paginationStyle, onOpen }: {
+  sheets: InspectionSheet[]; total: number; config: WearConfig; page: number; onPage: (page: number) => void
+  paginationStyle?: MantineStyleProp; onOpen: (sheet: InspectionSheet) => void
 }) {
   const columns: DataTableColumn<InspectionSheet>[] = [
     { accessor: 'start_mileage', title: 'Date', width: 130, render: (sheet) => <Text fw={700} fz={14}>{inspectionDate(sheet)}</Text> },
@@ -177,6 +184,7 @@ function DesktopTable({ sheets, total, config, page, onPage, onOpen }: {
       recordsPerPage={INSPECTION_PAGE_SIZE}
       page={page}
       onPageChange={onPage}
+      styles={paginationStyle ? { pagination: paginationStyle } : undefined}
       noRecordsText="Aucun contrôle"
       paginationText={({ from, to, totalRecords }) => `${from} - ${to} sur ${totalRecords}`}
       paginationWrapBreakpoint="sm"

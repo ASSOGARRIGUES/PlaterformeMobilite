@@ -6,6 +6,7 @@ import {useDebouncedValue} from "@mantine/hooks";
 import {Vehicle} from "../../types/vehicle";
 import VehicleAvatar from "./VehicleAvatar";
 import {ComboboxItem, ComboboxLikeRenderOptionInput} from "@mantine/core/lib/components/Combobox";
+import {offlineSelectProps} from "../network/offlineSelect";
 
 interface VehicleSelectItem extends React.ComponentPropsWithoutRef<'div'>  {
     value: string;
@@ -24,7 +25,7 @@ const VehicleSelect = ({ value, onChange, filters, onChangeCompleteVehicle, ...o
         if(onChangeCompleteVehicle) onChangeCompleteVehicle(vehicle)
     }
 
-    const {data, isFetching} = useList<Vehicle>({
+    const {data, isFetching, ...query} = useList<Vehicle>({
         resource: "vehicle",
         pagination: {pageSize: 30},
         filters: [
@@ -79,6 +80,7 @@ const VehicleSelect = ({ value, onChange, filters, onChangeCompleteVehicle, ...o
             rightSection={isFetching ? <Loader  size="xs" type="bars"/>: undefined}
             renderOption={renderSelectOption}
             filter={optionsFilter}
+            {...offlineSelectProps(query)}
             {...otherProps}
         />
     )

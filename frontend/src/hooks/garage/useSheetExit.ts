@@ -9,6 +9,7 @@ import { hideKept, hideStarted, showDeletedNotification, showKeptNotification } 
 import { errorStatus } from './interventionStepperUtils'
 import { SaveResult } from './sheetSave'
 import { useStepBackButton } from './useStepBackButton'
+import { NetworkFailure, networkFailure } from '../../utils/networkError'
 
 type Options = {
   kind: SheetKind
@@ -38,16 +39,19 @@ export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack,
   const { resource, permKey, the, validatedMeanwhile } = SHEET_KINDS[kind]
   const go = useGo()
   const invalidate = useInvalidate()
-  const { isAuthorized } = useAccessControl()
+  const { isAuthorized, isKnown: rightsKnown } = useAccessControl()
   const { data: identity } = useGetIdentity<WhoAmI>()
   const { mutateAsync: remove } = useDelete()
   const [view, setView] = useState<'leave' | 'delete' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Échec réseau de « Garder » ou « Supprimer » : affiché par NetworkErrorAlert dans la fenêtre (story 6.2)
+  const [failure, setFailure] = useState<NetworkFailure | null>(null)
   const [isKeeping, setIsKeeping] = useState(false)
   // Un seul envoi : un second toucher avant le nouveau rendu enverrait un second DELETE
   const sendingRef = useRef(false)
 
-  const canDelete = editing && !!isAuthorized(permKey)
+  // Droits pas encore lus ou introuvables (hors ligne, story 6.2) : la question s'ouvre quand même, sans « Supprimer »
+  const canDelete = editing && rightsKnown && !!isAuthorized(permKey)
   const imat = sheet?.vehicle.imat
   // Identité pas encore chargée : on ne sait pas si la fiche est d'un collègue, rien n'est nommé
   const author = sheet && identity && sheet.created_by?.id !== identity.id ? humanizeFirstName(sheet.created_by?.first_name) : undefined
@@ -56,11 +60,13 @@ export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack,
     hideStarted()
     hideKept()
     setError(null)
+    setFailure(null)
     setView(next)
   }
   const dismiss = () => {
     if (isKeeping || isDeleting) return
     setError(null)
+    setFailure(null)
     setView(null)
   }
 
@@ -76,7 +82,7 @@ export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack,
   }
 
   const close = () => {
-    if (canDelete) {
+    if (canDelete || (editing && !rightsKnown)) {
       if (!isBusy) open('leave')
     } else if (editing) exitKept()
     else leave(() => go({ to: '/garage' }))
@@ -86,10 +92,20 @@ export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack,
     if (sendingRef.current) return
     sendingRef.current = true
     setError(null)
+    setFailure(null)
     setIsKeeping(true)
     const result = await save()
     sendingRef.current = false
     setIsKeeping(false)
+    // « Réponse non reçue » : recommencer pourrait créer un dégât ou une photo en double, pas d'invitation à réessayer
+    if (result === 'not_sent' || result === 'unknown') {
+      setFailure(result)
+      return
+    }
+    if (result === 'partial') {
+      setError("Pas de réseau. Une partie de la fiche est enregistrée, le reste n'est pas parti. Réessayez quand il revient.")
+      return
+    }
     if (result === 'failed') {
       setError("Impossible d'enregistrer. Vérifiez la connexion et réessayez.")
       return
@@ -107,6 +123,7 @@ export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack,
     if (sendingRef.current) return
     sendingRef.current = true
     setError(null)
+    setFailure(null)
     setIsDeleting(true)
     try {
       await remove({ resource, id: sheetId, successNotification: false, errorNotification: false })
@@ -119,7 +136,12 @@ export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack,
           setView(null)
           notifications.show({ color: 'orange', message: validatedMeanwhile })
           reload()
-        } else setError(`Impossible de supprimer ${the}. Réessayez.`)
+        } else {
+          // Recommencer est sans risque (un 404 y est un succès) : « Réessayez » même si la réponse est perdue
+          const network = networkFailure(caught)
+          if (network) setFailure(network)
+          else setError(`Impossible de supprimer ${the}. Réessayez.`)
+        }
         return
       }
       // Déjà supprimée ailleurs : Refine n'a rien retiré des listes
@@ -130,7 +152,7 @@ export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack,
     if (imat) showDeletedNotification(kind, imat)
   }
 
-  return { view, error, author, isKeeping, isDeleting, canDelete, close, askDelete: () => open('delete'), dismiss, keep, confirmDelete }
+  return { view, error, failure, author, isKeeping, isDeleting, canDelete, close, askDelete: () => open('delete'), dismiss, keep, confirmDelete }
 }
 
 export type SheetExit = ReturnType<typeof useSheetExit>

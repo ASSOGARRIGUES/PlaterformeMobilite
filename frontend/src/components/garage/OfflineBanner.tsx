@@ -1,40 +1,72 @@
-import { useEffect, useState } from 'react'
-import { Alert } from '@mantine/core'
-import { IconWifiOff } from '@tabler/icons-react'
-import { PAGE_BAR_BOTTOM } from '../layout/PageBar'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { Group, Text } from '@mantine/core'
+import { IconWifi, IconWifiOff } from '@tabler/icons-react'
+import { useOnlineStatus } from '../../hooks/garage/useOnlineStatus'
 
-/**
- * Bandeau « Hors ligne ».
- * - par défaut : en haut de la page, collé sous la barre au défilement (pages ordinaires) ;
- * - `inline` : dans le flux, pour les flows plein écran (steppers), où seul le contenu défile.
- */
-export function OfflineBanner({ inline = false }: { inline?: boolean }) {
-  const [isOffline, setIsOffline] = useState(!navigator.onLine)
+/** Hauteur fixe du bandeau (une ligne) : retirée de la hauteur des pages et ajoutée aux éléments collés sous la barre. */
+export const OFFLINE_BANNER_HEIGHT = 36
+/** « De retour en ligne » reste affiché ce temps, puis le bandeau disparaît (N2-2). */
+export const BACK_ONLINE_MS = 3000
 
+/** Hors ligne, de retour en ligne depuis moins de 3 s, ou en ligne. */
+export function useBannerState(): 'offline' | 'back' | 'online' {
+  const online = useOnlineStatus()
+  const wasOffline = useRef(!online)
+  const [back, setBack] = useState(false)
   useEffect(() => {
-    const goOffline = () => setIsOffline(true)
-    const goOnline = () => setIsOffline(false)
-    window.addEventListener('offline', goOffline)
-    window.addEventListener('online', goOnline)
-    return () => {
-      window.removeEventListener('offline', goOffline)
-      window.removeEventListener('online', goOnline)
+    if (!online) {
+      wasOffline.current = true
+      setBack(false)
+      return
     }
-  }, [])
+    if (!wasOffline.current) return
+    wasOffline.current = false
+    setBack(true)
+    const timer = setTimeout(() => setBack(false), BACK_ONLINE_MS)
+    return () => clearTimeout(timer)
+  }, [online])
+  return !online ? 'offline' : back ? 'back' : 'online'
+}
 
-  if (!isOffline) return null
+/** Une page qui montre le bandeau dans son flux (fiche en cours) le dit au layout, qui n'affiche pas le sien. */
+export const InlineBannerContext = createContext<(inline: boolean) => void>(() => undefined)
 
+type Props = {
+  /** Dans le flux, pour les fiches en cours (steppers), où seul le contenu défile. Sinon collé sous la barre. */
+  inline?: boolean
+  message?: string
+}
+
+/** Bandeau « Hors ligne » (story 6.2, N2) : une ligne, sans rien recouvrir ; « De retour en ligne » pendant 3 s. */
+export function OfflineBanner({ inline = false, message = 'Hors ligne : consultation seulement' }: Props) {
+  const state = useBannerState()
+  const declareInline = useContext(InlineBannerContext)
+  useEffect(() => {
+    if (!inline) return
+    declareInline(true)
+    return () => declareInline(false)
+  }, [inline, declareInline])
+
+  if (state === 'online') return null
+  const back = state === 'back'
   return (
-    <Alert
-      icon={<IconWifiOff size={16} />}
-      color="orange"
-      bg={inline ? undefined : 'orange.1'}
-      radius={inline ? 'md' : 0}
-      mx={inline ? 'md' : undefined}
-      mb="xs"
-      style={inline ? { flexShrink: 0 } : { position: 'sticky', top: PAGE_BAR_BOTTOM, zIndex: 40 }}
+    <Group
+      role="status"
+      gap={8}
+      wrap="nowrap"
+      px="md"
+      bg={back ? 'teal.0' : 'orange.0'}
+      c={back ? 'teal.9' : 'orange.9'}
+      style={{
+        // En pixels, comme --offline-banner-height du layout
+        height: OFFLINE_BANNER_HEIGHT,
+        flexShrink: 0,
+        borderBottom: `1px solid var(--mantine-color-${back ? 'teal' : 'orange'}-2)`,
+        ...(inline ? {} : { position: 'sticky', top: 'var(--page-bar-height, 0px)', zIndex: 40 }),
+      }}
     >
-      Hors ligne — les saisies ne sont pas enregistrées tant que la connexion n'est pas revenue
-    </Alert>
+      {back ? <IconWifi size={18} aria-hidden style={{ flexShrink: 0 }} /> : <IconWifiOff size={18} aria-hidden style={{ flexShrink: 0 }} />}
+      <Text size="sm" fw={600} truncate>{back ? 'De retour en ligne' : message}</Text>
+    </Group>
   )
 }

@@ -46,6 +46,7 @@ import CanAccess from "../../components/CanAccess";
 import ContractDeleteButton from "../../components/contract/ContractDeleteButton";
 import CancelEndContractButton from "../../components/contract/CancelEndContractButton";
 import useCancelEndWindow from "../../hooks/contract/useCancelEndWindow";
+import {isWaitingForNetwork, NeedsNetwork} from "../../components/network/NeedsNetwork";
 
 const ContractShow = () => {
 
@@ -166,6 +167,10 @@ const ContractShow = () => {
             </CanAccess>
         </Tabs>
     ) : skeleton(2);
+
+    // Sans réseau et sans contrat en cache (story 6.2)
+    const wait = isWaitingForNetwork(showResponse);
+    if (wait) return <><PageBar title="Contrat" crumbs={[{label: "Contrats", to: "/contract"}]} onBack={goBack}/><NeedsNetwork slow={wait === "slow"}/></>;
 
     return (
         <>

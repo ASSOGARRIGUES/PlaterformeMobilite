@@ -39,6 +39,7 @@ import {MaintenanceInfoLine} from "../../components/garage/maintenance/Maintenan
 import VehicleMobileHeader from "../../components/Vehicle/VehicleMobileHeader";
 import {TechnicalControlsPanel} from "../../components/garage/technicalControl/TechnicalControlsPanel";
 import {useRecentVehicles} from "../../hooks/garage/useRecentVehicles";
+import {isWaitingForNetwork, NeedsNetwork} from "../../components/network/NeedsNetwork";
 
 /** Onglets accessibles par ?tab= (retour depuis un contrôle, un CT, un formulaire ou un lien). */
 const VEHICLE_TABS = ['maintenance', 'inspections', 'technical-controls', 'contracts', 'mileage'];
@@ -169,6 +170,9 @@ const VehicleShowContent = () => {
 
     // If the vehicle is not found, show an error
     if(showResponse.error?.statusCode === 404) return <ErrorComponent errorMessage={"Le vehicule n'existe pas ou n'est pas accessible"}/>;
+    // Sans réseau et sans fiche en cache (story 6.2)
+    const wait = isWaitingForNetwork(showResponse);
+    if(wait) return <><PageBar title="Véhicule" crumbs={[{label: "Véhicules", to: "/vehicle"}]} onBack={goBack}/><NeedsNetwork slow={wait === "slow"}/></>;
 
     return (
         <>

@@ -28,7 +28,10 @@ import {
   BoxProps,
   CardProps,
   useMantineTheme, useMantineColorScheme,
+  Alert,
 } from "@mantine/core";
+import {IconAlertTriangle} from "@tabler/icons-react";
+import {NO_NETWORK, SERVER_UNREACHABLE} from "../../../../providers/auth-provider";
 
 import {cardStyles, layoutStyles, pageTitleStyles, titleStyles} from "./styles";
 
@@ -124,6 +127,8 @@ export const LoginPage: React.FC<LoginProps> = ({
   };
 
   const [loginError, setLoginError] = React.useState<string | null>(null);
+  // Sans réseau (story 6.2, N4-3) : le message dans le formulaire, l'e-mail et le mot de passe restent à l'écran
+  const [offlineError, setOfflineError] = React.useState<{title: string; message: string} | null>(null);
 
   const CardContent = (
     <Card style={cardStyles} {...(contentProps ?? {})}>
@@ -146,8 +151,14 @@ export const LoginPage: React.FC<LoginProps> = ({
 
               login(values, {
                 onSuccess: (data) => {
+                  setOfflineError(null);
                   // @ts-ignore
-                  if(!data.success){
+                  if(!data.success && (data.error?.name === NO_NETWORK || data.error?.name === SERVER_UNREACHABLE)){
+                    setLoginError(null);
+                    // @ts-ignore
+                    setOfflineError({title: data.error.name, message: data.error.message});
+                  // @ts-ignore
+                  } else if(!data.success){
                     // @ts-ignore
                     if(data.error.message === "No active account found with the given credentials") {
                       setLoginError("Identifiants incorrects. Veuillez réessayer.");
@@ -163,6 +174,11 @@ export const LoginPage: React.FC<LoginProps> = ({
             <Text c="red" mt="md">
               {loginError}
             </Text>
+            {offlineError && (
+              <Alert color="red" variant="light" icon={<IconAlertTriangle size={18} />} title={offlineError.title} mb="sm" role="alert">
+                {offlineError.message}
+              </Alert>
+            )}
 
             <TextInput
               name="email"

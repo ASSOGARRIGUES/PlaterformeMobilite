@@ -12,6 +12,8 @@ import {
     DefectSeverityEnum,
 } from "./types/schema.d";
 import {axiosInstance} from "./providers/rest-data-provider/utils";
+import {networkErrorNotification} from "./utils/networkError";
+import {showNotification} from "@mantine/notifications";
 import {DateInputProps} from "@mantine/dates";
 import dayjs from "dayjs";
 
@@ -187,13 +189,19 @@ export const downloadInBrowser = (
     });
 };
 
+/** Un PDF est généré à la demande et peut être long : il échappe au délai de 20 s des lectures (story 6.2). */
+const PDF_TIMEOUT_MS = 120_000;
+
 export const openPdfInNewTab = async (pdfUrl: string) => {
     try{
-        const pdfData = await axiosInstance["get"](pdfUrl);
+        const pdfData = await axiosInstance["get"](pdfUrl, {timeout: PDF_TIMEOUT_MS});
 
         downloadInBrowser(pdfData.data, "application/pdf");
     }catch (e){
         console.error(e);
+        // Sans réseau, le bouton ne ferait rien : on le dit
+        const network = networkErrorNotification(e);
+        if (network) showNotification({color: "red", ...network});
     }
 }
 

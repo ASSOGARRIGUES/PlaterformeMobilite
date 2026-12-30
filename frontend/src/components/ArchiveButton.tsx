@@ -3,6 +3,8 @@ import {Button, ButtonProps, Loader} from "@mantine/core";
 import {closeAllModals, openConfirmModal, openModal} from "@mantine/modals";
 import {axiosInstance} from "../providers/rest-data-provider/utils";
 import ContractBadge from "./contract/ContractBadge";
+import {showNotification} from "@mantine/notifications";
+import {isNetworkError} from "../utils/networkError";
 
 const ArchiveButton = ({ id, ressource, modalContent, ...otherProps }: { id: BaseKey | undefined; ressource: string, modalContent: React.ReactNode } & ButtonProps) => {
 
@@ -65,7 +67,18 @@ const ArchiveButton = ({ id, ressource, modalContent, ...otherProps }: { id: Bas
 
     const showModal = async () => {
 
-        const {data} = await axiosInstance.get(`${apiUrl}/${ressource}/${id}/archive`)
+        let data;
+        try {
+            ({data} = await axiosInstance.get(`${apiUrl}/${ressource}/${id}/archive`));
+        } catch (error) {
+            // Sans réponse, le bouton ne restait pas muet (story 6.2) : rien n'est archivé, on le dit
+            showNotification({
+                color: "red",
+                title: isNetworkError(error) ? (navigator.onLine ? "Serveur injoignable" : "Pas de réseau") : "Archivage impossible",
+                message: "Rien n'a été archivé.",
+            });
+            return;
+        }
 
 
         if (!data) showArchiveModal();

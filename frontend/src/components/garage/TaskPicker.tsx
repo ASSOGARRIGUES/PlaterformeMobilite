@@ -27,7 +27,7 @@ export function TaskPicker({ vehicleType, opened, existingCatalogTaskIds, onClos
   const [query, setQuery] = useState('')
   const [freeTaskName, setFreeTaskName] = useState<string | null>(null)
 
-  const { data, isLoading, isError } = useList<TaskCatalogItem>({
+  const { data, isLoading, isError, fetchStatus } = useList<TaskCatalogItem>({
     resource: 'garage/task-catalog',
     filters: [{ field: 'vehicle_types', operator: 'eq', value: vehicleType }],
     pagination: { mode: 'off' },
@@ -114,7 +114,9 @@ export function TaskPicker({ vehicleType, opened, existingCatalogTaskIds, onClos
             value={query}
             onChange={(e) => setQuery(e.currentTarget.value)}
           />
-          {isLoading ? (
+          {isLoading && fetchStatus === 'paused' ? (
+            <Text c="dimmed" size="sm">Catalogue indisponible sans réseau. Votre saisie est gardée.</Text>
+          ) : isLoading ? (
             <Group justify="center" py="md">
               <Loader size="sm" />
             </Group>

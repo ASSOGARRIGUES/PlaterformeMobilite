@@ -18,7 +18,7 @@ import { StepErrorState } from '../../components/garage/inspection/SaveErrorAler
 import { useGarageConfig } from './useGarageConfig'
 import { useOnlineStatus } from './useOnlineStatus'
 import { useStepperView } from './useStepperView'
-import { requireOnline, saveFailure, SaveResult, useFreshSheet } from './sheetSave'
+import { saveFailure, SaveResult, useFreshSheet } from './sheetSave'
 import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
 import { errorStatus, extractFieldErrors, extractStepError, isRetryableError, localTaskToUpdatePayload } from './interventionStepperUtils'
 import {
@@ -40,6 +40,7 @@ import {
   unsavedFields,
 } from './inspectionStepperUtils'
 import type { DamageChoice } from './inspectionStepperUtils'
+import { isWaitingForNetwork } from '../../components/network/NeedsNetwork'
 
 const RESOURCE = 'garage/inspection'
 const DAMAGES_STEP = 4
@@ -475,12 +476,17 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     setIsBusy(true)
     setStepError(null)
     setInvalidDamageIndex(null)
+    // Envois partis, le dernier compris : un refus après un envoi réussi est un enregistrement en partie (saveFailure)
+    let requests = 0
+    const counted = () => {
+      requests += 1
+    }
     try {
-      await syncDamages(requireOnline)
-      await syncPlanned(requireOnline)
+      await syncDamages(counted)
+      await syncPlanned(counted)
       const values = unsavedFields(draft, saved)
       if (Object.keys(values).length) {
-        requireOnline()
+        counted()
         await updateSheet({
           resource: RESOURCE,
           id: sheetId,
@@ -494,7 +500,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
       setSaveFailed(false)
       return 'saved'
     } catch (error) {
-      const failure = saveFailure(error)
+      const failure = saveFailure(error, requests)
       if (failure !== 'invalid') {
         setSaveFailed(true)
         return failure
@@ -520,6 +526,8 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     isLoading: (queryResult.isLoading || !ready || !config || measurableLoading) && !loadFailed,
     loadFailed,
     notFound: errorStatus(queryResult.error) === 404,
+    // Sans réseau et sans fiche en cache : « Cette page a besoin du réseau » au lieu du chargement (story 6.2)
+    waitingForNetwork: isWaitingForNetwork(queryResult),
     reload,
     isExpired,
     isDone,

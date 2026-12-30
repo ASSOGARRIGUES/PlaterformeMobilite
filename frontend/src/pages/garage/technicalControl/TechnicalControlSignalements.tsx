@@ -16,6 +16,9 @@ import { useReturnTo } from '../../../hooks/useReturnTo'
 import { MaintenanceSummary, TechnicalControl } from '../../../types/garage'
 import { Vehicle } from '../../../types/vehicle'
 import { DefectSeverityEnum, MaintenanceSheetKindEnum } from '../../../types/schema.d'
+import { networkFailure, networkFailureText } from '../../../utils/networkError'
+import { NeedsNetwork } from '../../../components/network/NeedsNetwork'
+import { RightsUnavailable } from '../../../components/network/RightsUnavailable'
 
 const RESOURCE = 'garage/technical-control'
 /**
@@ -29,7 +32,7 @@ const TechnicalControlSignalements = () => {
   const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
   const returnTo = useReturnTo()
   const invalidate = useInvalidate()
-  const { isAuthorized, isLoading: accessLoading } = useAccessControl()
+  const { isAuthorized, isLoading: accessLoading, rightsFailure } = useAccessControl()
   const { data: controlData, isError } = useOne<TechnicalControl>({ resource: RESOURCE, id: ctId })
   const { data: vehicleData } = useOne<Vehicle>({ resource: 'vehicle', id: vehicleId })
   const control = controlData?.data
@@ -37,8 +40,8 @@ const TechnicalControlSignalements = () => {
   const originalId = control?.original?.id
 
   // Contre-visite : une défaillance déjà signalée sur le CT d'origine, signalement encore ouvert, arrive décochée
-  const { data: originalData, isError: originalError } = useOne<TechnicalControl>({ resource: RESOURCE, id: originalId, queryOptions: { enabled: !!originalId } })
-  const { data: maintenanceData, isError: maintenanceError } = useOne<MaintenanceSummary>({
+  const { data: originalData, isError: originalError, fetchStatus: originalFetch } = useOne<TechnicalControl>({ resource: RESOURCE, id: originalId, queryOptions: { enabled: !!originalId } })
+  const { data: maintenanceData, isError: maintenanceError, fetchStatus: maintenanceFetch } = useOne<MaintenanceSummary>({
     resource: 'garage/maintenance', id: vehicleId, queryOptions: { enabled: !!originalId && !!isAuthorized('garage.view_vehicle') },
   })
   const original = originalData?.data
@@ -69,6 +72,14 @@ const TechnicalControlSignalements = () => {
   if (controlData && control && String(control.vehicle) !== vehicleId) return <ErrorComponent errorMessage="Le contrôle technique n'existe pas ou n'est pas accessible" />
   if (isError) return <ErrorComponent errorMessage="Le contrôle technique n'existe pas ou n'est pas accessible" />
   const backToControl = () => returnTo(technicalControlRoute(Number(vehicleId), Number(ctId)))
+  // Contre-visite sans réseau : de quoi dédoublonner manque. On attend (sinon des défaillances déjà signalées arriveraient
+  // cochées), avec le message réseau au lieu d'un rond sans fin (story 6.2)
+  const blocked = !!control && !defects && !!originalId
+  // Droits pas lus : chaque cas son message (story 6.2) ; la page d'erreur d'un refus a sa propre barre
+  if (blocked && rightsFailure === 'forbidden') return <RightsUnavailable failure={rightsFailure} />
+  if (blocked && rightsFailure) return <><PageBar title="Suivi d'entretien" onBack={backToControl} refreshable={false} /><RightsUnavailable failure={rightsFailure} /></>
+  const waitingForNetwork = blocked && ((originalFetch === 'paused' && !originalData) || (maintenanceFetch === 'paused' && !maintenanceData))
+  if (waitingForNetwork) return <><PageBar title="Suivi d'entretien" onBack={backToControl} refreshable={false} /><NeedsNetwork /></>
   if (!control || !defects) return <><PageBar title="Suivi d'entretien" onBack={backToControl} refreshable={false} /><Center h="60vh"><Loader /></Center></>
   if (!control.can_edit) return <ErrorComponent errorMessage="Vous n'avez pas la permission de modifier ce contrôle technique" />
 
@@ -95,6 +106,12 @@ const TechnicalControlSignalements = () => {
         finish()
       },
       onError: (e: unknown) => {
+        const failure = networkFailure(e)
+        if (failure) {
+          const { title, message } = networkFailureText(failure)
+          setError(`${title}. ${message}`)
+          return
+        }
         const data = (e as { response?: { data?: Record<string, unknown> } })?.response?.data
         const first = data && Object.values(data)[0]
         setError(typeof first === 'string' ? first : Array.isArray(first) && typeof first[0] === 'string' ? first[0] : "L'enregistrement a échoué. Vérifiez la connexion et réessayez.")

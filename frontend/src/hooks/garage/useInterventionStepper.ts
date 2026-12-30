@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShow, useList, useOne, useCustomMutation, useUpdate, useGo, useInvalidate, useApiUrl } from '@refinedev/core'
 import { showNotification } from '@mantine/notifications'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   InterventionSheet, InterventionTask, LocalTask, MaintenanceConfirmation, MaintenanceSummary, PatchInterventionPayload, ValidateInterventionResponse,
 } from '../../types/garage'
@@ -14,8 +15,13 @@ import {
   extractFieldErrors,
   extractStepError,
 } from './interventionStepperUtils'
-import { requireOnline, saveFailure, SaveResult, useFreshSheet } from './sheetSave'
+import { saveFailure, SaveResult, useFreshSheet } from './sheetSave'
 import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from './useBlockingPanel'
+import { isWaitingForNetwork } from '../../components/network/NeedsNetwork'
+import { useSlowAfter } from '../../components/network/useSlowAfter'
+import { useOnlineStatus } from './useOnlineStatus'
+import { isNetworkError } from '../../utils/networkError'
+import { unlessNetworkError } from '../../components/network/NetworkErrorAlert'
 
 type Section = 'done' | 'planned'
 
@@ -28,7 +34,7 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
   const { queryResult } = useShow<InterventionSheet>({
     resource: 'garage/intervention', id: sheetId, queryOptions: { enabled }, errorNotification: false,
   })
-  const sheet = useFreshSheet(queryResult)
+  const sheet = useFreshSheet(queryResult, { fromServer: true })
   const vehicle = sheet?.vehicle
 
   // Catalogue de tâches du véhicule (pour reconstruction + périodicités)
@@ -115,6 +121,8 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
         method: 'post',
         values: localTaskToCreatePayload({ ...picked, type: section }),
         successNotification: false,
+        // Story 6.2 : l'erreur réseau est déjà affichée dans la fiche (stepError), pas de notification en plus
+        errorNotification: unlessNetworkError,
       })
       const rebuilt = { ...localTaskFromApiTask(response.data, catalogById), type: section, sourceSignalementId: picked.sourceSignalementId }
       const setter = section === 'done' ? setDoneTasks : setPlannedTasks
@@ -157,6 +165,8 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
           method: 'delete',
           values: {},
           successNotification: false,
+          // Story 6.2 : l'erreur réseau est déjà affichée dans la fiche (stepError), pas de notification en plus
+          errorNotification: unlessNetworkError,
         })
       }
       const setter = section === 'done' ? setDoneTasks : setPlannedTasks
@@ -189,6 +199,8 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
           method: 'patch',
           values: payload,
           successNotification: false,
+          // Story 6.2 : l'erreur réseau est déjà affichée dans la fiche (stepError), pas de notification en plus
+          errorNotification: unlessNetworkError,
         })
       } catch (error) {
         throw Object.assign(new Error(`Échec de la synchronisation de "${task.name}" : ${extractStepError(error)}`), { cause: error })
@@ -210,6 +222,8 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
         id: sheetId,
         values: { current_step: nextStep + 1, ...sheetValues },
         successNotification: false,
+        // Story 6.2 : l'erreur réseau est déjà affichée dans la fiche (stepError), pas de notification en plus
+        errorNotification: unlessNetworkError,
       })
       setActiveStep(nextStep)
     } catch (error) {
@@ -229,9 +243,11 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
     setStepError(null)
     let errorStep = 1
     let tasksSent = false
+    // Envois partis, le dernier compris : un refus après un envoi réussi est un enregistrement en partie (saveFailure)
+    let requests = 0
     const beforeTask = () => {
-      requireOnline()
       tasksSent = true
+      requests += 1
     }
     try {
       await syncTasks('done', beforeTask)
@@ -239,7 +255,7 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
       await syncTasks('planned', beforeTask)
       errorStep = 0
       if (Object.keys(sheetValues).length) {
-        requireOnline()
+        requests += 1
         await updateSheet({
           resource: 'garage/intervention', id: sheetId, values: sheetValues, successNotification: false, errorNotification: false,
         })
@@ -249,7 +265,7 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
       return 'saved'
     } catch (error) {
       const cause = (error as { cause?: unknown }).cause ?? error
-      const failure = saveFailure(cause)
+      const failure = saveFailure(cause, requests)
       if (failure !== 'invalid') return failure
       setStepError(extractStepError(error))
       // Fiche supprimée ailleurs : la relecture affiche « n'existe plus »
@@ -307,17 +323,37 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
     }
   }
 
+  const isLoading = queryResult.isLoading || (!sheet && !queryResult.isError) || (sheet?.status === 'open' && !ready)
+  const notFound = errorStatus(queryResult.error) === 404
+  const reload = () => {
+    void queryResult.refetch()
+    // Catalogue en échec, ou encore attendu (sans véhicule, il n'est pas lu : `refetch` passerait outre)
+    if (catalogError || (vehicle && !catalogData)) void refetchCatalog()
+  }
+  // Serveur lent, réseau présent (décision de Simon du 2026-12-30) : la fiche attend toujours le serveur (jamais le cache,
+  // voir useFreshSheet), mais au bout de 8 s « Le chargement est long » avec « Réessayer » au lieu d'un rond sans fin ;
+  // relecture en échec sans réponse : tout de suite. Hors ligne, l'écran « a besoin du réseau » ou la copie en cache
+  const isOnline = useOnlineStatus()
+  const queryClient = useQueryClient()
+  const [slowLoading, restartSlow] = useSlowAfter(isLoading && isOnline)
+  const slowServer = isOnline && !notFound && (slowLoading || (!sheet && queryResult.isError && isNetworkError(queryResult.error)))
+
   return {
     sheet,
     vehicle,
     // Fiche ouverte : sans le catalogue, ses tâches ne sont pas encore reprises (elle paraîtrait vide)
-    isLoading: queryResult.isLoading || (!sheet && !queryResult.isError) || (sheet?.status === 'open' && !ready),
-    notFound: errorStatus(queryResult.error) === 404,
-    loadFailed: (queryResult.isError && !sheet) || (sheet?.status === 'open' && !ready && catalogError),
-    reload: () => {
-      void queryResult.refetch()
-      if (catalogError) void refetchCatalog()
+    isLoading,
+    notFound,
+    // Sans réseau et sans fiche en cache : « Cette page a besoin du réseau » au lieu du chargement (story 6.2)
+    waitingForNetwork: isWaitingForNetwork(queryResult),
+    slowServer,
+    // Couper d'abord : une lecture encore en cours et sans données ne repartirait pas (React Query 4 la rejoint)
+    retrySlow: () => {
+      restartSlow()
+      void queryClient.cancelQueries({ type: 'active' }).then(reload)
     },
+    loadFailed: (queryResult.isError && !sheet) || (sheet?.status === 'open' && !ready && catalogError),
+    reload,
     isMutating,
     isSavingStep,
     isValidating,

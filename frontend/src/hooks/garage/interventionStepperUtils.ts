@@ -12,6 +12,9 @@ import {
 import { TaskCatalogItem, computePartsSubtotal, newLocalId } from '../../components/garage/taskCardUtils'
 import { catalogPeriodicityLabel, periodicityLabel } from '../../components/garage/periodicityUtils'
 import { groupMaintenanceTasks, sortedSignalements } from '../../components/garage/maintenance/maintenanceUtils'
+import { errorStatus, isNetworkError } from '../../utils/networkError'
+
+export { errorStatus, isNetworkError }
 
 /** Payload minimal de création (POST .../tasks/) — parts/photos passent toujours par le PATCH ensuite */
 export function localTaskToCreatePayload(task: LocalTask): CreateInterventionTaskPayload {
@@ -250,21 +253,6 @@ type HttpLikeError = { response?: { status?: number; data?: unknown }; statusCod
 const NETWORK_ERROR_MESSAGE = 'La connexion a échoué. Vos saisies sont gardées sur cet écran.'
 const SERVER_ERROR_MESSAGE = 'Le serveur a rencontré un problème. Réessayez dans un instant.'
 const GENERIC_ERROR_MESSAGE = 'Une erreur est survenue.'
-
-/** Statut HTTP numérique de l'erreur, `undefined` sans réponse du serveur. */
-export function errorStatus(error: unknown): number | undefined {
-  const err = error as HttpLikeError
-  const status = err?.response?.status ?? err?.statusCode
-  return typeof status === 'number' ? status : undefined
-}
-
-/** Pas de réponse HTTP du serveur (axios : `code` ERR_NETWORK, ECONNABORTED… ; le data provider le copie dans `statusCode`). */
-function isNetworkError(error: unknown): boolean {
-  const err = error as HttpLikeError
-  if (errorStatus(error) !== undefined) return false
-  const code = typeof err?.statusCode === 'string' ? err.statusCode : err?.code
-  return (typeof code === 'string' && /^(ERR_|ECONN|ETIMEDOUT)/.test(code)) || err?.message === 'Network Error'
-}
 
 /** Aplatit une valeur d'erreur DRF (chaîne, liste, objet imbriqué) en messages lisibles. */
 function flattenMessages(value: unknown): string[] {
