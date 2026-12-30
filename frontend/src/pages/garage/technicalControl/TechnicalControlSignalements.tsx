@@ -18,6 +18,7 @@ import { Vehicle } from '../../../types/vehicle'
 import { DefectSeverityEnum, MaintenanceSheetKindEnum } from '../../../types/schema.d'
 import { networkFailure, networkFailureText } from '../../../utils/networkError'
 import { NeedsNetwork } from '../../../components/network/NeedsNetwork'
+import { RightsUnavailable } from '../../../components/network/RightsUnavailable'
 
 const RESOURCE = 'garage/technical-control'
 /**
@@ -31,7 +32,7 @@ const TechnicalControlSignalements = () => {
   const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
   const returnTo = useReturnTo()
   const invalidate = useInvalidate()
-  const { isAuthorized, isLoading: accessLoading, isUnavailable: accessUnavailable } = useAccessControl()
+  const { isAuthorized, isLoading: accessLoading, rightsFailure } = useAccessControl()
   const { data: controlData, isError } = useOne<TechnicalControl>({ resource: RESOURCE, id: ctId })
   const { data: vehicleData } = useOne<Vehicle>({ resource: 'vehicle', id: vehicleId })
   const control = controlData?.data
@@ -73,8 +74,11 @@ const TechnicalControlSignalements = () => {
   const backToControl = () => returnTo(technicalControlRoute(Number(vehicleId), Number(ctId)))
   // Contre-visite sans réseau : de quoi dédoublonner manque. On attend (sinon des défaillances déjà signalées arriveraient
   // cochées), avec le message réseau au lieu d'un rond sans fin (story 6.2)
-  const waitingForNetwork = !!control && !defects && !!originalId
-    && (accessUnavailable || (originalFetch === 'paused' && !originalData) || (maintenanceFetch === 'paused' && !maintenanceData))
+  const blocked = !!control && !defects && !!originalId
+  // Droits pas lus : chaque cas son message (story 6.2) ; la page d'erreur d'un refus a sa propre barre
+  if (blocked && rightsFailure === 'forbidden') return <RightsUnavailable failure={rightsFailure} />
+  if (blocked && rightsFailure) return <><PageBar title="Suivi d'entretien" onBack={backToControl} refreshable={false} /><RightsUnavailable failure={rightsFailure} /></>
+  const waitingForNetwork = blocked && ((originalFetch === 'paused' && !originalData) || (maintenanceFetch === 'paused' && !maintenanceData))
   if (waitingForNetwork) return <><PageBar title="Suivi d'entretien" onBack={backToControl} refreshable={false} /><NeedsNetwork /></>
   if (!control || !defects) return <><PageBar title="Suivi d'entretien" onBack={backToControl} refreshable={false} /><Center h="60vh"><Loader /></Center></>
   if (!control.can_edit) return <ErrorComponent errorMessage="Vous n'avez pas la permission de modifier ce contrôle technique" />

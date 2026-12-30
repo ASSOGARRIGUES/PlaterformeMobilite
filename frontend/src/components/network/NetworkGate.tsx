@@ -98,9 +98,10 @@ export function NetworkGate({ children }: { children: ReactNode }) {
       const now = Date.now()
       const active = client.getQueryCache().findAll({ type: 'active' })
       const states = active.filter((query) => !isFrameQuery(query.queryKey)).map((query) => query.state)
-      // Droits encore en lecture : la page n'a pas encore lancé ses requêtes (RequirePermission attend). Pas « réglée »,
-      // sinon elle serait déclarée affichée avant d'avoir rien lu, et l'écran ne pourrait plus la remplacer (AC 4)
-      const rightsPending = active.some((query) => isRightsQuery(query.queryKey) && query.state.status === 'loading')
+      // Droits pas encore lus (en lecture, ou en échec : RequirePermission montre son message) : la page n'a pas encore
+      // lancé ses requêtes. Pas « réglée », sinon elle serait déclarée affichée avant d'avoir rien lu, et l'écran ne
+      // pourrait plus la remplacer (AC 4), même après un « Réessayer » réussi
+      const rightsPending = active.some((query) => isRightsQuery(query.queryKey) && query.state.data === undefined)
       if (!rightsPending && states.every(isSettledQuery)) {
         settledSince ??= now
         if (now - settledSince >= SETTLED_AFTER_MS) {

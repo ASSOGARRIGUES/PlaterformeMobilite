@@ -81,7 +81,7 @@ export function InterventionShow({ sheetId }: InterventionShowProps) {
   const vehiclePath = getToPath({ resource: select('vehicle').resource, action: 'show', meta: { id: vehicle?.id } })
 
   if (isLoading || !sheet || !vehicle) {
-    if (waitingForNetwork) return <NeedsNetwork />
+    if (waitingForNetwork) return <NeedsNetwork slow={waitingForNetwork === 'slow'} />
     return (
       <Center h="60vh">
         <Loader />

@@ -169,7 +169,8 @@ const ContractShow = () => {
     ) : skeleton(2);
 
     // Sans réseau et sans contrat en cache (story 6.2)
-    if (isWaitingForNetwork(showResponse)) return <><PageBar title="Contrat" crumbs={[{label: "Contrats", to: "/contract"}]} onBack={goBack}/><NeedsNetwork/></>;
+    const wait = isWaitingForNetwork(showResponse);
+    if (wait) return <><PageBar title="Contrat" crumbs={[{label: "Contrats", to: "/contract"}]} onBack={goBack}/><NeedsNetwork slow={wait === "slow"}/></>;
 
     return (
         <>

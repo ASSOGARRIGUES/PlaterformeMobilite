@@ -13,6 +13,10 @@ import {clearSyncSession} from "../hooks/garage/offlineInspection";
 
 /** Issue d'un renouvellement du jeton : seul un vrai refus du serveur (400, 401) déconnecte. `stale` : la session a changé
  * pendant la requête (déconnexion, autre compte) : la réponse ne vaut plus rien, on n'écrit ni n'efface aucun jeton. */
+/** Titres des erreurs de connexion sans réponse du serveur, repris par la page de connexion. */
+export const NO_NETWORK = "Pas de réseau";
+export const SERVER_UNREACHABLE = "Serveur injoignable";
+
 type RefreshResult = "ok" | "refused" | "unreachable" | "stale";
 
 let refreshing: Promise<RefreshResult> | null = null;
@@ -80,11 +84,14 @@ export const authProvider: AuthProvider = {
         };
       }
 
-      // Pas de réseau ou serveur muet : un message clair, la saisie reste à l'écran (story 6.2, N4-3)
+      // Pas de réseau ou serveur muet : un message clair, la saisie reste à l'écran (story 6.2, N4-3). Réseau présent :
+      // c'est le serveur qui ne répond pas, on ne dit pas « pas de réseau »
       if (!e.response) {
         return {
           success: false,
-          error: {name: "Pas de réseau", message: "La connexion à votre compte demande le réseau."},
+          error: navigator.onLine
+            ? {name: SERVER_UNREACHABLE, message: "Le serveur ne répond pas. Réessayez dans un instant."}
+            : {name: NO_NETWORK, message: "La connexion à votre compte demande le réseau."},
         };
       }
 

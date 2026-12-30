@@ -26,7 +26,14 @@ export const server = {
 
 axiosInstance.defaults.adapter = async (config) => {
   server.requests.push(config)
-  const reply = await server.handler(config)
+  // Comme le vrai adaptateur : une requête coupée (`signal`) échoue tout de suite, quelle que soit la réponse attendue
+  const signal = config.signal as AbortSignal | undefined
+  const aborted = new Promise<never>((_, reject) => {
+    const cancel = () => reject(new AxiosError('canceled', AxiosError.ERR_CANCELED, config))
+    if (signal?.aborted) cancel()
+    else signal?.addEventListener?.('abort', cancel, { once: true })
+  })
+  const reply = await Promise.race([server.handler(config), aborted])
   if (reply === 'network') throw new AxiosError('Network Error', AxiosError.ERR_NETWORK, config, {})
   const response: AxiosResponse = { data: reply.data, status: reply.status, statusText: '', headers: {}, config, request: {} }
   if (reply.status >= 400) throw new AxiosError(`Request failed with status code ${reply.status}`, AxiosError.ERR_BAD_REQUEST, config, {}, response)

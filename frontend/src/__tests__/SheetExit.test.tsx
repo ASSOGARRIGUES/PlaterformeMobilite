@@ -862,4 +862,48 @@ describe('useFreshSheet', () => {
     rerender(fetching)
     expect(result.current).toBe(data.data)
   })
+  it('intervention (`fromServer`) : jamais le cache après une relecture ratée ou coupée ; hors ligne, le cache sert', () => {
+    const fromServer = (props: Record<string, unknown>) => useFreshSheet(props, { fromServer: true })
+    const { result, rerender } = renderHook(fromServer, { initialProps: fetching as Record<string, unknown> })
+    expect(result.current).toBeUndefined()
+    // « Réessayer » : la relecture est coupée puis relancée, la requête repasse un instant au repos avec le cache
+    rerender({ data, fetchStatus: 'idle', isFetchedAfterMount: false })
+    expect(result.current).toBeUndefined()
+    // Délai dépassé : échec, le cache reste là mais ne sert pas
+    rerender({ data, fetchStatus: 'idle', isFetchedAfterMount: true, isError: true })
+    expect(result.current).toBeUndefined()
+    rerender({ data, fetchStatus: 'idle', isFetchedAfterMount: true, isError: false })
+    expect(result.current).toBe(data.data)
+    const offline = renderHook(fromServer, { initialProps: { ...fetching, fetchStatus: 'paused' } as Record<string, unknown> })
+    expect(offline.result.current).toBe(data.data)
+  })
+})
+
+describe('intervention, serveur lent (décision de Simon du 2026-12-30)', () => {
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('fiche en cache : attend le serveur, puis « Le chargement est long » au bout de 8 s, « Réessayer » relit', async () => {
+    sheet = intervention()
+    query = { fetchStatus: 'fetching', isFetchedAfterMount: false }
+    open(InterventionStepper)
+    await act(() => vi.advanceTimersByTimeAsync(7500))
+    expect(screen.queryByText('Le chargement est long')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Suivant/ })).toBeNull()
+    await act(() => vi.advanceTimersByTimeAsync(600))
+    expect(screen.getByText('Le chargement est long')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }))
+    expect(refetch).toHaveBeenCalled()
+    // Le compteur repart : 8 s de plus avant de le redire
+    expect(screen.queryByText('Le chargement est long')).toBeNull()
+  })
+
+  it('relecture en échec sans réponse : le message tout de suite, jamais la fiche du cache', async () => {
+    sheet = intervention()
+    loadError = { statusCode: 'ECONNABORTED' }
+    query = { fetchStatus: 'idle', isFetchedAfterMount: true }
+    open(InterventionStepper)
+    expect(await screen.findByText('Le chargement est long')).toBeTruthy()
+    expect(screen.queryByText(/Impossible de charger/)).toBeNull()
+  })
 })

@@ -3,6 +3,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { DefectSeverityEnum, MaintenanceSheetKindEnum } from '../types/schema.d'
 
@@ -25,7 +26,8 @@ vi.mock('@refinedev/core', () => ({
     return { data: { data: CONTROL }, fetchStatus: 'idle' }
   },
 }))
-vi.mock('../hooks/useAccessControl', () => ({ default: () => ({ isAuthorized: () => true, isLoading: false, isUnavailable: false }) }))
+let rightsFailure: string | undefined
+vi.mock('../hooks/useAccessControl', () => ({ default: () => ({ isAuthorized: () => true, isLoading: rightsFailure === 'slow', rightsFailure }) }))
 vi.mock('../hooks/useReturnTo', () => ({ useReturnTo: () => vi.fn() }))
 vi.mock('../components/layout/PageBar', () => ({ PageBar: () => null }))
 vi.mock('react-router-dom', async (actual) => ({ ...(await actual<typeof import('react-router-dom')>()), useParams: () => ({ id: '1', ctId: '5' }) }))
@@ -39,7 +41,10 @@ beforeAll(() => {
     value: (query: string) => ({ matches: false, media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }),
   })
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  rightsFailure = undefined
+})
 
 const page = () => <MantineProvider><MemoryRouter initialEntries={['/vehicle/1/technical-control/5/signalements']}><TechnicalControlSignalements /></MemoryRouter></MantineProvider>
 
@@ -54,5 +59,16 @@ describe('contre-visite sans réseau (revue de code 6.2)', () => {
     view.rerender(page())
     expect(screen.getByText('Déjà signalée sur le CT du 01/10/2026, signalement encore ouvert.')).toBeTruthy()
     expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+  })
+})
+
+describe('contre-visite, droits pas lus avec le réseau (décision de Simon du 2026-12-30)', () => {
+  it('lecture des droits longue (8 s) : « Le chargement est long », pas « a besoin du réseau »', () => {
+    offline = false
+    rightsFailure = 'slow'
+    render(<QueryClientProvider client={new QueryClient()}>{page()}</QueryClientProvider>)
+    expect(screen.getByText('Le chargement est long')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Réessayer' })).toBeTruthy()
+    expect(screen.queryByText('Cette page a besoin du réseau')).toBeNull()
   })
 })

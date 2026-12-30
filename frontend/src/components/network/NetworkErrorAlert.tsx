@@ -4,7 +4,8 @@ import { IconAlertTriangle, IconCloudUpload } from '@tabler/icons-react'
 import { OpenNotificationParams } from '@refinedev/core'
 import { NetworkFailure, networkFailure, networkFailureText } from '../../utils/networkError'
 
-/** Un envoi encore en cours après ce délai : on le dit, sans l'interrompre (une photo ou un PV peut être long). */
+/** Un envoi encore en cours après ce délai : on le dit, sans l'interrompre (une photo ou un PV peut être long ; axios ne le
+ * coupe qu'après 60 s sans aucun progrès, ou 5 min en tout). */
 export const LONG_SEND_MS = 10_000
 
 /** Vrai quand `pending` dure depuis plus de 10 s. */

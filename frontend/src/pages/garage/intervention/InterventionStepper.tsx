@@ -46,6 +46,8 @@ const InterventionStepper = () => {
     vehicle,
     isLoading,
     waitingForNetwork,
+    slowServer,
+    retrySlow,
     notFound,
     loadFailed,
     reload,
@@ -147,6 +149,9 @@ const InterventionStepper = () => {
 
   if (notFound) return <SheetGone kind="intervention" onHome={() => go({ to: '/garage' })} />
 
+  // Serveur lent ou injoignable, réseau présent : jamais la fiche du cache, jamais un rond sans fin (story 6.2)
+  if (slowServer) return <NeedsNetwork slow onRetry={retrySlow} />
+
   if (loadFailed) {
     return (
       <Stack align="center" gap="md" p="lg" ta="center">
@@ -158,7 +163,7 @@ const InterventionStepper = () => {
   }
 
   if (isLoading || !sheet || !vehicle) {
-    if (waitingForNetwork) return <NeedsNetwork />
+    if (waitingForNetwork) return <NeedsNetwork slow={waitingForNetwork === 'slow'} />
     return (
       <Center h="60vh">
         <Loader />

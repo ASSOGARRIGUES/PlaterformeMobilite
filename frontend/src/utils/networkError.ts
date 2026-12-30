@@ -11,8 +11,11 @@ export const UNKNOWN_MESSAGE = "Réponse non reçue. L'enregistrement est peut-�
 /** Lecture sans réponse (coupure, délai de 20 s dépassé). */
 export const READ_FAILED_MESSAGE = 'Pas de réseau, ou le serveur ne répond pas.'
 
-/** Délai des lectures : au-delà, un serveur muet ne fait plus attendre (jamais sur un envoi, voir axios.ts). */
+/** Délai des lectures : au-delà, un serveur muet ne fait plus attendre. */
 export const READ_TIMEOUT_MS = 20_000
+/** Envois (axios.ts) : coupés après 60 s sans aucun octet envoyé ni reçu, et au plus tard après 5 min. */
+export const SEND_IDLE_MS = 60_000
+export const SEND_MAX_MS = 300_000
 
 type HttpLikeError = { response?: { status?: number }; statusCode?: number | string; code?: string; message?: string; network?: NetworkFailure }
 

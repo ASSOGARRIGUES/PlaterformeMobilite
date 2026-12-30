@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
 import { LONG_SEND_MS, NetworkErrorAlert, unlessNetworkError } from '../components/network/NetworkErrorAlert'
-import { offlineSelectProps, OFFLINE_SEARCH_MESSAGE } from '../components/network/offlineSelect'
+import { offlineSelectProps, OFFLINE_SEARCH_MESSAGE, SERVER_SEARCH_MESSAGE } from '../components/network/offlineSelect'
 import { OfflineListNote } from '../components/network/OfflineListNote'
 import { isNetworkError, networkNotification, NOT_SENT_MESSAGE, UNKNOWN_MESSAGE } from '../utils/networkError'
 import { useFormNetwork } from '../components/network/useFormNetwork'
@@ -76,6 +76,25 @@ describe('listes sans réseau', () => {
     cleanup()
     show(<OfflineListNote query={{ fetchStatus: 'idle', data: {} }} />)
     expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('réseau présent, serveur qui ne répond pas : jamais « sans réseau » (décision de Simon du 2026-12-30)', () => {
+    const failed = { fetchStatus: 'idle', isError: true, error: { statusCode: 'ECONNABORTED' } }
+    const online = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine')
+    try {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true })
+      expect(offlineSelectProps(failed).nothingFoundMessage).toBe(SERVER_SEARCH_MESSAGE)
+      show(<OfflineListNote query={{ ...failed, data: { data: [] } }} />)
+      expect(screen.getByRole('status').textContent).toBe('Le serveur ne répond pas : résultats précédents.')
+      cleanup()
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+      expect(offlineSelectProps(failed).nothingFoundMessage).toBe(OFFLINE_SEARCH_MESSAGE)
+      show(<OfflineListNote query={failed} />)
+      expect(screen.getByRole('status').textContent).toContain('Liste indisponible sans réseau')
+    } finally {
+      delete (navigator as { onLine?: boolean }).onLine
+      if (online) Object.defineProperty(Navigator.prototype, 'onLine', online)
+    }
   })
 })
 

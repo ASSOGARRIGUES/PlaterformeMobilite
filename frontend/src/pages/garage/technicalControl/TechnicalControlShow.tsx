@@ -56,7 +56,8 @@ const TechnicalControlShow = () => {
   const back = () => returnTo(`/vehicle/${vehicleId}?tab=technical-controls`)
   if (!control) {
     const loadingBar = <PageBar title="Contrôle technique" onBack={back} refreshable={false} />
-    if (isWaitingForNetwork(queryResult)) return <>{loadingBar}<NeedsNetwork /></>
+    const wait = isWaitingForNetwork(queryResult)
+    if (wait) return <>{loadingBar}<NeedsNetwork slow={wait === 'slow'} /></>
     return queryResult.isError ? (
       <Stack align="center" gap="md" p="lg" ta="center">
         {loadingBar}
