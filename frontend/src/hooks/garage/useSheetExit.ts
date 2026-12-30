@@ -165,7 +165,10 @@ export function useSheetExit({
     if (imat) showDeletedNotification(kind, imat)
   }
 
-  return { view, error, failure, author, isKeeping, isDeleting, canDelete, close, askDelete: () => open('delete'), dismiss, keep, confirmDelete }
+  // Sortie vers l'accueil qui retire l'entrée posée et remplace la fiche : le retour du téléphone n'y ramène pas
+  const leaveHome = () => leave(() => go({ to: '/garage', type: 'replace' }))
+
+  return { view, error, failure, author, isKeeping, isDeleting, canDelete, close, askDelete: () => open('delete'), dismiss, keep, confirmDelete, leaveHome }
 }
 
 export type SheetExit = ReturnType<typeof useSheetExit>

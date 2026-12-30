@@ -927,6 +927,10 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
 
   // Maintenance demandée à l'arrivée (D8) : la même fenêtre qu'en ligne (4.6) ; confirmer valide à l'heure du premier clic
   const askingRef = useRef(false)
+  // Sortie posée par la page (`useSheetExit`) : retire l'entrée du bouton retour et remplace la fiche dans l'historique,
+  // sinon le retour depuis l'accueil rouvrirait la fiche et sa fenêtre, sans fin (vu sur l'émulateur le 2026-12-30)
+  const leaveHomeRef = useRef<(() => void) | null>(null)
+  const leaveHome = () => (leaveHomeRef.current ?? goHome)()
   const confirmation = failure?.code === 'maintenance' ? failure.confirmation : undefined
   useEffect(() => {
     if (!confirmation || askingRef.current || !ready || userId === null) return
@@ -938,12 +942,12 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
       // Retour du téléphone : « plus tard ». Seul « Modifier la saisie » annule « Terminer » ; l'heure du premier clic reste,
       // la fenêtre se rouvrira à la prochaine ouverture de la fiche (décision de Simon du 2026-12-30)
       if (confirmed === null) {
-        goHome()
+        leaveHome()
         return
       }
       if (!confirmed) {
         // Après 24 h, annuler la fin rendrait le contrôle impossible à envoyer : il reste terminé, en attente
-        if (finishedTooLateToEdit) goHome()
+        if (finishedTooLateToEdit) leaveHome()
         else await reopenFinished()
         return
       }
@@ -1039,6 +1043,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     finishedAt,
     localExpired,
     goHome,
+    leaveHomeRef,
     saveAll,
   }
 }

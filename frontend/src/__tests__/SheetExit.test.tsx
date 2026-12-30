@@ -828,7 +828,9 @@ describe('contrôle : terminer sans réseau (story 6.1, PR 2)', () => {
     const before = (await store.getSheet(1, 9))!
     go.mockClear()
     await phoneBack()
-    await waitFor(() => expect(go).toHaveBeenCalledWith({ to: '/garage' }))
+    // L'accueil remplace la fiche : un second retour n'y ramène pas (boucle vue sur l'émulateur le 2026-12-30)
+    await waitFor(() => expect(go).toHaveBeenCalledWith({ to: '/garage', type: 'replace' }))
+    expect(go).not.toHaveBeenCalledWith({ to: '/garage' })
     expect(maintenanceAnswer.resolve).toBeNull()
     const kept = (await store.getSheet(1, 9))!
     expect(kept.finishedAt).toBe(before.finishedAt)
@@ -837,6 +839,18 @@ describe('contrôle : terminer sans réseau (story 6.1, PR 2)', () => {
     cleanup()
     open(InspectionStepper)
     await waitFor(() => expect(maintenanceAnswer.resolve).not.toBeNull())
+  })
+
+  it('maintenance à confirmer, fermée sans réponse (Échap) : l’entrée du bouton retour est retirée, puis l’accueil remplace la fiche', async () => {
+    await waitingMaintenance()
+    await waitFor(() => expect(window.history.state?.stepGuard).toBe(true))
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => { window.dispatchEvent(new PopStateEvent('popstate')) })
+    go.mockClear()
+    await act(async () => { maintenanceAnswer.resolve!(null) })
+    await waitFor(() => expect(go).toHaveBeenCalledWith({ to: '/garage', type: 'replace' }))
+    expect(back).toHaveBeenCalledTimes(1)
+    expect((await store.getSheet(1, 9))?.failure?.code).toBe('maintenance')
+    back.mockRestore()
   })
 
   it('maintenance à confirmer, « Modifier la saisie » : seul ce bouton annule « Terminer »', async () => {

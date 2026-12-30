@@ -107,6 +107,8 @@ const InspectionStepper = () => {
     withLock: withSheetLock,
     onDeleted: s.forgetLocal,
   })
+  // « Plus tard » sur la maintenance à confirmer : sortir sans laisser la fiche derrière l'accueil dans l'historique
+  s.leaveHomeRef.current = exit.leaveHome
 
   if (s.notFound) return <SheetGone kind="inspection" onHome={s.goHome} />
 
