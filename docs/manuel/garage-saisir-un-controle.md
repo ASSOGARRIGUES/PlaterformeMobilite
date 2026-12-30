@@ -14,7 +14,7 @@
 
 ## 2. Les 7 étapes
 
-Un indicateur « 3 / 7 » reste affiché en haut, avec « Enregistré » ou « Non enregistré ».
+Un indicateur « 3 / 7 » reste affiché en haut, avec l'état de l'envoi (« Enregistré », « Non synchronisé »… : voir [Sans réseau](#3-sans-réseau)).
 
 | # | Étape | Ce que je fais |
 |---|---|---|
@@ -61,13 +61,57 @@ Un contrôle validé se rouvre depuis la fiche du véhicule : onglet **Contrôle
 - Un message rappelle que modifier la fiche peut changer le statut d'entretien du véhicule.
 - Une pièce déjà mesurée ne peut pas être « démesurée » : je corrige sa valeur.
 
-## 3. Si le réseau coupe
+## 3. Sans réseau
 
-- **Chaque étape est enregistrée quand j'appuie sur Suivant.** Sans réseau, l'étape n'est pas enregistrée : un message rouge le dit, mes saisies restent à l'écran, et le bouton devient **Réessayer**.
-- **Ne fermez pas l'application sans réseau** : la saisie de l'étape en cours serait perdue. Les étapes déjà franchies, elles, sont conservées : en rouvrant la fiche, je reprends à la dernière étape enregistrée.
-- Hors ligne, **Valider la fiche** est grisé : il faut retrouver du réseau.
+Le contrôle se fait aussi dans une zone sans réseau (fond de garage, parking souterrain). **Rien n'est perdu** : chaque saisie est gardée sur le téléphone, puis envoyée toute seule quand le réseau revient.
 
-*La saisie hors ligne complète (envoi automatique au retour du réseau, même application fermée) est prévue dans une version suivante (epic 6).*
+*La fiche doit avoir été ouverte avec du réseau : on ne commence pas un contrôle sans réseau.*
+
+### Pendant la saisie
+
+- Un bandeau orange **Hors ligne : gardé sur le téléphone** s'affiche sous la barre du haut.
+- En haut à droite, l'état de l'envoi : **Enregistré** (le serveur a tout reçu), **Non synchronisé** (gardé sur le téléphone, partira au retour du réseau), **Envoi…**, ou **À corriger** (une valeur a été refusée).
+- **Suivant** avance tout de suite, même sans réseau. Les photos prises sans réseau portent une petite horloge jusqu'à leur envoi.
+- Je peux fermer l'application : en la rouvrant, je retrouve la fiche dans **Fiches en cours**, à l'étape où je l'avais laissée.
+
+![Étape Usure sans réseau : bandeau « Hors ligne : gardé sur le téléphone » et état « Non synchronisé »](img/controle-hors-ligne-etape.png)
+
+### Terminer sans réseau
+
+Au récapitulatif, sans réseau, le bouton devient **Terminer**. Il fait les mêmes vérifications qu'en ligne (kilométrage, toutes les usures mesurées).
+
+![Récapitulatif sans réseau : bouton « Terminer »](img/controle-hors-ligne-terminer.png)
+
+Après **Terminer**, l'écran **Contrôle terminé** dit : « Il sera validé tout seul au retour du réseau. Vous pouvez ranger le téléphone. »
+
+- **Le contrôle est validé à l'heure où j'ai appuyé sur Terminer**, même s'il n'arrive que le lendemain. La limite de 24 h se juge à cette heure-là.
+- Sur Android, l'envoi part même application fermée. Sur iPhone (ou si Android ne l'a pas lancé), il part à la prochaine ouverture de l'application.
+- **Modifier** rouvre le récapitulatif et annule la fin : il faudra appuyer de nouveau sur **Terminer**. Si la validation est partie mais que sa réponse s'est perdue, **Modifier** est grisé avec « Validation peut-être passée : attendez le retour du réseau. » : au retour du réseau, l'application vérifie sur le serveur, puis dit « Fiche enregistrée » ou rend **Modifier**.
+
+![Écran « Contrôle terminé »](img/controle-hors-ligne-termine.png)
+
+### Autoriser les notifications
+
+Au premier **Terminer** sans réseau, le téléphone demande d'autoriser les notifications. **Je réponds Autoriser** : si l'envoi a besoin de moi, une notification « Un contrôle a besoin de votre attention pour être envoyé » s'affiche, même téléphone rangé. Un appui ouvre la fiche. Refuser n'empêche pas l'envoi : je verrai le problème à la prochaine ouverture de l'application.
+
+![Notification « Un contrôle a besoin de votre attention pour être envoyé »](img/controle-notification.png)
+
+### Quand l'envoi a besoin de moi
+
+La ligne de la fiche, dans **Fiches en cours**, dit pourquoi elle attend :
+
+| Ce que dit la ligne | Ce que je fais |
+|---|---|
+| **une valeur à corriger** | J'ouvre la fiche : le message dit quelle valeur, avec un lien vers l'étape. Je corrige ; le reste repart tout seul. |
+| **maintenance à confirmer** | La fiche mettrait le véhicule en maintenance. En l'ouvrant, la fenêtre **Passage en maintenance** s'affiche : **Confirmer et valider** (validé à l'heure du premier Terminer) ou **Modifier la saisie**. Le bouton retour du téléphone ferme la fenêtre sans rien annuler : elle reviendra à la prochaine ouverture de la fiche. |
+| **envoi refusé, à voir** | **Réessayer**, ou **Supprimer** mes saisies. |
+| **déjà validé sur un autre appareil**, **expiré**, **supprimé par un collègue** | Mes saisies ne peuvent plus partir. Je peux les **relire** avant de les supprimer du téléphone. |
+
+![Accueil : « Contrôle · maintenance à confirmer » dans Fiches en cours](img/controle-accueil-maintenance-a-confirmer.png)
+
+### Se déconnecter
+
+Si un contrôle n'est pas encore envoyé, la déconnexion le dit et demande confirmation. Mes saisies restent sur le téléphone et partiront à ma prochaine connexion.
 
 ## 4. Réglage de la saisie d'usure
 
@@ -78,6 +122,6 @@ Dans **Compte**, le sélecteur **Saisie de l'usure** permet de choisir **Curseur
 1. Accueil avec le bandeau « Fiche de contrôle en cours ».
 2. Modale « Une fiche est déjà en cours ».
 3. Étape Usure avec deux pièces, dont une critique, et la ligne « Le véhicule passera en maintenance à la validation » (déjà là : `controle-usure-critique-mobile.png`).
-4. Message « Étape non enregistrée » avec le bouton Réessayer.
+4. Saisie sans réseau, « Terminer » et « Contrôle terminé » (déjà là : `controle-hors-ligne-*.png`).
 5. Récapitulatif.
 6. Fenêtre « Passage en maintenance » à la validation (déjà là : `controle-avertissement-mobile.png`).

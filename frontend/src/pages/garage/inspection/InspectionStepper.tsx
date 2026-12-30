@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, useParams } from 'react-router-dom'
 import { useGo } from '@refinedev/core'
 import { Alert, Box, Button, Center, Group, Loader, Paper, Stack, Text, Textarea, Title } from '@mantine/core'
-import { IconAlertTriangle, IconArrowRight, IconBulb, IconBulbOff, IconCheck, IconCircleCheck, IconCloudCheck, IconCloudUpload, IconHome, IconRefresh, IconRoad, IconTrash, IconWifiOff } from '@tabler/icons-react'
+import { IconAlertTriangle, IconArrowRight, IconBulb, IconBulbOff, IconCheck, IconCircleCheck, IconCloudCheck, IconCloudUpload, IconHome, IconPencil, IconRefresh, IconRoad, IconTrash, IconWifiOff } from '@tabler/icons-react'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/fr'
@@ -25,6 +25,7 @@ import { useWearInput } from '../../../hooks/garage/useWearInput'
 import { closeMaintenanceConfirmation, isMaintenanceConfirmationOpen } from '../../../hooks/garage/useBlockingPanel'
 import { INSPECTION_STEP_COUNT, INSPECTION_STEP_LABELS, WEAR_STEP } from '../../../hooks/garage/inspectionStepperUtils'
 import { NeedsNetwork } from '../../../components/network/NeedsNetwork'
+import { OfflineBanner } from '../../../components/garage/OfflineBanner'
 import { useWorksOffline } from '../../../components/network/NetworkGate'
 import { OfflineRefusalScreen } from '../../../components/garage/inspection/OfflineRefusalScreen'
 import { failureFields } from '../../../hooks/garage/useInspectionStepper'
@@ -87,12 +88,14 @@ const InspectionStepper = () => {
     kind: 'inspection',
     sheetId,
     sheet: s.sheet ?? (s.vehicle ? { vehicle: { imat: s.vehicle.imat } } : undefined),
-    editing: (s.sheet ? s.sheet.status === 'open' : s.worksOffline) && !s.isDone && !s.isExpired && !s.definitiveFailure,
+    editing: (s.sheet ? s.sheet.status === 'open' : s.worksOffline) && !s.isDone && !s.isExpired && !s.definitiveFailure
+      && !(s.finishedAt && !s.failure),
     isBusy: s.isBusy,
     canGoBack: s.recapView || s.activeStep > 0,
     // Bouton retour du téléphone : l'étape précédente, pas la sortie de la fiche (revue de Simon, 22/12)
     goBack: () => {
-      // Avertissement d'entretien ouvert : le retour le ferme (« Modifier la saisie »), l'étape ne bouge pas sous la modale
+      // Avertissement d'entretien ouvert : le retour le ferme comme un « plus tard » (rien n'est annulé ; « Terminer »
+      // garde son heure et la fenêtre se rouvrira, décision de Simon du 2026-12-30), l'étape ne bouge pas sous la modale
       if (isMaintenanceConfirmationOpen()) closeMaintenanceConfirmation()
       else if (!s.isBusy) void s.goBack()
     },
@@ -104,6 +107,8 @@ const InspectionStepper = () => {
     withLock: withSheetLock,
     onDeleted: s.forgetLocal,
   })
+  // « Plus tard » sur la maintenance à confirmer : sortir sans laisser la fiche derrière l'accueil dans l'historique
+  s.leaveHomeRef.current = exit.leaveHome
 
   if (s.notFound) return <SheetGone kind="inspection" onHome={s.goHome} />
 
@@ -123,6 +128,37 @@ const InspectionStepper = () => {
       <Center h="60vh">
         <Loader />
       </Center>
+    )
+  }
+
+  // Terminé sans réseau (E4-2) : la validation partira seule, on peut ranger le téléphone
+  if (s.finishedAt && !s.failure && !s.isDone) {
+    return (
+      <>
+      <OfflineBanner inline message="Hors ligne : gardé sur le téléphone" />
+      <Stack align="center" justify="center" gap={14} px="lg" mih="60vh" ta="center">
+        <Box c="teal.7"><IconCloudCheck size={72} aria-hidden /></Box>
+        <Title order={2}>Contrôle terminé</Title>
+        <Text c="dimmed" maw={300}>
+          {s.isOnline ? 'Validation en cours.' : 'Il sera validé tout seul au retour du réseau.'} Vous pouvez ranger le téléphone.
+        </Text>
+        <Button mih={48} leftSection={<IconHome size={18} />} onClick={s.goHome}>
+          Retour à l&apos;accueil
+        </Button>
+        {!s.finishedTooLateToEdit && (
+          <>
+            <Button mih={48} variant="default" leftSection={<IconPencil size={18} />} disabled={s.validationUnknown} onClick={() => void s.reopenFinished()}>
+              Modifier
+            </Button>
+            {s.validationUnknown && (
+              <Text size="sm" c="dimmed" maw={300}>
+                {s.isOnline ? 'Validation peut-être passée : vérification en cours.' : 'Validation peut-être passée : attendez le retour du réseau.'}
+              </Text>
+            )}
+          </>
+        )}
+      </Stack>
+      </>
     )
   }
 
@@ -195,9 +231,10 @@ const InspectionStepper = () => {
   const onWearStep = s.activeStep === WEAR_STEP && !s.recapView
   const showRecap = s.recapView
   const retryable = s.stepError?.retryable === true
-  const offlineOnRecap = showRecap && !s.isOnline
-  // PR 1 : la validation demande le réseau et que tout soit reçu par le serveur ; l'écran dit pourquoi elle attend
-  const sendingOnRecap = showRecap && s.isOnline && s.pendingSend && !s.failure
+  // Sans réseau, ou des saisies pas encore reçues : « Terminer », la validation part avec l'envoi (PR 2)
+  const finishing = !s.canValidate && s.worksOffline && !s.failure && !s.localExpired
+  const offlineOnRecap = showRecap && !s.isOnline && !finishing
+  const sendingOnRecap = showRecap && s.isOnline && s.pendingSend && !s.failure && !finishing
   // Refus d'une valeur arrivé après « Suivant » (envoi en retard) : même alerte que pendant la saisie (E5)
   const failureAlert = !s.stepError && s.failure?.code === 'invalid'
     ? { message: s.failure.message, retryable: false, fields: failureFields(s.failure) } : null
@@ -219,12 +256,12 @@ const InspectionStepper = () => {
           mih={48}
           style={{ flex: 2 }}
           leftSection={<IconCheck size={18} />}
-          disabled={!s.canValidate || s.isBusy}
-          aria-disabled={!s.canValidate || s.isBusy}
+          disabled={!(s.canValidate || finishing) || s.isBusy}
+          aria-disabled={!(s.canValidate || finishing) || s.isBusy}
           loading={s.isBusy}
-          onClick={() => void s.validateSheet()}
+          onClick={() => void (s.canValidate ? s.validateSheet() : s.finishSheet())}
         >
-          Valider la fiche
+          {s.canValidate || s.isOnline ? 'Valider la fiche' : 'Terminer'}
         </Button>
       ) : (
         <Button
@@ -261,6 +298,11 @@ const InspectionStepper = () => {
       {s.sessionEnded && (
         <Alert color="orange" icon={<IconAlertTriangle size={18} />} mx="md" mb={10} style={{ flexShrink: 0 }}>
           <b>Session terminée.</b> Reconnectez-vous pour envoyer vos saisies : elles restent sur le téléphone.
+        </Alert>
+      )}
+      {showRecap && finishing && !s.isOnline && (
+        <Alert color="gray" icon={<IconWifiOff size={18} />} mx="md" mb={10} style={{ flexShrink: 0 }}>
+          <b>Hors ligne.</b> « Terminer » garde le contrôle sur le téléphone ; il sera validé tout seul au retour du réseau.
         </Alert>
       )}
       {offlineOnRecap && (

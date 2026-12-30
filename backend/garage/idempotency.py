@@ -19,6 +19,7 @@ from rest_framework.exceptions import APIException
 from .models import IdempotentRequest
 
 HEADER = 'HTTP_IDEMPOTENCY_KEY'
+FINISHED_HEADER = 'HTTP_X_FINISHED_AT'
 
 
 class SheetConflict(APIException):
@@ -91,9 +92,25 @@ def written_time(value, now):
     return min(parsed, now)
 
 
+def finished_time(request, sheet):
+    """Heure du clic sur « Terminer » d'un contrôle terminé hors ligne (en-tête `X-Finished-At`, story 6.1, D3), bornée
+    entre l'ouverture de la fiche et maintenant ; None sans en-tête. Toutes les requêtes d'une fiche terminée la
+    portent : après 24 h, leur expiration se juge à cette heure, pas à l'arrivée."""
+    raw = request.META.get(FINISHED_HEADER)
+    if raw in (None, ''):
+        return None
+    return max(written_time(raw, timezone.now()), sheet.created_at)
+
+
+def stored_time(sheet, field_key):
+    """Heure de saisie d'un champ enregistrée en base, None si aucune."""
+    raw = sheet.written_at.get(field_key) if isinstance(sheet.written_at, dict) else None
+    return written_time(raw, timezone.now()) if raw else None
+
+
 def is_older(sheet, field_key, when):
     """Le champ a été écrit en base après `when` (saisie plus récente, autre appareil)."""
-    stored = parse_datetime(sheet.written_at.get(field_key) or '') if isinstance(sheet.written_at, dict) else None
+    stored = stored_time(sheet, field_key)
     return stored is not None and stored > when
 
 

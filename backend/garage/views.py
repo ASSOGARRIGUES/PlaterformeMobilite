@@ -43,7 +43,9 @@ from .alerts import (
     apply_automatic_maintenance, get_fleet_alerts,
 )
 from .notifications import notify_blocking_condition, schedule_refresh
-from .idempotency import SheetConflict, is_older, request_key, run_once, stamp, unstamp, written_time
+from .idempotency import (
+    SheetConflict, finished_time, is_older, request_key, run_once, stamp, stored_time, unstamp, written_time,
+)
 from .audit import (
     log_field_change, log_task_added, log_task_deleted, log_task_dismissed, get_audit_logs_for_sheet,
     format_parts, format_photo_ids, log_damage_added, log_damage_deleted, format_measurements,
@@ -187,7 +189,7 @@ class MileageHistoryViewSet(GarageMultiActionMixin, viewsets.ReadOnlyModelViewSe
 
             latest = MileageEntry.objects.filter(
                 vehicle_id=vehicle_pk, is_corrected=False
-            ).order_by('-date', '-id').first()
+            ).order_by('-date', '-created_at', '-id').first()
             if latest:
                 Vehicle.objects.filter(pk=vehicle_pk).update(kilometer=latest.value)
             schedule_refresh(vehicle_pk)
@@ -497,11 +499,12 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
     def _lock_open(self, sheet):
         """Verrou de la fiche pour une requête avec clé (`_replace_measurements` efface puis recrée les mesures), puis
         refus 409 si elle n'accepte plus de saisies. `_ensure_editable` laisserait modifier une fiche validée pendant
-        3 jours : un envoi en retard y ajouterait des dégâts. Une fiche supprimée : 404."""
+        3 jours : un envoi en retard y ajouterait des dégâts. Une fiche supprimée : 404. Fiche terminée hors ligne
+        (`X-Finished-At`) : l'expiration se juge à l'heure du clic (D3)."""
         locked = _lock_sheet(sheet)
         if locked.status == 'validated':
             raise SheetConflict('sheet_validated', "Ce contrôle a été validé depuis un autre appareil.")
-        if locked.is_expired(get_config()):
+        if locked.is_expired(get_config(), now=finished_time(self.request, locked)):
             raise SheetConflict('sheet_expired', "Ce contrôle n'a pas été terminé dans les 24 h.")
         return locked
 
@@ -544,7 +547,11 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         sheet = self._lock_open(sheet)
         data = self._body(request)
         ignored, stamps = self._keep_newest(request, sheet, data, {field: field for field in SHEET_WRITTEN_FIELDS})
-        serializer = MutationInspectionSheetSerializer(sheet, data=data, partial=True, context=self.get_serializer_context())
+        # D4 : les relevés du même jour faits après la saisie du kilométrage ne le rendent pas « trop bas »
+        # Kilométrage non envoyé (date seule) ou ignoré : son heure de saisie en base
+        mileage_written_at = stamps.get('start_mileage') or stored_time(sheet, 'start_mileage')
+        context = {**self.get_serializer_context(), 'mileage_written_at': mileage_written_at}
+        serializer = MutationInspectionSheetSerializer(sheet, data=data, partial=True, context=context)
         serializer.is_valid(raise_exception=True)
         serializer.save()
         stamp(sheet, stamps)
@@ -781,44 +788,69 @@ class InspectionSheetViewSet(GarageMultiActionMixin, viewsets.ModelViewSet):
         return Response(status=204)
 
     @_validate_schema(InspectionSheetSerializer, 'ValidatedInspectionSheetOrConfirmation')
+    @extend_schema(parameters=[IDEMPOTENCY_HEADER])
     @action(detail=True, methods=['post'], url_path='validate')
     def validate(self, request, pk=None):
         sheet = self.get_object()
         params = ValidateSheetSerializer(data=request.data)
         params.is_valid(raise_exception=True)
+        confirmed = params.validated_data.get('confirmed_conditions')
+        key = request_key(request)
+        if key is None:
+            with transaction.atomic():
+                locked = get_object_or_404(InspectionSheet.objects.select_for_update().select_related('vehicle'), pk=sheet.pk)
+                if locked.status == 'validated':
+                    raise serializers.ValidationError("Cette fiche est déjà validée.")
+                self._ensure_not_expired(locked)
+                response, _ = self._validate_sheet(request, locked, confirmed, timezone.now(), None)
+                return response
+        # Contrôle terminé hors ligne (story 6.1) : envoyé par la file, une seule fois, validé à l'heure du clic (D3)
+        return run_once(request, key, lambda: self._keyed_validate(request, sheet, confirmed), self._replay)
+
+    def _keyed_validate(self, request, sheet, confirmed):
+        locked = self._lock_open(sheet)
+        finished = finished_time(request, locked)
+        response, validated = self._validate_sheet(request, locked, confirmed, finished or timezone.now(), finished)
+        # Confirmation de maintenance demandée : rien n'est validé, la clé est annulée avec le reste (D8)
+        return response, ('sheet' if validated else None), locked.pk
+
+    def _validate_sheet(self, request, sheet, confirmed, validated_at, mileage_at):
+        """Validation dans la transaction de l'appelant, fiche verrouillée. Renvoie (réponse, validée ?). `validated_at` :
+        heure du clic pour un contrôle terminé hors ligne ; `mileage_at` : heure donnée à son relevé (D4)."""
+        if sheet.start_mileage is None:
+            raise serializers.ValidationError("Le kilométrage est requis avant de valider la fiche.")
+        if sheet.start_date is None:
+            raise serializers.ValidationError("La date est requise avant de valider la fiche.")
+        measurements = list(sheet.wear_measurements.select_related('catalog_task'))
+        check_measurements(sheet.vehicle, [{'catalog_task': m.catalog_task, 'level': m.level} for m in measurements])
+        measured_ids = {m.catalog_task_id for m in measurements}
+        missing = [task.name for task in get_measurable_tasks(sheet.vehicle) if task.id not in measured_ids]
+        if missing:
+            raise serializers.ValidationError({
+                'wear_measurements': "Toutes les usures doivent être mesurées avant de valider la fiche. "
+                                     f"Manquantes : {', '.join(missing)}."
+            })
 
         with transaction.atomic():
-            sheet = get_object_or_404(InspectionSheet.objects.select_for_update().select_related('vehicle'), pk=sheet.pk)
-            if sheet.status == 'validated':
-                raise serializers.ValidationError("Cette fiche est déjà validée.")
-            self._ensure_not_expired(sheet)
-            if sheet.start_mileage is None:
-                raise serializers.ValidationError("Le kilométrage est requis avant de valider la fiche.")
-            if sheet.start_date is None:
-                raise serializers.ValidationError("La date est requise avant de valider la fiche.")
-            measurements = list(sheet.wear_measurements.select_related('catalog_task'))
-            check_measurements(sheet.vehicle, [{'catalog_task': m.catalog_task, 'level': m.level} for m in measurements])
-            measured_ids = {m.catalog_task_id for m in measurements}
-            missing = [task.name for task in get_measurable_tasks(sheet.vehicle) if task.id not in measured_ids]
-            if missing:
-                raise serializers.ValidationError({
-                    'wear_measurements': "Toutes les usures doivent être mesurées avant de valider la fiche. "
-                                         f"Manquantes : {', '.join(missing)}."
-                })
-
             sheet.status = 'validated'
-            sheet.validated_at = timezone.now()
+            sheet.validated_at = validated_at
             sheet.save(update_fields=['status', 'validated_at'])
-            warnings = create_sheet_mileage_entry(sheet, 'inspection', request.user)
-            confirmation = _confirm_maintenance(
-                sheet, 'inspection', params.validated_data.get('confirmed_conditions'), request.user,
-            )
-            if confirmation:
-                return confirmation
+            # D4 : le relevé est daté de la saisie du kilométrage si elle précède le clic. Sinon un relevé du même jour
+            # fait entre les deux (retour de contrat à 11 h, kilométrage tapé à 10 h, « Terminer » à 12 h) passerait
+            # pour plus ancien, et le kilométrage du véhicule reculerait.
+            reading_at = mileage_at or validated_at
+            typed_at = stored_time(sheet, 'start_mileage')
+            if typed_at is not None and typed_at < reading_at:
+                reading_at = typed_at
+            warnings = create_sheet_mileage_entry(sheet, 'inspection', request.user, reading_at)
+            confirmation = _confirm_maintenance(sheet, 'inspection', confirmed, request.user)
+        if confirmation:
+            sheet.status, sheet.validated_at = 'open', None
+            return confirmation, False
 
         data = InspectionSheetSerializer(sheet, context=self.get_serializer_context()).data
         data['warnings'] = warnings
-        return Response(data)
+        return Response(data), True
 
 
 class TechnicalControlViewSet(GarageMultiActionMixin, mixins.CreateModelMixin, mixins.ListModelMixin,

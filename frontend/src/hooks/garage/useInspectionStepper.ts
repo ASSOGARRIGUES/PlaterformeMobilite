@@ -42,11 +42,12 @@ import { offlineStore } from '../../offline/store'
 import { SESSION_ENDED_META, withSyncLock } from '../../offline/sync'
 import { OfflineSheet, SheetState, SyncFailure } from '../../offline/types'
 import {
-  OFFLINE_PHOTO_SRC, askPersistentStorage, damageToItem, itemToDamage, itemToTask, photoUrls, refsFromServer, requestSync, stateFromServer,
+  OFFLINE_PHOTO_SRC, askNotificationPermission, registerBackgroundSync, askPersistentStorage, damageToItem, itemToDamage, itemToTask, photoUrls, refsFromServer, requestSync, stateFromServer,
   taskToItem, tokenUserId, useSyncActivity,
 } from './offlineInspection'
 
 const RESOURCE = 'garage/inspection'
+const FINISHED_POLL_MS = 3000
 const DAMAGES_STEP = 4
 const PLANNED_STEP = INSPECTION_STEP_COUNT - 1
 /** En ligne, « Suivant » attend l'envoi au plus ce temps, puis avance ; l'envoi continue derrière (AC 2). */
@@ -113,8 +114,30 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
       return null
     }
   }, [store, userId, sheetId])
+  /** Copie effacée par l'envoi après la validation ; une lecture en échec n'en est pas une (PR 2). */
+  const validatedByQueue = useCallback(async () => {
+    if (userId === null) return false
+    try {
+      return (await store.getSheet(userId, sheetId)) === undefined
+    } catch {
+      return false
+    }
+  }, [store, userId, sheetId])
+  const markValidated = () => {
+    setIsDone(true)
+    setRecord(null)
+    invalidate({ resource: RESOURCE, id: sheetId, invalidates: ['list', 'detail'] })
+    // Comme « Valider » en ligne : kilométrage et maintenance du véhicule ont pu changer
+    const vehicleId = vehicleIdRef.current
+    if (vehicleId != null) {
+      invalidate({ resource: 'vehicle', id: vehicleId, invalidates: ['detail'] })
+      invalidate({ resource: 'garage/maintenance', id: vehicleId, invalidates: ['detail'] })
+    }
+  }
 
   const vehicle: Vehicle | undefined = sheet?.vehicle ?? (record?.refs.vehicle as unknown as Vehicle | undefined)
+  const vehicleIdRef = useRef<number | undefined>(undefined)
+  vehicleIdRef.current = vehicle?.id
   // Relancée sans réseau, l'appli n'a pas toujours la configuration : celle gardée avec la fiche
   const config = servedConfig ?? record?.refs.config
   useEffect(() => {
@@ -196,11 +219,24 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
 
   useEffect(() => {
     let alive = true
-    void readRecord().then((found) => alive && setRecord(found))
+    // Dernière copie lue ici, pas celle du rendu : deux envois peuvent se suivre avant que la page ne se redessine
+    let finishedClean = false
+    const seen = (found: OfflineSheet | null) => { finishedClean = !!found?.finishedAt && !found.failure }
+    void readRecord().then((found) => {
+      if (!alive) return
+      seen(found)
+      setRecord(found)
+    })
     const stop = onSheetChanged((change) => {
       if (change.userId !== userId || change.id !== sheetId) return
-      void readRecord().then((found) => {
+      void readRecord().then(async (found) => {
         if (!alive) return
+        // Terminé puis validé par l'envoi : la copie est effacée, la fiche est enregistrée (PR 2)
+        if (!found && (finishedClean || finishedRef.current) && (await validatedByQueue())) {
+          markValidated()
+          return
+        }
+        seen(found)
         setRecord(found)
         if (found && initializedRef.current) mergeEngineChanges(found)
       })
@@ -433,7 +469,10 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
   }, [syncing, store, userId])
 
   const failure = record?.failure ?? null
-  const localExpired = !!record?.expiresAt && dayjs(record.expiresAt).isBefore(dayjs())
+  const finishedAt = record?.finishedAt ?? null
+  // Terminé à temps : jamais « expiré », même si le serveur le voit expiré après 24 h (D3)
+  const finishedInTime = !!finishedAt && (!record?.expiresAt || !dayjs(finishedAt).isAfter(record.expiresAt))
+  const localExpired = !finishedInTime && !!record?.expiresAt && dayjs(record.expiresAt).isBefore(dayjs())
   const pendingSend = !!record && hasLocalChanges(record)
   // Expirée avec des saisies pas envoyées : c'est le refus « Contrôle expiré » (E6-B), pas l'écran sans saisies
   // Validée ou supprimée ailleurs, vue à la relecture avant même que l'envoi ne le dise
@@ -442,7 +481,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
       : pendingSend && sheet?.status === 'validated' ? { code: 'sheet_validated', message: '' }
         : pendingSend && errorStatus(queryResult.error) === 404 ? { code: 'sheet_deleted', message: '' }
           : localExpired && pendingSend ? { code: 'sheet_expired', message: '' } : null
-  const isExpired = !definitiveFailure && (!!sheet?.is_expired || expiredAfterError || (localExpired && !pendingSend && !sheet))
+  const isExpired = !definitiveFailure && !finishedInTime && (!!sheet?.is_expired || expiredAfterError || (localExpired && !pendingSend && !sheet))
   const hasLocal = !!record
   // Échec du chargement initial (fiche, catalogue, seuils) ou des tâches mesurables, sans copie sur l'appareil.
   const loadFailed = !ready && !record && ((queryResult.isError && errorStatus(queryResult.error) !== 404) || catalogError || configError || (measurableError && !measurableData))
@@ -651,14 +690,25 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
   // ── Validation ────────────────────────────────────────────────────────────
 
   // Stepper quitté pendant l'avertissement (retour Android) : la modale (globale) se ferme, rien n'est envoyé
-  useEffect(() => closeMaintenanceConfirmation, [])
+  // `mountedRef` passe à faux juste avant : la fenêtre fermée par le démontage n'est pas « Modifier la saisie »
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      closeMaintenanceConfirmation()
+    }
+  }, [])
 
   const { mutateAsync: customMutate } = useCustomMutation()
   const request = (url: string, values: Record<string, unknown> = {}) =>
     customMutate({ url: `${apiUrl}/${RESOURCE}/${sheetId}/${url}`, method: 'post', values, successNotification: false, errorNotification: false })
 
   // PR 1 : « Valider » demande le réseau et que tout soit parti (la validation sans réseau arrive avec la PR 2)
-  const canValidate = isOnline && !pendingSend && !failure
+  // « Valider » direct parti sans réponse alors que le téléphone se croit en ligne : « Terminer » prend le relais (la file
+  // a une clé ; si la première validation était passée, son 409 « déjà validée » vaut succès, src/offline/sync.ts)
+  const [directLost, setDirectLost] = useState(false)
+  const canValidate = isOnline && !pendingSend && !failure && !directLost
 
   /** `confirmedConditions` : renvoi après « Confirmer et valider », avec les clés des conditions montrées dans
    * l'avertissement de maintenance (story 4.6). */
@@ -691,7 +741,10 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     } catch (error) {
       await handleError(error)
       // Réponse perdue : la fiche est peut-être validée, on la relit
-      if (errorStatus(error) === undefined) void queryResult.refetch()
+      if (errorStatus(error) === undefined) {
+        setDirectLost(true)
+        void queryResult.refetch()
+      }
     } finally {
       busyRef.current = false
       setIsBusy(false)
@@ -701,7 +754,215 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     }
   }
 
-  const goHome = () => go({ to: '/garage' })
+  // ── Terminer sans réseau (PR 2) ─────────────────────────────────────────
+
+  // Terminé à temps mais 24 h passées : « Modifier » ne peut plus être proposé, il faudrait terminer de nouveau (D3)
+  const finishedTooLateToEdit = !!finishedAt && !!record?.expiresAt && dayjs(record.expiresAt).isBefore(dayjs())
+  const finishedRef = useRef(false)
+  finishedRef.current = !!finishedAt && !failure
+
+  // Validation partie sans réponse connue (clé de `inflight`) : « Modifier » attend la réponse ou, en ligne, la relecture
+  // de la fiche ; sinon une validation peut-être faite partirait avec les anciennes valeurs (décision de Simon du 2026-12-30)
+  const [sentValidation, setSentValidation] = useState<string | null>(null)
+  // Clé de la validation dont la relecture a montré la fiche encore ouverte sur le serveur
+  const [stillOpenFor, setStillOpenFor] = useState<string | null>(null)
+  const [checkTick, setCheckTick] = useState(0)
+  const validationKeyOf = (found: OfflineSheet | null | undefined) => (found?.inflight?.op.type === 'validate' ? found.inflight.key : null)
+  useEffect(() => {
+    setSentValidation(validationKeyOf(record))
+  }, [record])
+
+  // Terminé : la validation peut partir du service worker, dont l'avis (BroadcastChannel) n'arrive pas toujours à la
+  // page (vu sur Android). Relire la copie suffit : effacée, la fiche est validée.
+  useEffect(() => {
+    if (!finishedAt || failure || userId === null) return
+    const timer = setInterval(() => {
+      void (async () => {
+        if (await validatedByQueue()) {
+          markValidated()
+          return
+        }
+        // Refus ou maintenance à confirmer écrits par le service worker
+        const found = await readRecord()
+        if (found?.failure) setRecord(found)
+        // Validation partie, ou sa réponse arrivée : l'envoi ne prévient pas la page ; relecture du serveur à refaire
+        setSentValidation(validationKeyOf(found))
+        setCheckTick((tick) => tick + 1)
+      })()
+    }, FINISHED_POLL_MS)
+    return () => clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finishedAt, failure, userId, readRecord, validatedByQueue])
+
+  // Relue encore ouverte puis hors ligne : la validation repartira avec la même clé, sa réponse peut de nouveau se perdre
+  useEffect(() => {
+    if (!isOnline) setStillOpenFor(null)
+  }, [isOnline])
+
+  /** En ligne : la validation partie est-elle passée ? L'envoi en cours d'abord (la fiche relue pendant son traitement
+   * serait encore ouverte), puis la fiche du serveur. `status` absent : on ne sait pas (lecture en échec). */
+  const checkSentValidation = async (): Promise<{ key: string | null; status?: string }> => {
+    await withSyncLock(async () => undefined)
+    const key = validationKeyOf(await readRecord())
+    if (!key) return { key }
+    const refreshed = await queryResult.refetch().catch(() => undefined)
+    // En échec, React Query rend l'ancienne fiche du cache (« ouverte ») : elle ne dit rien
+    return { key, status: refreshed && !refreshed.isError ? refreshed.data?.data.status : undefined }
+  }
+  const forgetValidated = async () => {
+    if (userId === null) return
+    await withSyncLock(() => store.updateSheet(userId, sheetId, () => null)).catch(() => undefined)
+    markValidated()
+  }
+
+  // En ligne, la fiche du serveur dit si la validation est passée : validée, c'est fini ; encore ouverte, « Modifier »
+  // revient ; lecture en échec, on réessaie au prochain tour du relevé (3 s)
+  const checkingRef = useRef(false)
+  useEffect(() => {
+    if (!sentValidation || !isOnline || stillOpenFor === sentValidation || userId === null || checkingRef.current) return
+    checkingRef.current = true
+    void checkSentValidation().then(async ({ key, status }) => {
+      if (!mountedRef.current) return
+      if (status === 'validated') await forgetValidated()
+      else if (status === 'open' && key) setStillOpenFor(key)
+    }).catch(() => undefined).finally(() => {
+      checkingRef.current = false
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sentValidation, isOnline, userId, checkTick])
+  const validationUnknown = !!sentValidation && stillOpenFor !== sentValidation
+
+  /**
+   * « Terminer » : l'heure du clic est gardée, la validation part seule au retour du réseau, même application fermée
+   * (Android). L'autorisation des notifications est demandée ici (geste obligatoire), sans attendre la réponse (AC 16).
+   */
+  const finishSheet = async () => {
+    if (busyRef.current || userId === null || localExpired) return
+    // 24 h passées pendant que le récapitulatif était affiché : jugé au clic, pas au dernier rendu
+    if (!finishedAt && record?.expiresAt && dayjs(record.expiresAt).isBefore(dayjs())) {
+      setRecord((current) => (current ? { ...current } : current))
+      return
+    }
+    // Un dégât sans description ne partirait pas : la validation se ferait sans lui
+    const noDescription = missingDescription()
+    if (noDescription) {
+      await handleError(noDescription)
+      return
+    }
+    // Mêmes contrôles qu'en ligne, faits ici puisque le serveur ne répondra que plus tard
+    const missing = measurableTasks.filter((task) => draft.wear[task.id] == null)
+    if (draft.startMileage == null || missing.length) {
+      const field = draft.startMileage == null ? 'start_mileage' : 'wear_measurements'
+      const message = draft.startMileage == null ? 'Le kilométrage est requis avant de terminer le contrôle.'
+        : `Mesurez toutes les usures avant de terminer. Manquantes : ${missing.map((task) => task.name).join(', ')}.`
+      setStepError({ message, retryable: false, fields: failureFields({ code: 'invalid', message, fields: { [field]: [message] } }) })
+      return
+    }
+    askNotificationPermission()
+    busyRef.current = true
+    setIsBusy(true)
+    setStepError(null)
+    try {
+      if (!(await persist(true))) {
+        setStepError({ message: STORAGE_ERROR_MESSAGE, retryable: false, fields: [] })
+        return
+      }
+      const clickedAt = new Date().toISOString()
+      const saved = await store.updateSheet(userId, sheetId, (current) =>
+        current && { ...current, finishedAt: clickedAt, confirmedConditions: null, updatedAt: clickedAt })
+      if (saved) setRecord(saved)
+      // Armé tout de suite : l'application peut être fermée pendant l'envoi
+      registerBackgroundSync()
+      void requestSync()
+    } catch {
+      setStepError({ message: STORAGE_ERROR_MESSAGE, retryable: false, fields: [] })
+    } finally {
+      busyRef.current = false
+      setIsBusy(false)
+    }
+  }
+
+  /** « Modifier » : annule la fin, il faudra terminer de nouveau (AC 11). Aussi « Modifier la saisie » à la maintenance. */
+  const reopenFinished = async () => {
+    if (userId === null || busyRef.current) return
+    busyRef.current = true
+    setIsBusy(true)
+    try {
+      // Validation partie sans réponse : peut-être faite. Hors ligne, on ne peut pas savoir : « Modifier » attend (grisé) ;
+      // en ligne, la fiche du serveur le dit avant d'annuler la fin, et une lecture en échec ne dit rien
+      const key = validationKeyOf(await readRecord())
+      if (key && !isOnline) {
+        setSentValidation(key)
+        return
+      }
+      if (key) {
+        const checked = await checkSentValidation()
+        if (checked.status === 'validated') {
+          await forgetValidated()
+          return
+        }
+        if (checked.key && checked.status !== 'open') {
+          setSentValidation(checked.key)
+          return
+        }
+      }
+      const saved = await withSyncLock(() => store.updateSheet(userId, sheetId, (found) => found && {
+        ...found, finishedAt: null, confirmedConditions: null,
+        // Une validation déjà prête à partir (gardée faute de réseau) partirait avec les anciennes valeurs
+        inflight: found.inflight?.op.type === 'validate' ? null : found.inflight,
+        failure: found.failure?.code === 'maintenance' ? null : found.failure, updatedAt: new Date().toISOString(),
+      })).catch(() => undefined)
+      if (!saved) {
+        // Copie effacée entre-temps : validée par l'envoi
+        if (await validatedByQueue()) markValidated()
+        return
+      }
+      setRecord(saved)
+      setRecapView(true)
+    } finally {
+      busyRef.current = false
+      setIsBusy(false)
+    }
+  }
+
+  // Maintenance demandée à l'arrivée (D8) : la même fenêtre qu'en ligne (4.6) ; confirmer valide à l'heure du premier clic
+  const askingRef = useRef(false)
+  // Sortie posée par la page (`useSheetExit`) : retire l'entrée du bouton retour et remplace la fiche dans l'historique,
+  // sinon le retour depuis l'accueil rouvrirait la fiche et sa fenêtre, sans fin (vu sur l'émulateur le 2026-12-30)
+  const leaveHomeRef = useRef<(() => void) | null>(null)
+  const leaveHome = () => (leaveHomeRef.current ?? goHome)()
+  const confirmation = failure?.code === 'maintenance' ? failure.confirmation : undefined
+  useEffect(() => {
+    if (!confirmation || askingRef.current || !ready || userId === null) return
+    askingRef.current = true
+    void askMaintenanceConfirmation(confirmation as unknown as MaintenanceConfirmation, vehicle?.imat ?? '').then(async (confirmed) => {
+      askingRef.current = false
+      // Page quittée pendant la fenêtre (retour Android, notification) : rien n'est changé, elle se rouvrira
+      if (!mountedRef.current) return
+      // Retour du téléphone : « plus tard ». Seul « Modifier la saisie » annule « Terminer » ; l'heure du premier clic reste,
+      // la fenêtre se rouvrira à la prochaine ouverture de la fiche (décision de Simon du 2026-12-30)
+      if (confirmed === null) {
+        leaveHome()
+        return
+      }
+      if (!confirmed) {
+        // Après 24 h, annuler la fin rendrait le contrôle impossible à envoyer : il reste terminé, en attente
+        if (finishedTooLateToEdit) leaveHome()
+        else await reopenFinished()
+        return
+      }
+      const keys = confirmation.blocking_conditions.map((condition) => condition.key)
+      const saved = await store.updateSheet(userId, sheetId, (current) =>
+        current && { ...current, confirmedConditions: keys, failure: null, updatedAt: new Date().toISOString() }).catch(() => undefined)
+      if (saved) setRecord(saved)
+      void requestSync()
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirmation, ready])
+
+  function goHome() {
+    go({ to: '/garage' })
+  }
 
   /** « Garder pour plus tard » : tout est écrit sur l'appareil, puis part ; réussit donc aussi hors ligne (5.6). */
   const saveAll = async (): Promise<SaveResult> => {
@@ -775,7 +1036,14 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     forgetLocal,
     jumpToStep,
     validateSheet,
+    finishSheet,
+    reopenFinished,
+    validationUnknown,
+    finishedTooLateToEdit,
+    finishedAt,
+    localExpired,
     goHome,
+    leaveHomeRef,
     saveAll,
   }
 }

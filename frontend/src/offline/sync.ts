@@ -27,6 +27,8 @@ export type SyncReport = {
   /** Il reste quelque chose à envoyer (réseau, serveur en erreur, session finie). */
   pending: boolean
   sessionEnded: boolean
+  /** Fiches validées pendant cet envoi (copie effacée). */
+  validated: number[]
 }
 
 type Outcome =
@@ -102,7 +104,7 @@ export function resetSyncSession() {
   access = null
 }
 
-async function send(deps: SyncDeps, session: SessionMeta, method: string, path: string, body: unknown, key: string | null, timeout: number): Promise<Outcome> {
+async function send(deps: SyncDeps, session: SessionMeta, method: string, path: string, body: unknown, key: string | null, timeout: number, finishedAt: string | null = null): Promise<Outcome> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const token = await accessToken(deps, session, attempt > 0)
     if (token === undefined) return { type: 'network' }
@@ -116,6 +118,8 @@ async function send(deps: SyncDeps, session: SessionMeta, method: string, path: 
           Authorization: `Bearer ${token}`,
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
           ...(key ? { 'Idempotency-Key': key } : {}),
+          // Contrôle terminé : toutes ses requêtes portent l'heure du clic, l'expiration s'y juge (D3)
+          ...(finishedAt ? { 'X-Finished-At': finishedAt } : {}),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
       }, timeout))
@@ -151,7 +155,7 @@ async function failureFor(deps: SyncDeps, session: SessionMeta, sheet: OfflineSh
       return { code: 'sheet_deleted', status, message: 'Ce contrôle a été supprimé.' }
     }
     // Une création ne vise aucun objet : la rejouer recevrait le même 404, sans fin
-    return request.op.type === 'fields' || request.op.type === 'create'
+    return request.op.type === 'fields' || request.op.type === 'create' || request.op.type === 'validate'
       ? { code: 'refused', status, message: message(data, "Le serveur a refusé l'envoi.") } : 'gone'
   }
   if (status === 409) {
@@ -161,7 +165,7 @@ async function failureFor(deps: SyncDeps, session: SessionMeta, sheet: OfflineSh
   if (status === 400) {
     const fields = data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : undefined
     // Erreur d'un dégât ou d'une opération : l'étape où la corriger
-    const scoped = request.op.type === 'fields' || !fields ? fields : { [request.op.kind === 'damage' ? 'damages' : 'tasks']: Object.values(fields).flat()[0] }
+    const scoped = request.op.type === 'fields' || request.op.type === 'validate' || !fields ? fields : { [request.op.kind === 'damage' ? 'damages' : 'tasks']: Object.values(fields).flat()[0] }
     return { code: 'invalid', status, message: message(data, 'Une saisie a été refusée.'), fields: scoped }
   }
   return { code: 'refused', status, message: message(data, status === 413 ? 'La photo est trop lourde.' : "Le serveur a refusé l'envoi.") }
@@ -187,16 +191,39 @@ async function syncSheet(deps: SyncDeps, session: SessionMeta, userId: number, i
       if (written?.inflight?.key !== inflight.key) continue
       request = inflight
     }
-    const outcome = await send(deps, session, request.method, request.path, request.body, request.key, request.photo ? PHOTO_TIMEOUT_MS : READ_TIMEOUT_MS)
+    const outcome = await send(deps, session, request.method, request.path, request.body, request.key, request.photo ? PHOTO_TIMEOUT_MS : READ_TIMEOUT_MS, sheet.finishedAt)
     if (outcome.type === 'network') return 'network'
     if (outcome.type === 'server') return 'server'
     if (outcome.type === 'session') return 'session'
     const sent = request
     const now = new Date().toISOString()
-    if (outcome.type === 'ok') {
+    if (outcome.type === 'ok' && sent.op.type === 'validate') {
+      const data = outcome.data as { requires_confirmation?: boolean; status?: string; blocking_conditions?: { key: string }[] } | null
+      // Ni validée ni confirmation demandée : réponse inattendue, la même clé repart (jamais une copie effacée à tort)
+      if (!data?.requires_confirmation && data?.status !== 'validated') return 'network'
+      if (data?.requires_confirmation) {
+        // D8 : jamais de maintenance sans le garagiste ; la fiche attend sa confirmation
+        const failure: SyncFailure = {
+          code: 'maintenance', message: 'Le véhicule doit passer en maintenance : confirmation nécessaire.',
+          confirmation: data as SyncFailure['confirmation'],
+        }
+        await store.updateSheet(userId, id, (current) =>
+          current?.inflight?.key === sent.key ? { ...current, inflight: null, confirmedConditions: null, failure, updatedAt: now } : undefined)
+      } else {
+        // Validée : la copie n'a plus de raison d'être (AC 20)
+        await store.updateSheet(userId, id, (current) => (current?.inflight?.key === sent.key ? null : undefined))
+        report.validated.push(id)
+      }
+      report.sent += 1
+    } else if (outcome.type === 'ok') {
       await store.updateSheet(userId, id, (current) =>
         current?.inflight?.key === sent.key ? { ...applySuccess(current, sent, outcome.status, outcome.data), inflight: null, updatedAt: now } : undefined)
       report.sent += 1
+    } else if (sent.op.type === 'validate' && outcome.status === 409 && (outcome.data as { code?: string } | null)?.code === 'sheet_validated') {
+      // La validation part en dernier, quand toutes les saisies sont acceptées : une fiche déjà validée (réponse de la
+      // nôtre perdue puis clé abandonnée, ou validée ailleurs) a donc nos saisies ; la copie n'a plus de raison d'être
+      await store.updateSheet(userId, id, (current) => (current?.inflight?.key === sent.key ? null : undefined))
+      report.validated.push(id)
     } else {
       const failure = await failureFor(deps, session, sheet, sent, outcome.status, outcome.data)
       if (failure === 'retry') return 'network'
@@ -217,7 +244,7 @@ async function syncSheet(deps: SyncDeps, session: SessionMeta, userId: number, i
  * l'envoi (les suivantes échoueraient aussi). Rien n'est jamais effacé ici, sauf une copie entièrement validée (PR 2).
  */
 export async function syncAll(deps: SyncDeps): Promise<SyncReport> {
-  const report: SyncReport = { sent: 0, pending: false, sessionEnded: false }
+  const report: SyncReport = { sent: 0, pending: false, sessionEnded: false, validated: [] }
   const session = await deps.store.getMeta<SessionMeta>(SESSION_META)
   const userId = asUserId(session?.userId)
   if (!session || userId === null) return report

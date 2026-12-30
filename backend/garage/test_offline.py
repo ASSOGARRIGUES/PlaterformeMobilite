@@ -13,8 +13,8 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from .models import GaragePhoto, IdempotentRequest, InspectionDamage, InspectionSheet, InspectionTask
-from . import tests as garage_tests
+from .models import GaragePhoto, IdempotentRequest, InspectionDamage, InspectionSheet, InspectionTask, MileageEntry, TaskCatalog
+from . import test_blocking, tests as garage_tests
 
 MEDIA_ROOT = tempfile.mkdtemp()
 
@@ -295,3 +295,173 @@ class OfflineSendTestCase(APITestCase):
         call_command('garage_daily_check', stdout=StringIO(), stderr=StringIO())
         self.assertFalse(IdempotentRequest.objects.filter(pk=old.pk).exists())
         self.assertTrue(IdempotentRequest.objects.filter(pk=recent.pk).exists())
+
+
+@override_settings(MEDIA_ROOT=MEDIA_ROOT, MEDIA_X_ACCEL=False)
+class OfflineFinishTestCase(APITestCase):
+    """Story 6.1, lot C : contrôle terminé hors ligne (en-tête `X-Finished-At`), validé à l'heure du clic (D3), rangé à sa
+    date (D4)."""
+    _url = garage_tests.InspectionSheetAPITestCase._url
+    _open_sheet = garage_tests.InspectionSheetAPITestCase._open_sheet
+    _measure_missing = garage_tests.InspectionSheetAPITestCase._measure_missing
+
+    def setUp(self):
+        garage_tests.InspectionSheetAPITestCase.setUp(self)
+
+    def _ready_sheet(self, hours_old=0, **kwargs):
+        kwargs.setdefault('start_mileage', 10500)
+        kwargs.setdefault('start_date', timezone.localdate())
+        sheet = self._open_sheet(hours_old=hours_old, **kwargs)
+        self._measure_missing(sheet)
+        return sheet
+
+    def _send(self, sheet, method, suffix, data, finished, key=None):
+        headers = {'HTTP_IDEMPOTENCY_KEY': str(key or uuid.uuid4())}
+        if finished is not None:
+            headers['HTTP_X_FINISHED_AT'] = finished.isoformat()
+        return getattr(self.client, method)(self._url(sheet, suffix), data, format='json', **headers)
+
+    def test_finished_on_time_is_accepted_two_weeks_later_and_validated_at_the_click(self):
+        sheet = self._ready_sheet(hours_old=24 * 14)
+        click = sheet.created_at + datetime.timedelta(hours=2)
+        patch = self._send(sheet, 'patch', '', {'start_mileage': 10600, 'written_at': {'start_mileage': click.isoformat()}}, click)
+        self.assertEqual(patch.status_code, 200, patch.data)
+        key = uuid.uuid4()
+        response = self._send(sheet, 'post', 'validate/', {}, click, key=key)
+        self.assertEqual(response.status_code, 200, response.data)
+        sheet.refresh_from_db()
+        self.assertEqual((sheet.status, sheet.validated_at), ('validated', click))
+        entry = MileageEntry.objects.get(source='inspection', source_id=sheet.id)
+        self.assertEqual(entry.created_at, click)
+        # Réponse perdue : le rejeu renvoie la fiche validée, sans second relevé
+        again = self._send(sheet, 'post', 'validate/', {}, click, key=key)
+        self.assertEqual(again.status_code, 200, again.data)
+        self.assertEqual(MileageEntry.objects.filter(source='inspection', source_id=sheet.id).count(), 1)
+
+    def test_finished_after_24_hours_is_refused(self):
+        sheet = self._ready_sheet(hours_old=30)
+        late = sheet.created_at + datetime.timedelta(hours=25)
+        response = self._send(sheet, 'post', 'validate/', {}, late)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data['code'], 'sheet_expired')
+        # Sans heure de clic : jugé à l'arrivée, refusé aussi
+        self.assertEqual(self._send(sheet, 'patch', '', {'oil_ok': True}, None).status_code, 409)
+
+    def test_click_time_is_bounded_between_opening_and_now(self):
+        sheet = self._ready_sheet(hours_old=2)
+        future = timezone.now() + datetime.timedelta(days=3)
+        response = self._send(sheet, 'post', 'validate/', {}, future)
+        self.assertEqual(response.status_code, 200, response.data)
+        sheet.refresh_from_db()
+        self.assertLessEqual(sheet.validated_at, timezone.now())
+        other = self._ready_sheet(vehicle=self.vehicle_b, start_mileage=6000)
+        before = other.created_at - datetime.timedelta(days=2)
+        self.assertEqual(self._send(other, 'post', 'validate/', {}, before).status_code, 200)
+        other.refresh_from_db()
+        self.assertEqual(other.validated_at, other.created_at)
+
+    def test_validated_elsewhere_is_a_conflict(self):
+        sheet = self._ready_sheet()
+        self.assertEqual(self.client.post(self._url(sheet, 'validate/'), {}, format='json').status_code, 200)
+        response = self._send(sheet, 'post', 'validate/', {}, timezone.now())
+        self.assertEqual((response.status_code, response.data['code']), (409, 'sheet_validated'))
+
+    def test_same_day_mileage_is_ordered_by_click_time(self):
+        """D4 : contrôle à 9 h (10 500 km) arrivé après une intervention à 11 h (10 800 km) du même jour : accepté, le
+        kilométrage du véhicule reste celui de 11 h."""
+        today = timezone.localdate()
+        nine = timezone.make_aware(datetime.datetime.combine(today, datetime.time(9)))
+        eleven = nine + datetime.timedelta(hours=2)
+        sheet = self._open_sheet(start_date=today)
+        self._measure_missing(sheet)
+        InspectionSheet.objects.filter(pk=sheet.pk).update(created_at=nine - datetime.timedelta(minutes=30))
+        sheet.refresh_from_db()
+        later = MileageEntry.objects.create(vehicle=self.vehicle, value=10800, date=today, source='intervention',
+                                            author=self.garagiste, created_at=eleven)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.kilometer, 10800)
+        patch = self._send(sheet, 'patch', '', {'start_mileage': 10500, 'written_at': {'start_mileage': nine.isoformat()}}, nine)
+        self.assertEqual(patch.status_code, 200, patch.data)
+        with mock.patch('django.utils.timezone.now', return_value=eleven + datetime.timedelta(hours=1)):
+            response = self._send(sheet, 'post', 'validate/', {}, nine)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual([w['code'] for w in response.data['warnings']], ['mileage_not_applied'])
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.kilometer, later.value)
+        # Sans clé, le relevé du même jour fait après compte toujours (comportement d'avant)
+        other = self._open_sheet(vehicle=self.vehicle, start_date=today, status='validated', start_mileage=10500)
+        self.assertEqual(self.client.patch(self._url(other), {'start_mileage': 10400}, format='json').status_code, 400)
+
+
+    def test_reading_between_typing_and_click_is_kept(self):
+        """D4 (revue de code) : kilométrage tapé à 10 h, retour de contrat à 11 h (10 800 km), « Terminer » à 12 h. Le
+        relevé du contrôle est daté de 10 h : le kilométrage du véhicule ne recule pas ; la validation reste à 12 h."""
+        today = timezone.localdate()
+        ten = timezone.make_aware(datetime.datetime.combine(today, datetime.time(10)))
+        sheet = self._open_sheet(start_date=today)
+        self._measure_missing(sheet)
+        InspectionSheet.objects.filter(pk=sheet.pk).update(created_at=ten - datetime.timedelta(minutes=30))
+        sheet.refresh_from_db()
+        with mock.patch('django.utils.timezone.now', return_value=ten):
+            patch = self._send(sheet, 'patch', '', {'start_mileage': 10500, 'written_at': {'start_mileage': ten.isoformat()}}, None)
+        self.assertEqual(patch.status_code, 200, patch.data)
+        MileageEntry.objects.create(vehicle=self.vehicle, value=10800, date=today, source='intervention',
+                                    author=self.garagiste, created_at=ten + datetime.timedelta(hours=1))
+        click = ten + datetime.timedelta(hours=2)
+        with mock.patch('django.utils.timezone.now', return_value=click + datetime.timedelta(hours=1)):
+            response = self._send(sheet, 'post', 'validate/', {}, click)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.vehicle.refresh_from_db()
+        self.assertEqual(self.vehicle.kilometer, 10800)
+        entry = MileageEntry.objects.get(source='inspection', source_id=sheet.id)
+        self.assertEqual(entry.created_at, ten)
+        sheet.refresh_from_db()
+        self.assertEqual(sheet.validated_at, click)
+
+    def test_date_alone_uses_the_stored_mileage_time(self):
+        """Date changée seule après coup : l'heure de saisie du kilométrage en base vaut toujours (D4, revue de code)."""
+        today = timezone.localdate()
+        ten = timezone.make_aware(datetime.datetime.combine(today, datetime.time(10)))
+        sheet = self._open_sheet(start_date=today - datetime.timedelta(days=1))
+        InspectionSheet.objects.filter(pk=sheet.pk).update(created_at=ten - datetime.timedelta(minutes=30))
+        sheet.refresh_from_db()
+        with mock.patch('django.utils.timezone.now', return_value=ten):
+            self.assertEqual(self._send(sheet, 'patch', '', {'start_mileage': 10500, 'written_at': {'start_mileage': ten.isoformat()}}, None).status_code, 200)
+        MileageEntry.objects.create(vehicle=self.vehicle, value=10800, date=today, source='intervention',
+                                    author=self.garagiste, created_at=ten + datetime.timedelta(hours=1))
+        response = self._send(sheet, 'patch', '', {'start_date': today.isoformat(), 'written_at': {'start_date': ten.isoformat()}}, None)
+        self.assertEqual(response.status_code, 200, response.data)
+
+
+class OfflineMaintenanceTestCase(test_blocking.GuardsBase):
+    """D8 : une validation envoyée en retard qui demande la confirmation de maintenance n'est pas faite, et sa clé n'est pas
+    gardée : la confirmation repart avec une nouvelle clé."""
+    open_inspection = test_blocking.ValidationWarningTestCase.open_inspection
+
+    def setUp(self):
+        super().setUp()
+        TaskCatalog.objects.filter(pk=self.pads.pk).update(measured_in_inspection=True)
+        self.client.force_authenticate(user=self.garagiste)
+
+    def _validate(self, sheet, key, **data):
+        return self.client.post(f'/api/garage/inspection/{sheet.id}/validate/', data, format='json',
+                                HTTP_IDEMPOTENCY_KEY=str(key), HTTP_X_FINISHED_AT=timezone.now().isoformat())
+
+    def test_confirmation_requested_keeps_the_sheet_open_and_the_key_unused(self):
+        sheet = self.open_inspection(1)
+        key = uuid.uuid4()
+        first = self._validate(sheet, key)
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertTrue(first.data['requires_confirmation'])
+        sheet.refresh_from_db()
+        self.vehicle.refresh_from_db()
+        self.assertEqual((sheet.status, self.vehicle.status), ('open', 'available'))
+        self.assertFalse(IdempotentRequest.objects.filter(key=key).exists())
+        # La même clé redemande (rien n'a été fait) ; la confirmation part avec une nouvelle clé
+        self.assertTrue(self._validate(sheet, key).data['requires_confirmation'])
+        keys = [condition['key'] for condition in first.data['blocking_conditions']]
+        confirmed = self._validate(sheet, uuid.uuid4(), confirmed_conditions=keys)
+        self.assertEqual(confirmed.status_code, 200, confirmed.data)
+        sheet.refresh_from_db()
+        self.vehicle.refresh_from_db()
+        self.assertEqual((sheet.status, self.vehicle.status), ('validated', 'maintenance'))

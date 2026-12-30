@@ -8,10 +8,11 @@ import { InspectionSheet, LocalDamage, LocalTask } from '../../types/garage'
 import { TaskCatalogItem } from '../../components/garage/taskCardUtils'
 import { catalogPeriodicityLabel } from '../../components/garage/periodicityUtils'
 import { onSheetChanged } from '../../offline/events'
-import { hasLocalChanges, photoKey, serverPhotoKey } from '../../offline/plan'
+import { hasLocalChanges, nextRequest, photoKey, serverPhotoKey } from '../../offline/plan'
 import { tokenOwner } from '../../providers/persistedQueries'
 import { offlineStore } from '../../offline/store'
 import { resetSyncSession, SESSION_ENDED_META, SESSION_META, SessionMeta, syncAll, withSyncLock } from '../../offline/sync'
+import { ATTENTION_MESSAGE, notifyProblems, SESSION_NOTIFIED_META } from '../../offline/notify'
 import { DamageChoice, InspectionDraft, OfflineItem, OfflinePhoto, OfflineRefs, OfflineSheet, SheetState } from '../../offline/types'
 
 // ── Session de l'envoi ─────────────────────────────────────────────────────
@@ -29,6 +30,8 @@ export async function writeSyncSession() {
   if (previous?.refresh !== refresh) {
     resetSyncSession()
     await store.deleteMeta(SESSION_ENDED_META)
+    // Nouvelle session : une session refusée plus tard sera de nouveau signalée (src/sw.ts)
+    await store.deleteMeta(SESSION_NOTIFIED_META)
   }
   await store.setMeta(SESSION_META, { refresh, userId, apiUrl: API_URL } satisfies SessionMeta)
 }
@@ -69,7 +72,11 @@ export function requestSync(): Promise<void> {
         again = false
         const report = await withSyncLock(() => syncAll({ store: offlineStore(), fetch: (...args) => globalThis.fetch(...args) }), { ifAvailable: true })
         pending = report?.pending ?? pending
+        // Application en arrière-plan mais vivante : c'est elle qui reçoit le refus, pas le service worker (AC 16)
+        if (report) await notifyFromHiddenPage(report.sessionEnded)
       } while (again)
+      // Il reste un envoi : le navigateur le relancera au retour du réseau, même application fermée
+      if (pending) registerBackgroundSync()
     } catch {
       pending = true // base indisponible : nouvel essai plus tard
     } finally {
@@ -79,6 +86,19 @@ export function requestSync(): Promise<void> {
     }
   })()
   return running
+}
+
+/** Notification affichée par le service worker pour une page cachée ; rien si la page est à l'écran (elle le montre). */
+async function notifyFromHiddenPage(sessionEnded: boolean) {
+  if (typeof document === 'undefined' || document.visibilityState !== 'hidden') return
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted' || !navigator.serviceWorker) return
+  const registration = await navigator.serviceWorker.ready.catch(() => undefined)
+  if (!registration) return
+  await notifyProblems({
+    store: offlineStore(),
+    canNotify: async () => document.visibilityState === 'hidden',
+    show: (tag, id) => registration.showNotification(ATTENTION_MESSAGE, { icon: '/favicon.png', tag, data: { id } }),
+  }, sessionEnded).catch(() => undefined)
 }
 
 /** Envoi en cours (« Envoi… »), et reste-t-il quelque chose après le dernier envoi (réseau, serveur en erreur). */
@@ -251,4 +271,37 @@ export async function countWaitingSheets(): Promise<number> {
   } catch {
     return 0
   }
+}
+
+/** Contrôles qui ont vraiment une requête à envoyer (mise à jour de l'application, AC 18). Pas ceux qui attendent une
+ * action (maintenance à confirmer, refus) ni une frappe que rien ne peut envoyer : leur copie reste dans la base, que
+ * la nouvelle version relit ; ils ne bloquent donc pas la mise à jour sans fin (revue de code). Base illisible : 0. */
+export async function countSendingSheets(): Promise<number> {
+  const userId = tokenUserId()
+  if (userId === null) return 0
+  try {
+    return (await offlineStore().listSheets(userId)).filter((sheet) => !sheet.failure && (!!sheet.inflight || nextRequest(sheet) !== null)).length
+  } catch {
+    return 0
+  }
+}
+
+// ── Notifications et envoi application fermée (PR 2) ───────────────────────
+
+let notificationAsked = false
+/** Au premier « Terminer » : demandée une fois ; un refus n'empêche rien et n'est pas redemandé (AC 16). */
+export function askNotificationPermission() {
+  if (notificationAsked || typeof Notification === 'undefined' || Notification.permission !== 'default') return
+  notificationAsked = true
+  void Notification.requestPermission().catch(() => undefined)
+}
+
+export const BACKGROUND_SYNC_TAG = 'garage-offline'
+
+/** Demande au navigateur de relancer l'envoi dès le retour du réseau, même application fermée (Android, Chrome, Edge). */
+export function registerBackgroundSync() {
+  if (typeof navigator === 'undefined' || !navigator.serviceWorker) return
+  void navigator.serviceWorker.ready
+    .then((registration) => (registration as ServiceWorkerRegistration & { sync?: { register: (tag: string) => Promise<void> } }).sync?.register(BACKGROUND_SYNC_TAG))
+    .catch(() => undefined)
 }

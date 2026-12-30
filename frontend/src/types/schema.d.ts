@@ -5082,7 +5082,10 @@ export interface operations {
     api_garage_inspection_validate_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description UUID de l'envoi (saisie hors ligne, story 6.1) : rejouée, la requête renvoie le résultat de la première. */
+                "Idempotency-Key"?: string;
+            };
             path: {
                 /** @description A unique integer value identifying this inspection sheet. */
                 id: number;

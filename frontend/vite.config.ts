@@ -86,7 +86,11 @@ export default defineConfig(({ mode }) => {
       react(),
       brandColorPlugin(),
       VitePWA({
-        registerType: 'autoUpdate',
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.ts',
+        // Jamais de mise à jour en pleine saisie : la page la déclenche quand rien n'est ouvert ni en attente (src/index.tsx)
+        registerType: 'prompt',
         devOptions: {
           enabled: true,
           type: 'module',
@@ -116,34 +120,11 @@ export default defineConfig(({ mode }) => {
             },
           ],
         },
-        workbox: {
-          navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+        // Service worker écrit à la main (story 6.1) : envoi des contrôles hors ligne, notification, mise à jour sur demande
+        injectManifest: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-          // Lecture du PV (story 4.2) : jamais précachée pour tout le monde à l'installation…
+          // Lecture du PV (story 4.2) : jamais précachée pour tout le monde à l'installation (cache à la première lecture, src/sw.ts)
           globIgnores: ['**/ocr/**', '**/ocr-*.js', '**/pvreader-*.js', '**/pvReaderEngine-*.js', '**/plateruntime-*.js', '**/plateEngine-*.js'],
-          // … mais mise en cache à la première lecture, puis servie hors ligne
-          runtimeCaching: [
-            {
-              urlPattern: /\/(ocr\/|assets\/(ocr-|pvreader|pvReaderEngine|pdf\.worker))/,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'pv-reader',
-                expiration: { maxEntries: 20, maxAgeSeconds: 365 * 24 * 3600 },
-                cacheableResponse: { statuses: [0, 200] },
-              },
-            },
-            // Lecture de plaque (story 9.3) : moteur, WebAssembly et modèles, gardés après le premier scan
-            {
-              urlPattern: /\/assets\/(plateruntime-|plateEngine-|ort-wasm-|yolo-|cct_)/,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'plate-reader',
-                expiration: { maxEntries: 12, maxAgeSeconds: 365 * 24 * 3600 },
-                cacheableResponse: { statuses: [200] },
-              },
-            },
-          ],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 Mo
         },
       }),

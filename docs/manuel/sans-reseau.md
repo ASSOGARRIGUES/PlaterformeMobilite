@@ -29,6 +29,8 @@ Une liste à choisir (bénéficiaire, véhicule…) qui n'a pas encore été cha
 
 Rien n'est mis de côté pour plus tard : un enregistrement part tout de suite, ou pas du tout. Ce que j'ai saisi reste à l'écran.
 
+**Exception : le contrôle.** Il se saisit et se termine sans réseau ; tout est gardé sur le téléphone et part tout seul au retour du réseau. Voir [Je saisis un contrôle › Sans réseau](garage-saisir-un-controle.md#3-sans-réseau).
+
 | Le message | Ce qui s'est passé | Ce que je fais |
 |---|---|---|
 | **Pas de réseau.** Rien n'a été enregistré. | L'envoi n'est pas parti. | Je réessaie quand le réseau revient. |
