@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest'
 import { render, renderHook, screen, cleanup, fireEvent, act, waitFor } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
 // ── Faux Refine : fiche, droits et envois pilotés par chaque test ──
@@ -156,9 +157,11 @@ const KINDS = [
 
 const open = (Page: () => JSX.Element | null) =>
   render(
-    <MantineProvider>
-      <MemoryRouter initialEntries={['/fiche/9']}><Routes><Route path="/fiche/:id" element={<Page />} /><Route path="*" element={<p>ailleurs</p>} /></Routes></MemoryRouter>
-    </MantineProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MantineProvider>
+        <MemoryRouter initialEntries={['/fiche/9']}><Routes><Route path="/fiche/:id" element={<Page />} /><Route path="*" element={<p>ailleurs</p>} /></Routes></MemoryRouter>
+      </MantineProvider>
+    </QueryClientProvider>,
   )
 const button = (name: string | RegExp) => screen.findByRole('button', { name })
 const click = async (name: string | RegExp) => { fireEvent.click(await button(name)) }
@@ -403,10 +406,13 @@ describe('intervention : garder', () => {
   it('ouverte hors ligne : la saisie survit au retour du réseau', async () => {
     sheet = intervention()
     query = { fetchStatus: 'paused', isFetchedAfterMount: false }
+    const client = new QueryClient()
     const page = () => (
-      <MantineProvider>
-        <MemoryRouter initialEntries={['/fiche/9']}><Routes><Route path="/fiche/:id" element={<InterventionStepper />} /></Routes></MemoryRouter>
-      </MantineProvider>
+      <QueryClientProvider client={client}>
+        <MantineProvider>
+          <MemoryRouter initialEntries={['/fiche/9']}><Routes><Route path="/fiche/:id" element={<InterventionStepper />} /></Routes></MemoryRouter>
+        </MantineProvider>
+      </QueryClientProvider>
     )
     const { rerender } = render(page())
     fireEvent.change(await screen.findByDisplayValue(/1\s?200/), { target: { value: '1300' } })
@@ -941,7 +947,7 @@ describe('intervention, serveur lent (décision de Simon du 2026-12-30)', () => 
     await act(() => vi.advanceTimersByTimeAsync(600))
     expect(screen.getByText('Le chargement est long')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }))
-    expect(refetch).toHaveBeenCalled()
+    await waitFor(() => expect(refetch).toHaveBeenCalled())
     // Le compteur repart : 8 s de plus avant de le redire
     expect(screen.queryByText('Le chargement est long')).toBeNull()
   })
