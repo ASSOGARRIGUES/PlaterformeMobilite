@@ -91,7 +91,8 @@ const BeneficiaryShow = () => {
     );
 
     // Sans réseau et sans fiche en cache (story 6.2)
-    if (isWaitingForNetwork(showResponse)) return <><PageBar title="Bénéficiaire" crumbs={[{label: "Bénéficiaires", to: "/beneficiary"}]} onBack={goBack}/><NeedsNetwork/></>;
+    const wait = isWaitingForNetwork(showResponse);
+    if (wait) return <><PageBar title="Bénéficiaire" crumbs={[{label: "Bénéficiaires", to: "/beneficiary"}]} onBack={goBack}/><NeedsNetwork slow={wait === "slow"}/></>;
 
     return (
         <>

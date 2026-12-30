@@ -44,6 +44,19 @@ describe('connexion et déconnexion sans réseau (story 6.2)', () => {
     expect(post).not.toHaveBeenCalled()
   })
 
+  it('connexion, réseau présent mais serveur muet : « Serveur injoignable », jamais « Pas de réseau »', async () => {
+    vi.spyOn(axios, 'post').mockRejectedValue(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' }))
+    setOnline(true)
+    render(<MantineProvider><NetworkHarness><Login /></NetworkHarness></MantineProvider>)
+    fireEvent.change(screen.getByLabelText('Adresse email'), { target: { value: 'camille@exemple.fr' } })
+    fireEvent.change(screen.getByLabelText('Mot de passe'), { target: { value: 'secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Connexion' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Serveur injoignable')
+    expect(alert.textContent).toContain('Le serveur ne répond pas.')
+    expect(alert.textContent).not.toContain('Pas de réseau')
+  })
+
   it('déconnexion : une confirmation prévient ; « Rester connecté » ne fait rien, « Me déconnecter » déconnecte', async () => {
     const logout = vi.fn()
     render(<MantineProvider><ModalsProvider><div /></ModalsProvider></MantineProvider>)

@@ -226,8 +226,13 @@ describe('règles de l’écran', () => {
   })
 
   it('page de détail : principale manquante sans réseau, même si une secondaire est en cache', () => {
-    expect(isWaitingForNetwork({ data: undefined, fetchStatus: 'paused' })).toBe(true)
-    expect(isWaitingForNetwork({ data: undefined, fetchStatus: 'idle', isError: true, error: { statusCode: 'ERR_NETWORK' } })).toBe(true)
+    const failed = { data: undefined, fetchStatus: 'idle', isError: true, error: { statusCode: 'ERR_NETWORK' } }
+    expect(isWaitingForNetwork({ data: undefined, fetchStatus: 'paused' })).toBe('offline')
+    setOnline(false)
+    expect(isWaitingForNetwork(failed)).toBe('offline')
+    // Réseau présent : c'est le serveur qui ne répond pas, jamais « a besoin du réseau »
+    setOnline(true)
+    expect(isWaitingForNetwork(failed)).toBe('slow')
     expect(isWaitingForNetwork({ data: undefined, fetchStatus: 'idle', isError: true, error: { statusCode: 404 } })).toBe(false)
     expect(isWaitingForNetwork({ data: { id: 1 }, fetchStatus: 'paused' })).toBe(false)
   })
@@ -249,9 +254,89 @@ describe('droits introuvables sans réseau', () => {
   })
 
   it('accueil du référent sans droits gardés : « Le tableau de bord a besoin du réseau », sans bouton', async () => {
-    mockedHome = () => 'unavailable'
+    mockedHome = () => ({ failure: 'offline' })
     render(<MantineProvider><NetworkHarness><MemoryRouter initialEntries={['/']}><HomeDashboard /></MemoryRouter></NetworkHarness></MantineProvider>)
     expect(await screen.findByText('Le tableau de bord a besoin du réseau')).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
+describe('droits pas lus, réseau présent (décision de Simon du 2026-12-30)', () => {
+  const SLOW = 'Le chargement est long'
+  const DENIED = "Vous n'avez pas accès à cette page"
+  const guard = () => render(
+    <MantineProvider><NetworkHarness><MemoryRouter initialEntries={['/contract']}>
+      <RequirePermission permKey="api.view_contract"><p>contrats</p></RequirePermission>
+    </MemoryRouter></NetworkHarness></MantineProvider>,
+  )
+  const rights = () => ({ status: 200, data: { permissions: ['api.view_contract'] } })
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('serveur arrêté : « Le chargement est long », jamais « a besoin du réseau » ; « Réessayer » relit les droits', async () => {
+    server.handler = () => 'network'
+    guard()
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    expect(screen.getByText(SLOW)).toBeTruthy()
+    expect(screen.queryByText(NEEDS)).toBeNull()
+    server.handler = rights
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }))
+    expect(await screen.findByText('contrats')).toBeTruthy()
+  })
+
+  it('erreur du serveur (5xx) : « Le chargement est long » avec « Réessayer »', async () => {
+    server.handler = () => ({ status: 502, data: {} })
+    guard()
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_AFTER_MS + 500))
+    expect(screen.getByText(SLOW)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Réessayer' })).toBeTruthy()
+    expect(screen.queryByText(NEEDS)).toBeNull()
+    expect(screen.queryByText(DENIED)).toBeNull()
+  })
+
+  it('serveur muet : rond, puis « Le chargement est long » au bout de 8 s ; « Réessayer » relance la lecture en cours', async () => {
+    server.handler = () => new Promise(() => {})
+    guard()
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_AFTER_MS - 500))
+    expect(document.querySelector('.mantine-Loader-root')).not.toBeNull()
+    expect(screen.queryByText(SLOW)).toBeNull()
+    await act(() => vi.advanceTimersByTimeAsync(600))
+    expect(screen.getByText(SLOW)).toBeTruthy()
+    server.handler = rights
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }))
+    expect(await screen.findByText('contrats')).toBeTruthy()
+  })
+
+  it('403 : « Vous n’avez pas accès à cette page »', async () => {
+    server.handler = () => ({ status: 403, data: { detail: 'Interdit.' } })
+    vi.spyOn(axios, 'post').mockRejectedValue({ response: { status: 500 } })
+    guard()
+    // Trois nouveaux essais (1 s, 2 s, 4 s), comme toute lecture refusée
+    await act(() => vi.advanceTimersByTimeAsync(7500))
+    expect(screen.getByText(DENIED)).toBeTruthy()
+    expect(screen.queryByText(NEEDS)).toBeNull()
+    expect(screen.queryByText(SLOW)).toBeNull()
+  })
+
+  it('401 : le flux de session (renouvellement en cours), pas d’écran réseau', async () => {
+    server.handler = () => ({ status: 401, data: { detail: 'expiré' } })
+    vi.spyOn(axios, 'post').mockReturnValue(new Promise(() => {}))
+    guard()
+    await act(() => vi.advanceTimersByTimeAsync(3000))
+    expect(document.querySelector('.mantine-Loader-root')).not.toBeNull()
+    expect(screen.queryByText(NEEDS)).toBeNull()
+    expect(screen.queryByText(SLOW)).toBeNull()
+    expect(screen.queryByText(DENIED)).toBeNull()
+  })
+
+  it('accueil : chaque cas son message', async () => {
+    mockedHome = () => ({ failure: 'slow' })
+    render(<MantineProvider><NetworkHarness><MemoryRouter initialEntries={['/']}><HomeDashboard /></MemoryRouter></NetworkHarness></MantineProvider>)
+    expect(await screen.findByText(SLOW)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Réessayer' })).toBeTruthy()
+    cleanup()
+    mockedHome = () => ({ failure: 'forbidden' })
+    render(<MantineProvider><NetworkHarness><MemoryRouter initialEntries={['/']}><HomeDashboard /></MemoryRouter></NetworkHarness></MantineProvider>)
+    expect(await screen.findByText(DENIED)).toBeTruthy()
   })
 })
