@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShow, useList, useOne, useCustomMutation, useUpdate, useGo, useInvalidate, useApiUrl } from '@refinedev/core'
 import { showNotification } from '@mantine/notifications'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   InterventionSheet, InterventionTask, LocalTask, MaintenanceConfirmation, MaintenanceSummary, PatchInterventionPayload, ValidateInterventionResponse,
 } from '../../types/garage'
@@ -333,6 +334,7 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
   // voir useFreshSheet), mais au bout de 8 s « Le chargement est long » avec « Réessayer » au lieu d'un rond sans fin ;
   // relecture en échec sans réponse : tout de suite. Hors ligne, l'écran « a besoin du réseau » ou la copie en cache
   const isOnline = useOnlineStatus()
+  const queryClient = useQueryClient()
   const [slowLoading, restartSlow] = useSlowAfter(isLoading && isOnline)
   const slowServer = isOnline && !notFound && (slowLoading || (!sheet && queryResult.isError && isNetworkError(queryResult.error)))
 
@@ -345,9 +347,10 @@ export function useInterventionStepper(sheetId: number, { enabled = true } = {})
     // Sans réseau et sans fiche en cache : « Cette page a besoin du réseau » au lieu du chargement (story 6.2)
     waitingForNetwork: isWaitingForNetwork(queryResult),
     slowServer,
+    // Couper d'abord : une lecture encore en cours et sans données ne repartirait pas (React Query 4 la rejoint)
     retrySlow: () => {
       restartSlow()
-      reload()
+      void queryClient.cancelQueries({ type: 'active' }).then(reload)
     },
     loadFailed: (queryResult.isError && !sheet) || (sheet?.status === 'open' && !ready && catalogError),
     reload,

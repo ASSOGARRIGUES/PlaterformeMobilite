@@ -51,9 +51,8 @@ const useAccessControl = () => {
         : status === 401 ? "session"
         : isError ? "slow"
         : undefined;
-    const isUnavailable = rightsFailure !== undefined;
 
-    return {isAuthorized, isLoading, isKnown, isUnavailable, rightsFailure};
+    return {isAuthorized, isLoading, isKnown, rightsFailure};
 }
 
 export default useAccessControl;

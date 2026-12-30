@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-empty-function */
 import { describe, it, expect, vi, afterEach, beforeAll, beforeEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, renderHook, act, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MantineProvider } from '@mantine/core'
 import type { ReactNode } from 'react'
 
@@ -208,7 +209,7 @@ describe('useInterventionStepper.validateSheet (story 4.6)', () => {
   beforeEach(() => {
     sheet = { id: 5, status: 'open', vehicle, current_step: 4, tasks: [], created_at: '2026-12-12T08:00:00Z' }
   })
-  const setup = () => renderHook(() => useInterventionStepper(5))
+  const setup = () => renderHook(() => useInterventionStepper(5), { wrapper: ({ children }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider> })
   const content = { current_step: 4, start_date: '2026-12-12', end_date: '2026-12-13' }
 
   it('un seul envoi (contenu et validation) ; « Modifier la saisie » : pas de redirection, pas d’erreur', async () => {
