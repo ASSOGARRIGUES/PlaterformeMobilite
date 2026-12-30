@@ -761,6 +761,16 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
   const finishedRef = useRef(false)
   finishedRef.current = !!finishedAt && !failure
 
+  // Validation partie sans réponse connue (clé de `inflight`) : « Modifier » attend la réponse ou, en ligne, la relecture
+  // de la fiche ; sinon une validation peut-être faite partirait avec les anciennes valeurs (décision de Simon du 2026-12-30)
+  const [sentValidation, setSentValidation] = useState<string | null>(null)
+  // Clé de la validation dont la relecture a montré la fiche encore ouverte sur le serveur
+  const [stillOpenFor, setStillOpenFor] = useState<string | null>(null)
+  const validationKeyOf = (found: OfflineSheet | null | undefined) => (found?.inflight?.op.type === 'validate' ? found.inflight.key : null)
+  useEffect(() => {
+    setSentValidation(validationKeyOf(record))
+  }, [record])
+
   // Terminé : la validation peut partir du service worker, dont l'avis (BroadcastChannel) n'arrive pas toujours à la
   // page (vu sur Android). Relire la copie suffit : effacée, la fiche est validée.
   useEffect(() => {
@@ -774,11 +784,32 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
         // Refus ou maintenance à confirmer écrits par le service worker
         const found = await readRecord()
         if (found?.failure) setRecord(found)
+        // Validation partie, ou sa réponse arrivée : l'envoi ne prévient pas la page
+        setSentValidation(validationKeyOf(found))
       })()
     }, FINISHED_POLL_MS)
     return () => clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finishedAt, failure, userId, readRecord, validatedByQueue])
+
+  // En ligne, la fiche du serveur dit si la validation est passée : validée, c'est fini ; encore ouverte, « Modifier » revient
+  useEffect(() => {
+    if (!sentValidation || !isOnline || stillOpenFor === sentValidation || userId === null) return
+    let cancelled = false
+    void queryResult.refetch().then(async (refreshed) => {
+      if (cancelled) return
+      const status = refreshed?.data?.data.status
+      if (status === 'validated') {
+        await withSyncLock(() => store.updateSheet(userId, sheetId, () => null)).catch(() => undefined)
+        markValidated()
+      } else if (status === 'open') setStillOpenFor(sentValidation)
+    }).catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sentValidation, isOnline, userId])
+  const validationUnknown = !!sentValidation && stillOpenFor !== sentValidation
 
   /**
    * « Terminer » : l'heure du clic est gardée, la validation part seule au retour du réseau, même application fermée
@@ -839,6 +870,12 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
       // Validation partie sans réponse : peut-être faite. En ligne, la fiche du serveur le dit avant d'annuler la fin ;
       // hors ligne, on ne peut pas savoir (cas restant noté dans la story)
       const current = await readRecord()
+      // Hors ligne, sans relecture qui la dise non passée : « Modifier » attend (grisé à l'écran)
+      const key = validationKeyOf(current)
+      if (key && !isOnline && stillOpenFor !== key) {
+        setSentValidation(key)
+        return
+      }
       if (current?.inflight?.op.type === 'validate' && isOnline) {
         const refreshed = await queryResult.refetch().catch(() => undefined)
         if (refreshed?.data?.data.status === 'validated') {
@@ -876,6 +913,12 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
       askingRef.current = false
       // Page quittée pendant la fenêtre (retour Android, notification) : rien n'est changé, elle se rouvrira
       if (!mountedRef.current) return
+      // Retour du téléphone : « plus tard ». Seul « Modifier la saisie » annule « Terminer » ; l'heure du premier clic reste,
+      // la fenêtre se rouvrira à la prochaine ouverture de la fiche (décision de Simon du 2026-12-30)
+      if (confirmed === null) {
+        goHome()
+        return
+      }
       if (!confirmed) {
         // Après 24 h, annuler la fin rendrait le contrôle impossible à envoyer : il reste terminé, en attente
         if (finishedTooLateToEdit) goHome()
@@ -969,6 +1012,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     validateSheet,
     finishSheet,
     reopenFinished,
+    validationUnknown,
     finishedTooLateToEdit,
     finishedAt,
     localExpired,

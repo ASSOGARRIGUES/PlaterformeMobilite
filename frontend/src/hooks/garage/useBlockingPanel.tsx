@@ -95,6 +95,14 @@ const WARNING_ID = 'maintenance-warning'
 export const closeMaintenanceConfirmation = () => closeModal(WARNING_ID)
 
 let warningOpen = false
+let dismissed = false
+/** Ferme l'avertissement sans réponse, « plus tard » (bouton retour du téléphone) : la promesse rend `null`. Un appelant
+ * qui ne distingue pas ce cas le traite comme « Modifier la saisie » (`null` est faux). */
+export const dismissMaintenanceConfirmation = () => {
+  if (!warningOpen) return
+  dismissed = true
+  closeModal(WARNING_ID)
+}
 /** Vrai tant que l'avertissement est affiché : le retour du téléphone le ferme au lieu de reculer d'une étape (story 9.1). */
 export const isMaintenanceConfirmationOpen = () => warningOpen
 
@@ -104,11 +112,12 @@ export function isConfirmationRequest(data: unknown): data is MaintenanceConfirm
 }
 
 /** Avertissement à la validation d'une fiche (story 4.6) : vrai si le garagiste confirme, faux s'il revient à la saisie
- * (« Modifier la saisie », Échap). */
-export function askMaintenanceConfirmation(request: MaintenanceConfirmation, vehicleImat: string): Promise<boolean> {
+ * (« Modifier la saisie », Échap), `null` s'il la ferme par le retour du téléphone (`dismissMaintenanceConfirmation`). */
+export function askMaintenanceConfirmation(request: MaintenanceConfirmation, vehicleImat: string): Promise<boolean | null> {
   return new Promise((resolve) => {
     let confirmed = false
     warningOpen = true
+    dismissed = false
     openModal({
       modalId: WARNING_ID,
       centered: true,
@@ -117,7 +126,8 @@ export function askMaintenanceConfirmation(request: MaintenanceConfirmation, veh
       closeOnClickOutside: false,
       onClose: () => {
         warningOpen = false
-        resolve(confirmed)
+        resolve(confirmed ? true : dismissed ? null : false)
+        dismissed = false
       },
       children: (
         <MaintenanceWarningModal

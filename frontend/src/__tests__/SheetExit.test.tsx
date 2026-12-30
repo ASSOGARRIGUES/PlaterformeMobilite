@@ -59,11 +59,14 @@ vi.mock('../components/layout/PageBar', () => ({
 // Le texte du bandeau hors ligne seulement (AC 19) ; sa place et son retour en ligne sont testés dans OfflineBanner.test
 vi.mock('../components/garage/OfflineBanner', () => ({ OfflineBanner: ({ message }: { message?: string }) => (!navigator.onLine && message ? <p>{message}</p> : null) }))
 // Fenêtre « maintenance à confirmer » (4.6) pilotée par les tests ; fermée par le démontage comme la vraie (réponse : non)
-const maintenanceAnswer: { resolve: ((confirmed: boolean) => void) | null } = { resolve: null }
+const maintenanceAnswer: { resolve: ((confirmed: boolean | null) => void) | null } = { resolve: null }
 vi.mock('../hooks/garage/useBlockingPanel', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../hooks/garage/useBlockingPanel')>()),
-  askMaintenanceConfirmation: () => new Promise<boolean>((resolve) => { maintenanceAnswer.resolve = resolve }),
+  askMaintenanceConfirmation: () => new Promise<boolean | null>((resolve) => { maintenanceAnswer.resolve = resolve }),
   closeMaintenanceConfirmation: () => { maintenanceAnswer.resolve?.(false); maintenanceAnswer.resolve = null },
+  // Retour du téléphone : « plus tard » (null)
+  dismissMaintenanceConfirmation: () => { maintenanceAnswer.resolve?.(null); maintenanceAnswer.resolve = null },
+  isMaintenanceConfirmationOpen: () => maintenanceAnswer.resolve !== null,
 }))
 vi.mock('../components/garage/stepper/InterventionSidePanel', () => ({ InterventionSidePanel: () => null }))
 vi.mock('../components/Vehicle/VehicleAvatar', () => ({ default: () => null }))
@@ -127,6 +130,7 @@ const inspection = (over = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks()
   ;[mutate, update, remove].forEach((fn) => fn.mockReset().mockResolvedValue({ data: {} }))
+  refetch.mockReset()
   online = true
   loadError = null
   openSheets = []
@@ -662,24 +666,46 @@ describe('contrôle : terminer sans réseau (story 6.1, PR 2)', () => {
     expect(mutate).not.toHaveBeenCalled()
   })
 
-  it('« Modifier » après un envoi tenté hors ligne : la validation gardée ne part pas avec les anciennes valeurs', async () => {
+  // La validation part au retour d'un réseau bref, sa réponse se perd, puis le réseau recoupe
+  const lostValidation = async () => {
+    reply = (call) => call.url.endsWith('validate/') ? 'network' : { status: 200, body: { ignored_fields: [] } }
+    online = true
+    await act(async () => { await requestSync() })
+    online = false
+    expect((await store.getSheet(1, 9))?.inflight?.op.type).toBe('validate')
+  }
+
+  it('envoi tenté sans réseau : rien n’est « peut-être parti », « Modifier » reste possible', async () => {
     await startSync()
     sheet = finishable()
     online = false
     fireEvent.click(await toRecap())
     await screen.findByText('Contrôle terminé')
-    // L'envoi a été tenté sans réseau : la validation est prête à partir
     await act(async () => { await requestSync() })
-    expect((await store.getSheet(1, 9))?.inflight?.op.type).toBe('validate')
-    await click('Modifier')
-    await button('Terminer')
     expect((await store.getSheet(1, 9))?.inflight).toBeNull()
-    online = true
-    reply = () => ({ status: 200, body: { ignored_fields: [] } })
-    await act(async () => { await requestSync() })
-    expect(sentRequests().some((call) => call.url.endsWith('validate/'))).toBe(false)
-    expect(await store.getSheet(1, 9)).toBeTruthy()
+    expect((await button('Modifier')).hasAttribute('disabled')).toBe(false)
   })
+
+  it('validation partie sans réponse, hors ligne : « Modifier » grisé ; relue encore ouverte au retour du réseau, il revient (décision de Simon du 2026-12-30)', async () => {
+    await startSync()
+    sheet = finishable()
+    online = false
+    fireEvent.click(await toRecap())
+    await screen.findByText('Contrôle terminé')
+    await lostValidation()
+    expect(await screen.findByText('Validation peut-être passée : attendez le retour du réseau.', {}, { timeout: 5000 })).toBeTruthy()
+    expect((await button('Modifier')).hasAttribute('disabled')).toBe(true)
+    // Au retour du réseau, la fiche du serveur est relue : encore ouverte, la validation n'est pas passée
+    refetch.mockResolvedValue({ data: { data: { ...sheet, status: 'open' } } })
+    reply = () => 'network'
+    online = true
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    await waitFor(async () => expect((await button('Modifier')).hasAttribute('disabled')).toBe(false))
+    await click('Modifier')
+    await button('Valider la fiche')
+    expect((await store.getSheet(1, 9))?.inflight).toBeNull()
+    expect((await store.getSheet(1, 9))?.finishedAt).toBeNull()
+  }, 15_000)
 
   it('« Terminer » avec un dégât sans description : refusé, la validation ne partirait pas sans lui (revue de code)', async () => {
     await startSync()
@@ -691,22 +717,21 @@ describe('contrôle : terminer sans réseau (story 6.1, PR 2)', () => {
     expect((await store.getSheet(1, 9))?.finishedAt ?? null).toBeNull()
   })
 
-  it('« Modifier » en ligne alors que la validation est partie sans réponse : si le serveur l’a validée, on le dit (revue de code)', async () => {
+  it('validation partie sans réponse : au retour du réseau, la fiche relue validée suffit, « Fiche enregistrée » (revue de code)', async () => {
     await startSync()
     sheet = finishable()
     online = false
     fireEvent.click(await toRecap())
     await screen.findByText('Contrôle terminé')
-    await act(async () => { await requestSync() })
-    expect((await store.getSheet(1, 9))?.inflight?.op.type).toBe('validate')
+    await lostValidation()
     // La validation était passée ; sa réponse s'est perdue
-    refetch.mockResolvedValueOnce({ data: { data: { ...sheet, status: 'validated' } } })
+    refetch.mockResolvedValue({ data: { data: { ...sheet, status: 'validated' } } })
+    reply = () => 'network'
     online = true
     await act(async () => { window.dispatchEvent(new Event('online')) })
-    await click('Modifier')
-    expect(await screen.findByText('Fiche enregistrée')).toBeTruthy()
+    expect(await screen.findByText('Fiche enregistrée', {}, { timeout: 5000 })).toBeTruthy()
     expect(await store.getSheet(1, 9)).toBeUndefined()
-  })
+  }, 15_000)
 
   it('kilométrage refusé après « Terminer » : la fin est gardée ; corrigé, la validation repart seule', async () => {
     await startSync()
@@ -764,6 +789,29 @@ describe('contrôle : terminer sans réseau (story 6.1, PR 2)', () => {
     const kept = (await store.getSheet(1, 9))!
     expect(kept.finishedAt).toBeTruthy()
     expect(kept.failure?.code).toBe('maintenance')
+  })
+
+  it('maintenance à confirmer, bouton retour du téléphone : « plus tard », rien n’est annulé (décision de Simon du 2026-12-30)', async () => {
+    await waitingMaintenance()
+    const before = (await store.getSheet(1, 9))!
+    go.mockClear()
+    await phoneBack()
+    await waitFor(() => expect(go).toHaveBeenCalledWith({ to: '/garage' }))
+    expect(maintenanceAnswer.resolve).toBeNull()
+    const kept = (await store.getSheet(1, 9))!
+    expect(kept.finishedAt).toBe(before.finishedAt)
+    expect(kept.failure?.code).toBe('maintenance')
+    // La fenêtre se rouvre à la prochaine ouverture de la fiche
+    cleanup()
+    open(InspectionStepper)
+    await waitFor(() => expect(maintenanceAnswer.resolve).not.toBeNull())
+  })
+
+  it('maintenance à confirmer, « Modifier la saisie » : seul ce bouton annule « Terminer »', async () => {
+    await waitingMaintenance()
+    await act(async () => { maintenanceAnswer.resolve!(false) })
+    await waitFor(async () => expect((await store.getSheet(1, 9))?.finishedAt).toBeNull())
+    expect((await store.getSheet(1, 9))?.failure).toBeNull()
   })
 
   it('maintenance à confirmer, « Confirmer et valider » : la validation repart avec les conditions, à l’heure du premier clic', async () => {

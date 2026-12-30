@@ -22,7 +22,7 @@ import { useSheetExit } from '../../../hooks/garage/useSheetExit'
 import { SheetExitDialogs } from '../../../components/garage/start/SheetExitDialogs'
 import { SheetGone } from '../../../components/garage/start/SheetGone'
 import { useWearInput } from '../../../hooks/garage/useWearInput'
-import { closeMaintenanceConfirmation, isMaintenanceConfirmationOpen } from '../../../hooks/garage/useBlockingPanel'
+import { dismissMaintenanceConfirmation, isMaintenanceConfirmationOpen } from '../../../hooks/garage/useBlockingPanel'
 import { INSPECTION_STEP_COUNT, INSPECTION_STEP_LABELS, WEAR_STEP } from '../../../hooks/garage/inspectionStepperUtils'
 import { NeedsNetwork } from '../../../components/network/NeedsNetwork'
 import { OfflineBanner } from '../../../components/garage/OfflineBanner'
@@ -94,8 +94,9 @@ const InspectionStepper = () => {
     canGoBack: s.recapView || s.activeStep > 0,
     // Bouton retour du téléphone : l'étape précédente, pas la sortie de la fiche (revue de Simon, 22/12)
     goBack: () => {
-      // Avertissement d'entretien ouvert : le retour le ferme (« Modifier la saisie »), l'étape ne bouge pas sous la modale
-      if (isMaintenanceConfirmationOpen()) closeMaintenanceConfirmation()
+      // Avertissement d'entretien ouvert : le retour le ferme comme un « plus tard » (rien n'est annulé ; « Terminer »
+      // garde son heure et la fenêtre se rouvrira, décision de Simon du 2026-12-30), l'étape ne bouge pas sous la modale
+      if (isMaintenanceConfirmationOpen()) dismissMaintenanceConfirmation()
       else if (!s.isBusy) void s.goBack()
     },
     save: s.saveAll,
@@ -143,9 +144,16 @@ const InspectionStepper = () => {
           Retour à l&apos;accueil
         </Button>
         {!s.finishedTooLateToEdit && (
-          <Button mih={48} variant="default" leftSection={<IconPencil size={18} />} onClick={() => void s.reopenFinished()}>
-            Modifier
-          </Button>
+          <>
+            <Button mih={48} variant="default" leftSection={<IconPencil size={18} />} disabled={s.validationUnknown} onClick={() => void s.reopenFinished()}>
+              Modifier
+            </Button>
+            {s.validationUnknown && (
+              <Text size="sm" c="dimmed" maw={300}>
+                {s.isOnline ? 'Validation peut-être passée : vérification en cours.' : 'Validation peut-être passée : attendez le retour du réseau.'}
+              </Text>
+            )}
+          </>
         )}
       </Stack>
       </>
