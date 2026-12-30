@@ -28,6 +28,7 @@ import {APP_TITLE, VERSION} from "../../constants";
 import CanAccess from "../CanAccess";
 import {PermissionType} from "../../types/PermissionType";
 import {confirmOfflineLogout} from "./confirmOfflineLogout";
+import {countWaitingSheets} from "../../hooks/garage/offlineInspection";
 
 const defaultNavIcon = <IconList size={20} />;
 
@@ -176,9 +177,10 @@ const NavBar: React.FC<RefineThemedLayoutV2SiderProps> = ({
     )
 
 
-    const handleLogout = () => {
-        if (!navigator.onLine) {
-            confirmOfflineLogout(() => mutateLogout());
+    const handleLogout = async () => {
+        const unsent = await countWaitingSheets();
+        if (!navigator.onLine || unsent > 0) {
+            confirmOfflineLogout(() => mutateLogout(), unsent, !navigator.onLine);
         } else if (warnWhen) {
             const confirm = window.confirm(
                 t(

@@ -24,7 +24,7 @@ vi.mock('../hooks/useMobileLayout', () => ({ useIsMobileLayout: () => isMobile, 
 vi.mock('../hooks/useAccessControl', () => ({
   default: () => ({ isAuthorized: (perm: string) => permissions.includes(perm), isLoading: false }),
 }))
-vi.mock('../components/garage/OpenSheetBanner', () => ({ OpenSheetBanner: ({ kind = 'intervention' }) => <div>bandeau {kind}</div> }))
+vi.mock('../components/garage/dashboard/OpenSheets', () => ({ OpenSheets: () => <div>fiches en cours</div> }))
 vi.mock('../components/layout/PageBar', () => ({
   PageBar: ({ title, subtitle }: { title: string; subtitle: string }) => <header>{title} — {subtitle}</header>,
 }))
@@ -86,12 +86,11 @@ afterEach(() => {
 })
 
 describe('GarageHome — PC de l\'atelier', () => {
-  it('bandeaux, puis une ligne par véhicule, le plus grave d\'abord ; lien vers la fiche', () => {
+  it('fiches en cours, puis une ligne par véhicule, le plus grave d\'abord ; lien vers la fiche', () => {
     permissions = ['garage.view_vehicle', 'garage.view_inspectionsheet']
     renderPage()
     expect(screen.getByText(/^Tableau de bord — Garage · /)).toBeTruthy()
-    expect(screen.getByText('bandeau intervention')).toBeTruthy()
-    expect(screen.getByText('bandeau controle')).toBeTruthy()
+    expect(screen.getByText('fiches en cours')).toBeTruthy()
     const rows = screen.getAllByRole('row').slice(1)
     expect(rows.map((row) => within(row).getAllByRole('cell').slice(1, 3).map((cell) => cell.textContent))).toEqual([
       ['CT expiréDétail CT expiré', ''], ['Pneus : usure 4/10Détail Pneus : usure 4/10', ''], ['', 'Rétroviseurnoté le 01/12/2026'],

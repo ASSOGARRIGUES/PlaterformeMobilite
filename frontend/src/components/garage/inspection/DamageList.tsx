@@ -4,6 +4,7 @@ import { Button, Stack } from '@mantine/core'
 import { IconPlus } from '@tabler/icons-react'
 import { LocalDamage } from '../../../types/garage'
 import { newLocalId, readAsBase64 } from '../taskCardUtils'
+import { compressedOrOriginal } from '../photoUtils'
 import { DamageCard } from './DamageCard'
 
 type DamageListProps = {
@@ -24,7 +25,7 @@ export function DamageList({ items, onChange, invalidIndex = null }: DamageListP
   const addPhoto = async (damage: LocalDamage, file: File | null) => {
     if (!file) return
     try {
-      const dataUrl = await readAsBase64(file)
+      const dataUrl = await readAsBase64(await compressedOrOriginal(file))
       const latest = itemsRef.current.find((item) => item.localId === damage.localId)
       if (!latest) return
       update(damage.localId, { photos: [...latest.photos, dataUrl], photoIds: [...(latest.photoIds ?? latest.photos.map(() => null)), null] })
@@ -52,6 +53,7 @@ export function DamageList({ items, onChange, invalidIndex = null }: DamageListP
           onRemovePhoto={(photoIndex) => removePhoto(damage, photoIndex)}
           onDescriptionChange={(description) => update(damage.localId, { description })}
           descriptionError={invalidIndex === index ? 'Description manquante' : undefined}
+          pendingPhotos
         />
       ))}
       <Button

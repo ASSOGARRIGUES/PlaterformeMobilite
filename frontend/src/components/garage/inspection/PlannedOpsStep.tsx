@@ -5,6 +5,7 @@ import { components } from '../../../types/schema'
 import { LocalTask } from '../../../types/garage'
 import { TaskCard } from '../TaskCard'
 import { TaskPicker } from '../TaskPicker'
+import { TaskCatalogItem } from '../taskCardUtils'
 
 type Vehicle = components['schemas']['Vehicle']
 
@@ -15,10 +16,12 @@ type PlannedOpsStepProps = {
   onAdd: (task: LocalTask) => Promise<void>
   onChange: (task: LocalTask) => void
   onRemove: (localId: string) => void
+  /** Catalogue gardé sur l'appareil (story 6.1) : « Ajouter une opération » marche hors ligne. */
+  offlineCatalog?: TaskCatalogItem[]
 }
 
 /** Étape 7 : le garagiste ajoute des opérations à programmer ; aucune suggestion (l'onglet Entretien en reste la source). */
-export function PlannedOpsStep({ vehicle, tasks, isMutating, onAdd, onChange, onRemove }: PlannedOpsStepProps) {
+export function PlannedOpsStep({ vehicle, tasks, isMutating, onAdd, onChange, onRemove, offlineCatalog }: PlannedOpsStepProps) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const existingCatalogTaskIds = tasks.map((task) => task.catalogTaskId).filter((id): id is number => id !== undefined)
 
@@ -37,6 +40,7 @@ export function PlannedOpsStep({ vehicle, tasks, isMutating, onAdd, onChange, on
           task={task}
           onChange={onChange}
           onRemove={() => onRemove(task.localId)}
+          pendingPhotos
         />
       ))}
       <Button
@@ -53,6 +57,7 @@ export function PlannedOpsStep({ vehicle, tasks, isMutating, onAdd, onChange, on
         opened={pickerOpen}
         existingCatalogTaskIds={existingCatalogTaskIds}
         onClose={() => setPickerOpen(false)}
+        offlineCatalog={offlineCatalog}
         onPick={(task) => {
           if (isMutating) return
           void onAdd({ ...task, type: 'planned' })

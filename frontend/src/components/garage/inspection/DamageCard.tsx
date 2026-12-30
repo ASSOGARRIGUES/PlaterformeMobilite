@@ -2,6 +2,7 @@ import { ReactNode } from 'react'
 import { ActionIcon, Box, FileButton, Group, Image, Paper, Stack, Text, Textarea, UnstyledButton } from '@mantine/core'
 import { IconAlertTriangle, IconCameraFilled, IconTrash, IconX } from '@tabler/icons-react'
 import { LocalDamage } from '../../../types/garage'
+import { PendingPhotoMark } from './PendingPhotoMark'
 
 type DamageCardProps = {
   damage: LocalDamage
@@ -17,6 +18,8 @@ type DamageCardProps = {
   /** Habillage des photos et de la description (édition d'une fiche validée : état d'enregistrement par champ). */
   wrapPhotos?: (node: ReactNode) => ReactNode
   wrapDescription?: (node: ReactNode) => ReactNode
+  /** Saisie du contrôle (story 6.1) : une horloge sur chaque photo pas encore reçue par le serveur. */
+  pendingPhotos?: boolean
 }
 
 const same = (node: ReactNode) => node
@@ -27,7 +30,7 @@ const same = (node: ReactNode) => node
  */
 export function DamageCard({
   damage, index, onRemove, onAddPhoto, onRemovePhoto, onDescriptionChange, onDescriptionBlur,
-  descriptionError, descriptionHint, wrapPhotos = same, wrapDescription = same,
+  descriptionError, descriptionHint, wrapPhotos = same, wrapDescription = same, pendingPhotos = false,
 }: DamageCardProps) {
   const number = index + 1
   return (
@@ -47,6 +50,7 @@ export function DamageCard({
             {damage.photos.map((photo, photoIndex) => (
               <Box key={photoIndex} pos="relative">
                 <Image src={photo} w={80} h={80} radius={4} fit="cover" alt={`Photo ${photoIndex + 1} du dégât ${number}`} />
+                {pendingPhotos && damage.photoIds?.[photoIndex] == null && <PendingPhotoMark />}
                 <UnstyledButton
                   pos="absolute"
                   top={-8}

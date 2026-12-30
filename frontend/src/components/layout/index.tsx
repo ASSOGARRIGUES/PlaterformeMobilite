@@ -10,6 +10,7 @@ import ErrorFallback from "../ErrorFallback";
 import {InlineBannerContext, OFFLINE_BANNER_HEIGHT, OfflineBanner, useBannerState} from "../garage/OfflineBanner";
 import {NetworkGate} from "../network/NetworkGate";
 import {GarageBottomNav} from "../garage/GarageBottomNav";
+import {OfflineSync} from "../garage/OfflineSync";
 import {useLocation} from "react-router-dom";
 import {PAGE_HEIGHT, PageBarProvider, usePageRefreshable} from "./PageBar";
 import {PullToRefresh} from "./PullToRefresh";
@@ -57,6 +58,7 @@ const LayoutContent: React.FC<RefineThemedLayoutV2Props> = ({Title, children}) =
                 navbar={{width:navBarWidth, breakpoint:"md", collapsed:{mobile:!mobileSiderOpen}}}
                 footer={{height: bottomNavHeight, collapsed: !showBottomNav}}
             >
+                <OfflineSync />
                 <Header isMobile={isMobile} isPWAMobile={isPWAMobile} />
                 <NavBar Title={Title} />
 

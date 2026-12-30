@@ -42,6 +42,7 @@ import dayjs from 'dayjs'
 import { IconEnum } from '../../../types/schema.d'
 import { useReturnTo } from '../../../hooks/useReturnTo'
 import { isWaitingForNetwork, NeedsNetwork } from '../../../components/network/NeedsNetwork'
+import { useOnlineStatus } from '../../../hooks/garage/useOnlineStatus'
 
 type Origin = 'vehicle' | 'contract'
 
@@ -57,6 +58,7 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
   const isMobile = !!useMediaQuery(`(max-width: ${theme.breakpoints.sm})`, false, { getInitialValueInEffect: false })
   const returnTo = useReturnTo()
   const { isAuthorized } = useAccessControl()
+  const isOnline = useOnlineStatus()
   const { config, editDays, isLoading: configLoading, isError: configError, refetch: refetchConfig } = useGarageConfig()
 
   const { queryResult } = useShow<InspectionSheet>({ resource: 'garage/inspection', id: inspectionId })
@@ -112,10 +114,20 @@ const InspectionShow = ({ origin }: { origin: Origin }) => {
     { label: 'Contrôles', to: `/${origin}/${originId}`, query: { tab: 'inspections' } },
   ]
 
+  // E8 (story 6.1) : sans réseau, un contrôle validé se lit mais ne se modifie pas
+  const offlineText = 'Ce contrôle est validé. Vous ne pouvez pas le modifier hors ligne.'
   const lockedText = editDays != null
     ? `Modification réservée aux responsables après ${editDays} ${editDays === 1 ? 'jour' : 'jours'}`
     : 'Modification réservée aux responsables'
-  const actions = access === 'allowed' ? (
+  const actions = access === 'allowed' && !isOnline ? (
+    <Stack gap={6} align="flex-end" maw={isMobile ? 190 : 300}>
+      <Button variant="outline" mih={isMobile ? 48 : undefined} leftSection={<IconPencil size={18} />} disabled>Modifier</Button>
+      <Group gap={6} c="dimmed" wrap="nowrap">
+        <IconLock size={16} aria-hidden style={{ flexShrink: 0 }} />
+        <Text fz={12.5} lh={1.3}>{offlineText}</Text>
+      </Group>
+    </Stack>
+  ) : access === 'allowed' ? (
     <Button variant="outline" mih={isMobile ? 48 : undefined} leftSection={<IconPencil size={18} />} disabled={queryResult.isFetching} onClick={() => setEditing(true)}>Modifier</Button>
   ) : access === 'locked' ? (
     <Group gap={6} c="dimmed" wrap="nowrap" maw={isMobile ? 150 : 260}>

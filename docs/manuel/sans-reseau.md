@@ -5,7 +5,7 @@
 
 ## Le bandeau orange
 
-Quand le réseau coupe, un bandeau orange s'affiche sous la barre du haut : **Hors ligne : consultation seulement**. Dans une fiche en cours (contrôle, intervention), il dit **Hors ligne : enregistrez au retour du réseau** : ce que je tape reste à l'écran, mais rien ne part tant que le réseau n'est pas revenu.
+Quand le réseau coupe, un bandeau orange s'affiche sous la barre du haut : **Hors ligne : consultation seulement**. Dans une intervention en cours, il dit **Hors ligne : enregistrez au retour du réseau** : ce que je tape reste à l'écran, mais rien ne part tant que le réseau n'est pas revenu. Dans un contrôle, il dit **Hors ligne : gardé sur le téléphone**.
 
 Quand le réseau revient, il devient vert, **De retour en ligne**, puis disparaît. Les pages se mettent à jour toutes seules.
 

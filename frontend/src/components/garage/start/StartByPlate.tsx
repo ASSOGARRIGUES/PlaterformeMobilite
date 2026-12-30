@@ -12,6 +12,7 @@ import { useRearCamera } from '../../../hooks/garage/useRearCamera'
 import { usePlateScan } from '../../../hooks/vehicle/usePlateScan'
 import { errorStatus } from '../../../hooks/garage/interventionStepperUtils'
 import { NetworkFailure, networkFailure } from '../../../utils/networkError'
+import { forgetOfflineSheet, withSheetLock } from '../../../hooks/garage/offlineInspection'
 import { usePlateSearch } from '../../../hooks/vehicle/usePlateSearch'
 import { humanizeFirstName } from '../../../constants'
 import { Vehicle } from '../../../types/vehicle'
@@ -80,7 +81,9 @@ function FoundCard({ kind, vehicle, start, isCreating }: { kind: SheetKind; vehi
     setDeleteError(null)
     setDeleteFailure(null)
     try {
-      await remove({ resource, id: open.id, successNotification: false, errorNotification: false })
+      const removing = () => remove({ resource, id: open.id, successNotification: false, errorNotification: false })
+      // Contrôle : on attend l'envoi en cours de ses saisies gardées sur le téléphone (story 6.1)
+      await (kind === 'inspection' ? withSheetLock(removing) : removing())
     } catch (caught) {
       const status = errorStatus(caught)
       // 404 : déjà supprimée ailleurs, on peut commencer la nouvelle
@@ -95,6 +98,7 @@ function FoundCard({ kind, vehicle, start, isCreating }: { kind: SheetKind; vehi
         return
       }
     }
+    if (kind === 'inspection') await forgetOfflineSheet(open.id)
     setConfirming(false)
     await start({ vehicleId: vehicle.id, imat: vehicle.imat })
     setIsDeleting(false)

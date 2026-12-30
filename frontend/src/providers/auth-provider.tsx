@@ -8,6 +8,7 @@ import {axiosInstance} from "./rest-data-provider/utils";
 import {queryClient} from "./queryClient";
 import {startPersisting, stopPersisting} from "./persistedQueries";
 import {READ_TIMEOUT_MS} from "../utils/networkError";
+import {clearSyncSession} from "../hooks/garage/offlineInspection";
 
 
 /** Issue d'un renouvellement du jeton : seul un vrai refus du serveur (400, 401) déconnecte. `stale` : la session a changé
@@ -130,6 +131,8 @@ export const authProvider: AuthProvider = {
     localStorage.removeItem(REFRESH_TOKEN_KEY);
     // Plus de droits ni d'identité sur l'appareil ; le cache en mémoire reste (voir queryClient.ts)
     stopPersisting();
+    // L'envoi des contrôles gardés s'arrête ; ils restent sur l'appareil pour la prochaine connexion (story 6.1, D6)
+    await clearSyncSession();
 
     Sentry.setUser(null);
 

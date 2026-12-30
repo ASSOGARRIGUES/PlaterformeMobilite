@@ -1,8 +1,7 @@
 import { Stack } from '@mantine/core'
 import dayjs from 'dayjs'
 import 'dayjs/locale/fr'
-import { OpenSheetBanner } from '../../components/garage/OpenSheetBanner'
-import CanAccess from '../../components/CanAccess'
+import { OpenSheets } from '../../components/garage/dashboard/OpenSheets'
 import { PageBar } from '../../components/layout/PageBar'
 import { WorkshopTaskList } from '../../components/garage/dashboard/WorkshopTaskList'
 import { RecentVehicles } from '../../components/garage/dashboard/RecentVehicles'
@@ -19,10 +18,7 @@ export default function GarageHome() {
   return (
     <Stack p="md">
       <PageBar title="Tableau de bord" subtitle={`Garage · ${dayjs().locale('fr').format('dddd D MMMM')}`} />
-      <OpenSheetBanner />
-      <CanAccess permKey="garage.view_inspectionsheet">
-        <OpenSheetBanner kind="controle" />
-      </CanAccess>
+      <OpenSheets />
       {isMobile ? <RecentVehicles /> : <WorkshopTaskList />}
     </Stack>
   )

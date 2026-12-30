@@ -26,6 +26,12 @@ type Options = {
   reload: () => void
   isDeleting: boolean
   setIsDeleting: (value: boolean) => void
+  /** Contrôle (story 6.1) : la saisie est gardée sur le téléphone, ✕ sans question l'écrit aussi avant de sortir. */
+  saveOnQuietClose?: boolean
+  /** Contrôle : la suppression attend que l'envoi en cours soit fini (sinon il recevrait un 404 et afficherait un refus). */
+  withLock?: <T>(fn: () => Promise<T>) => Promise<T | undefined>
+  /** Après la suppression (204 ou 404) : effacer la copie gardée sur le téléphone. Tout autre échec la garde. */
+  onDeleted?: () => Promise<void>
 }
 
 /**
@@ -35,7 +41,10 @@ type Options = {
  *
  * `isDeleting` vit dans l'écran : le hook de la fiche s'en sert pour ne plus la relire (404).
  */
-export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack, goBack, save, reload, isDeleting, setIsDeleting }: Options) {
+export function useSheetExit({
+  kind, sheetId, sheet, editing, isBusy, canGoBack, goBack, save, reload, isDeleting, setIsDeleting, saveOnQuietClose = false,
+  withLock = (fn) => fn(), onDeleted,
+}: Options) {
   const { resource, permKey, the, validatedMeanwhile } = SHEET_KINDS[kind]
   const go = useGo()
   const invalidate = useInvalidate()
@@ -84,6 +93,9 @@ export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack,
   const close = () => {
     if (canDelete || (editing && !rightsKnown)) {
       if (!isBusy) open('leave')
+    } else if (editing && saveOnQuietClose) {
+      // Sans le droit de supprimer : ✕ quitte sans question, la saisie est gardée (une description manquante retient)
+      if (!isBusy) void save().then((result) => result === 'saved' && exitKept())
     } else if (editing) exitKept()
     else leave(() => go({ to: '/garage' }))
   }
@@ -126,7 +138,7 @@ export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack,
     setFailure(null)
     setIsDeleting(true)
     try {
-      await remove({ resource, id: sheetId, successNotification: false, errorNotification: false })
+      await withLock(() => remove({ resource, id: sheetId, successNotification: false, errorNotification: false }))
     } catch (caught) {
       const status = errorStatus(caught)
       if (status !== 404) {
@@ -147,6 +159,7 @@ export function useSheetExit({ kind, sheetId, sheet, editing, isBusy, canGoBack,
       // Déjà supprimée ailleurs : Refine n'a rien retiré des listes
       invalidate({ resource, invalidates: ['list'] })
     }
+    await onDeleted?.()
     // `isDeleting` reste vrai : la fiche n'est plus relue jusqu'à la sortie
     leave(() => go({ to: '/garage', type: 'replace' }))
     if (imat) showDeletedNotification(kind, imat)

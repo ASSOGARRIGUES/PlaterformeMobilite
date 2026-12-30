@@ -16,6 +16,8 @@ type TaskPickerProps = {
   existingCatalogTaskIds?: number[]
   onClose: () => void
   onPick: (task: LocalTask) => void
+  /** Catalogue gardé sur l'appareil, quand le serveur ne répond pas (contrôle repris sans réseau, story 6.1). */
+  offlineCatalog?: TaskCatalogItem[]
 }
 
 function TaskIconMark({ icon }: { icon?: string }) {
@@ -23,15 +25,17 @@ function TaskIconMark({ icon }: { icon?: string }) {
   return <Icon size={20} stroke={2} style={{ flexShrink: 0 }} />
 }
 
-export function TaskPicker({ vehicleType, opened, existingCatalogTaskIds, onClose, onPick }: TaskPickerProps) {
+export function TaskPicker({ vehicleType, opened, existingCatalogTaskIds, onClose, onPick, offlineCatalog }: TaskPickerProps) {
   const [query, setQuery] = useState('')
   const [freeTaskName, setFreeTaskName] = useState<string | null>(null)
 
-  const { data, isLoading, isError, fetchStatus } = useList<TaskCatalogItem>({
+  const { data: served, isLoading: loading, isError, fetchStatus } = useList<TaskCatalogItem>({
     resource: 'garage/task-catalog',
     filters: [{ field: 'vehicle_types', operator: 'eq', value: vehicleType }],
     pagination: { mode: 'off' },
   })
+  const data = served ?? (offlineCatalog?.length ? { data: offlineCatalog } : undefined)
+  const isLoading = loading && !data
 
   const catalog = (data?.data ?? []).filter((task) => !existingCatalogTaskIds?.includes(task.id))
   const rows = buildTaskPickerRows(catalog, query)
