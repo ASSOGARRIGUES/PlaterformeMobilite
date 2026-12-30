@@ -178,6 +178,9 @@ async function syncSheet(deps: SyncDeps, session: SessionMeta, userId: number, i
     if (!request) {
       const planned = nextRequest(sheet)
       if (!planned) return 'done'
+      // Hors ligne : rien ne part, et `inflight` n'est pas écrit : il dirait la requête peut-être passée (une validation
+      // ainsi notée grise « Modifier », décision de Simon du 2026-12-30). Le navigateur relance l'envoi au retour du réseau
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'network'
       const inflight: Inflight = { ...planned, key: newKey() }
       const written = await store.updateSheet(userId, id, (current) =>
         current && !current.inflight && !current.failure ? { ...current, inflight } : undefined)

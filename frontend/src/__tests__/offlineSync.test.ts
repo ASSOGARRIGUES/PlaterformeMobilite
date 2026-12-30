@@ -69,6 +69,19 @@ describe('syncAll : envoi des fiches gardées (story 6.1)', () => {
     expect(next.body).toMatchObject({ start_mileage: 84400 })
   })
 
+  it('hors ligne : rien ne part et rien n’est noté « peut-être parti » (`inflight` vide)', async () => {
+    await put(pendingMileage())
+    const server = fakeServer({ ...TOKEN })
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
+    try {
+      expect((await syncAll({ store, fetch: server.fetch })).pending).toBe(true)
+    } finally {
+      delete (navigator as { onLine?: boolean }).onLine
+    }
+    expect(server.calls).toHaveLength(0)
+    expect((await get())!.inflight).toBeNull()
+  })
+
   it('jeton expiré : renouvelé, puis l’envoi reprend', async () => {
     await put(pendingMileage())
     const server = fakeServer({
