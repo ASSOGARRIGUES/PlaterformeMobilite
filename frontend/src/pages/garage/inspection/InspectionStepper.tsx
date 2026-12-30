@@ -22,7 +22,7 @@ import { useSheetExit } from '../../../hooks/garage/useSheetExit'
 import { SheetExitDialogs } from '../../../components/garage/start/SheetExitDialogs'
 import { SheetGone } from '../../../components/garage/start/SheetGone'
 import { useWearInput } from '../../../hooks/garage/useWearInput'
-import { dismissMaintenanceConfirmation, isMaintenanceConfirmationOpen } from '../../../hooks/garage/useBlockingPanel'
+import { closeMaintenanceConfirmation, isMaintenanceConfirmationOpen } from '../../../hooks/garage/useBlockingPanel'
 import { INSPECTION_STEP_COUNT, INSPECTION_STEP_LABELS, WEAR_STEP } from '../../../hooks/garage/inspectionStepperUtils'
 import { NeedsNetwork } from '../../../components/network/NeedsNetwork'
 import { OfflineBanner } from '../../../components/garage/OfflineBanner'
@@ -96,7 +96,7 @@ const InspectionStepper = () => {
     goBack: () => {
       // Avertissement d'entretien ouvert : le retour le ferme comme un « plus tard » (rien n'est annulé ; « Terminer »
       // garde son heure et la fenêtre se rouvrira, décision de Simon du 2026-12-30), l'étape ne bouge pas sous la modale
-      if (isMaintenanceConfirmationOpen()) dismissMaintenanceConfirmation()
+      if (isMaintenanceConfirmationOpen()) closeMaintenanceConfirmation()
       else if (!s.isBusy) void s.goBack()
     },
     save: s.saveAll,

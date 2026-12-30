@@ -36,7 +36,7 @@ vi.mock('@mantine/modals', () => ({
 
 import { MaintenanceWarningModal } from '../components/garage/MaintenanceWarningModal'
 import { WearStepBody } from '../components/garage/inspection/WearStepBody'
-import { askMaintenanceConfirmation, isConfirmationRequest } from '../hooks/garage/useBlockingPanel'
+import { askMaintenanceConfirmation, closeMaintenanceConfirmation, isConfirmationRequest } from '../hooks/garage/useBlockingPanel'
 import { useInspectionStepper } from '../hooks/garage/useInspectionStepper'
 import { useInterventionStepper } from '../hooks/garage/useInterventionStepper'
 import { BlockingCondition, MaintenanceConfirmation, MeasurableTask } from '../types/garage'
@@ -111,6 +111,12 @@ describe('askMaintenanceConfirmation', () => {
     fireEvent.click(screen.getByRole('button', { name: button }))
     await expect(answer).resolves.toBe(expected)
     expect(opened).toBeNull()
+  })
+
+  it('fermée sans réponse (Échap, retour du téléphone) : « plus tard », null (décision de Simon du 2026-12-30)', async () => {
+    const answer = askMaintenanceConfirmation(confirmation(), 'AB-123-CD')
+    closeMaintenanceConfirmation()
+    await expect(answer).resolves.toBeNull()
   })
 })
 

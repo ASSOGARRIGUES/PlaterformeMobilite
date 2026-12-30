@@ -766,6 +766,7 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
   const [sentValidation, setSentValidation] = useState<string | null>(null)
   // Clé de la validation dont la relecture a montré la fiche encore ouverte sur le serveur
   const [stillOpenFor, setStillOpenFor] = useState<string | null>(null)
+  const [checkTick, setCheckTick] = useState(0)
   const validationKeyOf = (found: OfflineSheet | null | undefined) => (found?.inflight?.op.type === 'validate' ? found.inflight.key : null)
   useEffect(() => {
     setSentValidation(validationKeyOf(record))
@@ -784,31 +785,51 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
         // Refus ou maintenance à confirmer écrits par le service worker
         const found = await readRecord()
         if (found?.failure) setRecord(found)
-        // Validation partie, ou sa réponse arrivée : l'envoi ne prévient pas la page
+        // Validation partie, ou sa réponse arrivée : l'envoi ne prévient pas la page ; relecture du serveur à refaire
         setSentValidation(validationKeyOf(found))
+        setCheckTick((tick) => tick + 1)
       })()
     }, FINISHED_POLL_MS)
     return () => clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finishedAt, failure, userId, readRecord, validatedByQueue])
 
-  // En ligne, la fiche du serveur dit si la validation est passée : validée, c'est fini ; encore ouverte, « Modifier » revient
+  // Relue encore ouverte puis hors ligne : la validation repartira avec la même clé, sa réponse peut de nouveau se perdre
   useEffect(() => {
-    if (!sentValidation || !isOnline || stillOpenFor === sentValidation || userId === null) return
-    let cancelled = false
-    void queryResult.refetch().then(async (refreshed) => {
-      if (cancelled) return
-      const status = refreshed?.data?.data.status
-      if (status === 'validated') {
-        await withSyncLock(() => store.updateSheet(userId, sheetId, () => null)).catch(() => undefined)
-        markValidated()
-      } else if (status === 'open') setStillOpenFor(sentValidation)
-    }).catch(() => undefined)
-    return () => {
-      cancelled = true
-    }
+    if (!isOnline) setStillOpenFor(null)
+  }, [isOnline])
+
+  /** En ligne : la validation partie est-elle passée ? L'envoi en cours d'abord (la fiche relue pendant son traitement
+   * serait encore ouverte), puis la fiche du serveur. `status` absent : on ne sait pas (lecture en échec). */
+  const checkSentValidation = async (): Promise<{ key: string | null; status?: string }> => {
+    await withSyncLock(async () => undefined)
+    const key = validationKeyOf(await readRecord())
+    if (!key) return { key }
+    const refreshed = await queryResult.refetch().catch(() => undefined)
+    // En échec, React Query rend l'ancienne fiche du cache (« ouverte ») : elle ne dit rien
+    return { key, status: refreshed && !refreshed.isError ? refreshed.data?.data.status : undefined }
+  }
+  const forgetValidated = async () => {
+    if (userId === null) return
+    await withSyncLock(() => store.updateSheet(userId, sheetId, () => null)).catch(() => undefined)
+    markValidated()
+  }
+
+  // En ligne, la fiche du serveur dit si la validation est passée : validée, c'est fini ; encore ouverte, « Modifier »
+  // revient ; lecture en échec, on réessaie au prochain tour du relevé (3 s)
+  const checkingRef = useRef(false)
+  useEffect(() => {
+    if (!sentValidation || !isOnline || stillOpenFor === sentValidation || userId === null || checkingRef.current) return
+    checkingRef.current = true
+    void checkSentValidation().then(async ({ key, status }) => {
+      if (!mountedRef.current) return
+      if (status === 'validated') await forgetValidated()
+      else if (status === 'open' && key) setStillOpenFor(key)
+    }).catch(() => undefined).finally(() => {
+      checkingRef.current = false
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sentValidation, isOnline, userId])
+  }, [sentValidation, isOnline, userId, checkTick])
   const validationUnknown = !!sentValidation && stillOpenFor !== sentValidation
 
   /**
@@ -867,20 +888,21 @@ export function useInspectionStepper(sheetId: number, wearPageSizes: number[], {
     busyRef.current = true
     setIsBusy(true)
     try {
-      // Validation partie sans réponse : peut-être faite. En ligne, la fiche du serveur le dit avant d'annuler la fin ;
-      // hors ligne, on ne peut pas savoir (cas restant noté dans la story)
-      const current = await readRecord()
-      // Hors ligne, sans relecture qui la dise non passée : « Modifier » attend (grisé à l'écran)
-      const key = validationKeyOf(current)
-      if (key && !isOnline && stillOpenFor !== key) {
+      // Validation partie sans réponse : peut-être faite. Hors ligne, on ne peut pas savoir : « Modifier » attend (grisé) ;
+      // en ligne, la fiche du serveur le dit avant d'annuler la fin, et une lecture en échec ne dit rien
+      const key = validationKeyOf(await readRecord())
+      if (key && !isOnline) {
         setSentValidation(key)
         return
       }
-      if (current?.inflight?.op.type === 'validate' && isOnline) {
-        const refreshed = await queryResult.refetch().catch(() => undefined)
-        if (refreshed?.data?.data.status === 'validated') {
-          await store.updateSheet(userId, sheetId, () => null).catch(() => undefined)
-          markValidated()
+      if (key) {
+        const checked = await checkSentValidation()
+        if (checked.status === 'validated') {
+          await forgetValidated()
+          return
+        }
+        if (checked.key && checked.status !== 'open') {
+          setSentValidation(checked.key)
           return
         }
       }

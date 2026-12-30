@@ -59,14 +59,12 @@ vi.mock('../components/layout/PageBar', () => ({
 }))
 // Le texte du bandeau hors ligne seulement (AC 19) ; sa place et son retour en ligne sont testés dans OfflineBanner.test
 vi.mock('../components/garage/OfflineBanner', () => ({ OfflineBanner: ({ message }: { message?: string }) => (!navigator.onLine && message ? <p>{message}</p> : null) }))
-// Fenêtre « maintenance à confirmer » (4.6) pilotée par les tests ; fermée par le démontage comme la vraie (réponse : non)
+// Fenêtre « maintenance à confirmer » (4.6) pilotée par les tests ; fermée sans réponse comme la vraie (« plus tard » : null)
 const maintenanceAnswer: { resolve: ((confirmed: boolean | null) => void) | null } = { resolve: null }
 vi.mock('../hooks/garage/useBlockingPanel', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../hooks/garage/useBlockingPanel')>()),
   askMaintenanceConfirmation: () => new Promise<boolean | null>((resolve) => { maintenanceAnswer.resolve = resolve }),
-  closeMaintenanceConfirmation: () => { maintenanceAnswer.resolve?.(false); maintenanceAnswer.resolve = null },
-  // Retour du téléphone : « plus tard » (null)
-  dismissMaintenanceConfirmation: () => { maintenanceAnswer.resolve?.(null); maintenanceAnswer.resolve = null },
+  closeMaintenanceConfirmation: () => { maintenanceAnswer.resolve?.(null); maintenanceAnswer.resolve = null },
   isMaintenanceConfirmationOpen: () => maintenanceAnswer.resolve !== null,
 }))
 vi.mock('../components/garage/stepper/InterventionSidePanel', () => ({ InterventionSidePanel: () => null }))
@@ -707,6 +705,14 @@ describe('contrôle : terminer sans réseau (story 6.1, PR 2)', () => {
     online = true
     await act(async () => { window.dispatchEvent(new Event('online')) })
     await waitFor(async () => expect((await button('Modifier')).hasAttribute('disabled')).toBe(false))
+    // Le réseau recoupe : la validation repartira avec la même clé, sa réponse peut de nouveau se perdre
+    online = false
+    await act(async () => { window.dispatchEvent(new Event('offline')) })
+    expect(await screen.findByText('Validation peut-être passée : attendez le retour du réseau.')).toBeTruthy()
+    expect((await button('Modifier')).hasAttribute('disabled')).toBe(true)
+    online = true
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    await waitFor(async () => expect((await button('Modifier')).hasAttribute('disabled')).toBe(false))
     await click('Modifier')
     await button('Valider la fiche')
     expect((await store.getSheet(1, 9))?.inflight).toBeNull()
@@ -722,6 +728,26 @@ describe('contrôle : terminer sans réseau (story 6.1, PR 2)', () => {
     expect(screen.queryByText('Contrôle terminé')).toBeNull()
     expect((await store.getSheet(1, 9))?.finishedAt ?? null).toBeNull()
   })
+
+  it('relecture en échec (React Query rend alors la fiche du cache, ouverte) : « Modifier » reste grisé, relu au tour suivant', async () => {
+    await startSync()
+    sheet = finishable()
+    online = false
+    fireEvent.click(await toRecap())
+    await screen.findByText('Contrôle terminé')
+    await lostValidation()
+    refetch.mockResolvedValue({ isError: true, data: { data: { ...sheet, status: 'open' } } })
+    reply = () => 'network'
+    online = true
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    await waitFor(() => expect(refetch).toHaveBeenCalled(), { timeout: 5000 })
+    expect(await screen.findByText('Validation peut-être passée : vérification en cours.')).toBeTruthy()
+    expect((await button('Modifier')).hasAttribute('disabled')).toBe(true)
+    // La lecture suivante réussit, encore ouverte : « Modifier » revient
+    refetch.mockResolvedValue({ data: { data: { ...sheet, status: 'open' } } })
+    await waitFor(async () => expect((await button('Modifier')).hasAttribute('disabled')).toBe(false), { timeout: 5000 })
+    expect((await store.getSheet(1, 9))?.finishedAt).toBeTruthy()
+  }, 15_000)
 
   it('validation partie sans réponse : au retour du réseau, la fiche relue validée suffit, « Fiche enregistrée » (revue de code)', async () => {
     await startSync()

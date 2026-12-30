@@ -91,18 +91,11 @@ export function useBlockingPanel() {
 
 const WARNING_ID = 'maintenance-warning'
 
-/** Ferme l'avertissement comme « Modifier la saisie » (rien n'est envoyé) : au démontage du stepper (retour Android). */
+/** Ferme l'avertissement sans réponse, « plus tard » (retour du téléphone, démontage du stepper) : la promesse rend `null`.
+ * Un appelant qui ne distingue pas ce cas le traite comme « Modifier la saisie » (`null` est faux). */
 export const closeMaintenanceConfirmation = () => closeModal(WARNING_ID)
 
 let warningOpen = false
-let dismissed = false
-/** Ferme l'avertissement sans réponse, « plus tard » (bouton retour du téléphone) : la promesse rend `null`. Un appelant
- * qui ne distingue pas ce cas le traite comme « Modifier la saisie » (`null` est faux). */
-export const dismissMaintenanceConfirmation = () => {
-  if (!warningOpen) return
-  dismissed = true
-  closeModal(WARNING_ID)
-}
 /** Vrai tant que l'avertissement est affiché : le retour du téléphone le ferme au lieu de reculer d'une étape (story 9.1). */
 export const isMaintenanceConfirmationOpen = () => warningOpen
 
@@ -112,12 +105,12 @@ export function isConfirmationRequest(data: unknown): data is MaintenanceConfirm
 }
 
 /** Avertissement à la validation d'une fiche (story 4.6) : vrai si le garagiste confirme, faux s'il revient à la saisie
- * (« Modifier la saisie », Échap), `null` s'il la ferme par le retour du téléphone (`dismissMaintenanceConfirmation`). */
+ * (« Modifier la saisie », seul bouton qui annule), `null` s'il la ferme sans répondre (Échap, retour du téléphone :
+ * « plus tard », décision de Simon du 2026-12-30). */
 export function askMaintenanceConfirmation(request: MaintenanceConfirmation, vehicleImat: string): Promise<boolean | null> {
   return new Promise((resolve) => {
-    let confirmed = false
+    let answer: boolean | null = null
     warningOpen = true
-    dismissed = false
     openModal({
       modalId: WARNING_ID,
       centered: true,
@@ -126,8 +119,7 @@ export function askMaintenanceConfirmation(request: MaintenanceConfirmation, veh
       closeOnClickOutside: false,
       onClose: () => {
         warningOpen = false
-        resolve(confirmed ? true : dismissed ? null : false)
-        dismissed = false
+        resolve(answer)
       },
       children: (
         <MaintenanceWarningModal
@@ -135,10 +127,13 @@ export function askMaintenanceConfirmation(request: MaintenanceConfirmation, veh
           rented={request.vehicle_rented}
           vehicleImat={vehicleImat}
           onConfirm={() => {
-            confirmed = true
+            answer = true
             closeModal(WARNING_ID)
           }}
-          onCancel={() => closeModal(WARNING_ID)}
+          onCancel={() => {
+            answer = false
+            closeModal(WARNING_ID)
+          }}
         />
       ),
     })
