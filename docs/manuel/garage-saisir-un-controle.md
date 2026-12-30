@@ -86,7 +86,7 @@ Après **Terminer**, l'écran **Contrôle terminé** dit : « Il sera validé to
 
 - **Le contrôle est validé à l'heure où j'ai appuyé sur Terminer**, même s'il n'arrive que le lendemain. La limite de 24 h se juge à cette heure-là.
 - Sur Android, l'envoi part même application fermée. Sur iPhone (ou si Android ne l'a pas lancé), il part à la prochaine ouverture de l'application.
-- **Modifier** rouvre le récapitulatif et annule la fin : il faudra appuyer de nouveau sur **Terminer**.
+- **Modifier** rouvre le récapitulatif et annule la fin : il faudra appuyer de nouveau sur **Terminer**. Si la validation est partie mais que sa réponse s'est perdue, **Modifier** est grisé avec « Validation peut-être passée : attendez le retour du réseau. » : au retour du réseau, l'application vérifie sur le serveur, puis dit « Fiche enregistrée » ou rend **Modifier**.
 
 ![Écran « Contrôle terminé »](img/controle-hors-ligne-termine.png)
 
@@ -103,7 +103,7 @@ La ligne de la fiche, dans **Fiches en cours**, dit pourquoi elle attend :
 | Ce que dit la ligne | Ce que je fais |
 |---|---|
 | **une valeur à corriger** | J'ouvre la fiche : le message dit quelle valeur, avec un lien vers l'étape. Je corrige ; le reste repart tout seul. |
-| **maintenance à confirmer** | La fiche mettrait le véhicule en maintenance. En l'ouvrant, la fenêtre **Passage en maintenance** s'affiche : **Confirmer et valider** (validé à l'heure du premier Terminer) ou **Modifier la saisie**. |
+| **maintenance à confirmer** | La fiche mettrait le véhicule en maintenance. En l'ouvrant, la fenêtre **Passage en maintenance** s'affiche : **Confirmer et valider** (validé à l'heure du premier Terminer) ou **Modifier la saisie**. Le bouton retour du téléphone ferme la fenêtre sans rien annuler : elle reviendra à la prochaine ouverture de la fiche. |
 | **envoi refusé, à voir** | **Réessayer**, ou **Supprimer** mes saisies. |
 | **déjà validé sur un autre appareil**, **expiré**, **supprimé par un collègue** | Mes saisies ne peuvent plus partir. Je peux les **relire** avant de les supprimer du téléphone. |
 
